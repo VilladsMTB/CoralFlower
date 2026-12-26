@@ -16,9 +16,11 @@
 #define Y_KNOBS 203
 
 typedef struct { char name[12]; char val[14]; int16_t bar; uint8_t dis, sel; } cf_knob_t;   /* bar 0..255, -1 none */
-typedef struct { char top[8]; char bot[8]; uint8_t style, btn, icon, tiny; } cf_keycap_t;   /* btn: a chord button's cap;
+typedef struct { char top[8]; char bot[8]; uint8_t style, btn, icon, tiny, glow; } cf_keycap_t;   /* btn: a chord button's cap;
                                                                                    * icon: a drum's picture (1 + lane);
-                                                                                    * tiny: bot small in the corner */
+                                                                                    * tiny: bot small in the corner;
+                                                                                    * glow: the drone holds this note,
+                                                                                    * its colour's ramp + 1 */
 enum { KC_ROOT, KC_BTN, KC_ON, KC_DOWN, KC_OFF, KC_SOUNDING, KC_SCALE, KC_WHITE, KC_BLACK };
 
 static void ui_knob_info(int k, cf_knob_t *o);           /* cf_ui.c */
@@ -174,6 +176,7 @@ static void draw_keycap(int key)
     c.btn = 0;
     c.icon = 0;
     c.tiny = 0;
+    c.glow = 0;
     ui_keycap(key, &c);
     switch (c.style) {
     case KC_ON: fill = C_ACC(1); ink = FL_BG; ink2 = FL_BG; break;
@@ -186,7 +189,18 @@ static void draw_keycap(int key)
     case KC_BLACK: fill = C_KEYB(flo.species == FL_SP_CORAL); ink = FL_INK; ink2 = FL_INK; break;
     default: fill = cf_panel(1); ink = FL_INK2; ink2 = FL_INK3; break;
     }
-    fb_rbox(x, y, w, h, 1, fill);
+    if (c.glow) {                                /* the drone's notes: the letter in its flower's colour, over a line of
+                                                  * it; played, the whole key */
+        int r = c.glow - 1, hit = c.style == KC_ON || c.style == KC_DOWN || c.style == KC_SOUNDING;
+        if (hit)
+            fill = FL_C(r, 1), ink = ink2 = FL_BG;
+        else
+            ink = FL_C(r, c.style == KC_WHITE ? 2 : 0);
+        fb_rbox(x, y, w, h, 1, fill);
+        if (!hit)
+            fb_rect(x + 2, y + h - 2, w - 4, 2, FL_C(r, 1));
+    } else
+        fb_rbox(x, y, w, h, 1, fill);
     if (c.icon) {
         draw_drum_icon(x + w / 2, y + h / 2, c.icon - 1u, ink);
         return;

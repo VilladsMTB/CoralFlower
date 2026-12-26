@@ -1504,13 +1504,89 @@ static void view_sel(int x0)
         cf_pc_name(note[i] % 12, &cu_spell, a);
         fb_text_c(&CF_FONT_MICRO, nx + 1, ky + 30 + stag * 7, a, FL_INK2, 1);
     }
-    fb_text_halo(&CF_FONT_UI, x0 + 6, VIEW_Y + 62, "press a chord button below", FL_INK3, FL_BG, 1);
+    draw_chip_text(x0 + 6, VIEW_Y + 62, "[SEL] which chord is it?", FL_INK2);
+}
+/* SEL's second page (cf_find.c): the lit keys on a piano, each with its degree over it and its name under it */
+static uint8_t cv_find_mark(int n)
+{
+    return n >= 53 && n < 53 + CF_NKEYS && (fnd.keys >> (n - 53)) & 1u ? C_ACC(0) : 0;
+}
+static void view_find(int x0)
+{
+    int lo = 48, wk = 10, xk = x0 + 108 - 21 * wk / 2, k, was = -9, stag = 0, ky = VIEW_Y + 14;
+    fnd_t o;
+    cf_spell_t sp;
+    char a[4], b[28];
+    fnd_lit(&o);
+    draw_piano(xk, ky, lo, 3, wk, 26, cv_find_mark);
+    if (!o.n) {
+        fb_text_halo(&CF_FONT_UI, x0 + 6, VIEW_Y + 46, "press notes, see the chord", FL_INK2, FL_BG, 1);
+        fb_text_halo(&CF_FONT_UI, x0 + 6, VIEW_Y + 62, "turn a knob, see its keys", FL_INK2, FL_BG, 1);
+        return;
+    }
+    fnd_spell(o.root, o.mask, &sp);
+    for (k = 0; k < CF_NKEYS; k++) {
+        int n = 53 + k, nx;
+        if (!((fnd.keys >> k) & 1u))
+            continue;
+        nx = piano_cx(xk, lo, wk, n);
+        stag = n - was < 3 ? !stag : 0;
+        was = n;
+        if (o.n > 1)
+            fb_text_c(&CF_FONT_UI, nx + 1, ky - 13 - stag * 10, cv_degree(n - o.root + 24, o.mask), FL_INK, 1);
+        cf_pc_name(n % 12, &sp, a);
+        fb_text_c(&CF_FONT_MICRO, nx + 1, ky + 30 + stag * 7, a, FL_INK2, 1);
+    }
+    if (o.other >= 0) {                          /* (the same notes, another way to hear them) */
+        str_cpy(b, "also ", 6);
+        fnd_name(o.other, o.omask, o.bass != o.other ? o.bass : -1, b + 5);
+        fb_text_halo(&CF_FONT_UI, x0 + 6, VIEW_Y + 62, b, FL_INK2, FL_BG, 1);
+    }
+}
+static void draw_find_title(void)
+{
+    static const char *const IV[12] = {"Octave", "Minor 2nd", "Major 2nd", "Minor 3rd", "Major 3rd", "Fourth", "Tritone",
+                                       "Fifth", "Minor 6th", "Major 6th", "Minor 7th", "Major 7th"};
+    static const char *const T[CF_NTYPES] = {"", "major", "minor", "diminished", "augmented", "sus2", "sus4", "fifth"};
+    fnd_t o;
+    cf_form_t f;
+    char b[24];
+    int i, add;
+    fnd_lit(&o);
+    if (o.n < 1) {
+        draw_title("CHORD?", "Name it by its notes");
+        return;
+    }
+    if (o.n == 1) {
+        cf_spell_t sp;
+        fnd_spell(o.root, o.mask, &sp);
+        cf_pc_name(o.root, &sp, b);
+        draw_title(b, "one note");
+        return;
+    }
+    if (o.n == 2) {                              /* (two notes: the interval, from the lower one) */
+        for (i = 1; i < 11 && !((o.pcs >> ((o.bass + i) % 12)) & 1u); i++)
+            ;
+        draw_title(IV[i], "two notes: an interval");
+        return;
+    }
+    fnd_name(o.root, o.mask, o.bass != o.root ? o.bass : -1, b);
+    {
+        char s[24];
+        add = fnd_form(&o, &f);
+        str_cpy(s, T[cf_mask_type(o.mask) % CF_NTYPES], sizeof s);
+        if (add > 0) {
+            str_cpy(s + str_len(s), " + ", 4);
+            str_cpy(s + str_len(s), cf_adds_name(add), 10);
+        }
+        draw_title(b, s);
+    }
 }
 /* the arrow over the button being edited, in the key row (drawn after the view's clip is let go) */
 static void draw_sel_pointer(void)
 {
     int k, idx, x, y, w, h, bob = (int)((cu.now / 250u) & 1u);
-    for (k = 0; k < CF_NKEYS; k++)
+    for (k = 0; k < CF_NKEYS && !fnd.on; k++)
         if (cf_key_role_cfg(&cs.chord, k, &idx) == CF_ROLE_BUTTON && idx == (int)cu.sel_btn) {
             key_box(k, &x, &y, &w, &h);
             for (idx = 0; idx < 4; idx++)

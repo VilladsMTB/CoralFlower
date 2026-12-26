@@ -174,7 +174,8 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
  *   BLOOM  right it opens: a huge room, a long tail, echoes, a wide chorus. Left it closes: a low pass comes down over
  *          it, to 300 Hz, and the room goes with it
  *   TIDE   movement, the phaser and the chorus: right slow and deep, left a fast flutter
- *   ECHO   the delay: right long, with many repeats, left short and tight
+ *   ECHO   the delay, in time with the tempo: right long, with many repeats, left short and tight; on its way it
+ *          clicks from one note value to the next (cfx_echo_zone)
  * In the middle the chain is as the player set it. It works on the copy the audio side gets: the settings are never
  * touched, and a power-on starts in the middle */
 #define CFX_BLOOM_MAX 12
@@ -187,6 +188,25 @@ static void cfx_turn(int h, int d)                /* it rests in the middle: a f
         now = 0;
     cfx_amt[h] = (int8_t)(now < -CFX_BLOOM_MAX ? -CFX_BLOOM_MAX : now > CFX_BLOOM_MAX ? CFX_BLOOM_MAX : now);
 }
+/* ECHO's note values from its left end to its right one, by their place in the delay's table (cr_fx.c XF_DIV). One too
+ * long for the delay's line at a slow tempo is played at half (xf_delay_times), and named so */
+#define CFX_NZONE 6
+static const uint8_t CFX_ZONE_DIV[CFX_NZONE] = {0, 1, 3, 6, 8, 9};
+static int cfx_echo_zone(void)                    /* where ECHO stands, -1 in the middle: the delay as it is set */
+{
+    int m = cfx_amt[CFX_H_ECHO];
+    return !m ? -1 : m > 0 ? 3 + (m - 1) / 4 : 2 - (-m - 1) / 4;
+}
+static const char *cfx_echo_name(void)
+{
+    int z = cfx_echo_zone();
+    uint32_t d = z < 0 ? 0u : XF_DIV[CFX_ZONE_DIV[z]], bpm = xf_bpm < 20u ? 20u : xf_bpm > 300u ? 300u : xf_bpm;
+    while (d > 6u && (XD_FS * 60u * d + 24u * bpm) / (48u * bpm) > XD_MAX)
+        d >>= 1;
+    return !d ? "-" : d == 48u ? "1/4" : d == 36u ? "1/8." : d == 24u ? "1/8" : d == 18u ? "1/16." : d == 12u ? "1/16" :
+           d == 9u ? "1/32." : d == 8u ? "1/16T" : "1/32";
+}
+static volatile uint8_t cfx_div;                  /* the delay follows the tempo: its division + 1, 0: free, in ms */
 static uint8_t cfx_to(uint8_t v, int to, int m) { return (uint8_t)(v + (to - v) * m / CFX_BLOOM_MAX); }
 static uint8_t cfx_toward(uint8_t v, int to, int m) { return v >= to ? v : cfx_to(v, to, m); }   /* (only up) */
 static uint8_t *cfx_wake(cf_fx_t *s, uint32_t e)  /* the effect on; one that was off comes in from nothing */
@@ -235,7 +255,7 @@ static void cfx_bloomed(cf_fx_t *s)               /* BLOOM first: TIDE and ECHO 
     m = cfx_amt[CFX_H_ECHO], a = m < 0 ? -m : m;
     if (m) {
         v = cfx_wake(s, CFX_DELAY);
-        v[0] = m < 0 ? 14 : v[0] < 60 ? 60 : v[0];    /* (the time at once: it would bend the pitch on its way) */
+
         v[1] = cfx_toward(v[1], m > 0 ? 80 : 50, a);
         v[2] = cfx_toward(v[2], m > 0 ? 65 : 60, a);
     }
@@ -244,9 +264,11 @@ static void cfx_bloomed(cf_fx_t *s)               /* BLOOM first: TIDE and ECHO 
 static void cf_fx_apply(const cf_fx_t *s)
 {
     cf_fx_t b = *s;
+    int z = cfx_echo_zone();
     cfx_bloomed(&b);
     fm1_irq_off();
     cfx_set = b;
+    cfx_div = (uint8_t)(z < 0 ? 0 : CFX_ZONE_DIV[z] + 1);
     cfx_ready = 1;
     fm1_irq_on();
 }
@@ -267,7 +289,11 @@ static void cfx_coefs(void)
     cfx.fg_t = CFX_G[f[1] > cfx_cut_max(f[0]) ? cfx_cut_max(f[0]) : f[1]];
     cfx.fk = CFX_K[f[2] > 100u ? 100u : f[2]];
     cv_coefs(t, rv[1]);
-    xfp[XP_DSYNC] = 0;                                  /* the stock delay's time is free, in ms */
+    xfp[XP_DSYNC] = cfx_div != 0;                       /* the stock delay's time is free, in ms; ECHO's in time */
+    if (cfx_div) {
+        xfp[XP_DDIV] = (int16_t)(cfx_div - 1);
+        xfp[XP_DRATIO] = 0;
+    }
     xfp[XP_DMODE] = 1;                                  /* ping-pong */
     xfp[XP_DTIME] = (int16_t)(dl[0] * 127u / 100u);
     xfp[XP_DFDBK] = (int16_t)(dl[1] * 118u / 100u);     /* (to 0.92: a long tail, never a runaway) */
@@ -767,12 +793,9 @@ static struct {
         int32_t i[2], g, t;                      /* now (the last two in 1/256) */
     } v[DRN_N];
     struct {
-        volatile uint32_t inc;
-        volatile uint16_t vel;
-        volatile uint8_t go;                     /* the UI: strike */
-        uint32_t p;
+        uint32_t inc, p;
         int32_t e, a;                            /* its level on the way down (Q15), its attack */
-    } s[DRN_NSPARK];
+    } s[DRN_NSPARK];                             /* (struck out of drb.q) */
     volatile uint32_t pinc;                      /* PULSE: its phase a block, how deep (0..256) */
     volatile int32_t pamt, sub, wind;            /* .. SUB and WIND: their levels (Q15) */
     volatile uint32_t pp;                        /* (the UI sets it to 0 on a beat) */
@@ -785,10 +808,134 @@ static inline int32_t drn_osc(const int16_t *w, uint32_t p, uint32_t s)   /* s: 
     int32_t a = w[p >> s], b = w[(p >> s) + 1u];
     return a + (((b - a) * (int32_t)(p >> (s - 8u) & 255u)) >> 8);
 }
+/* The drone's clock, its soft drum and the sparks that wait for their beat. The clock counts 1/24 beats: the
+ * transport's while that runs (cf_out.c hands it over), else its own at the same tempo; it never goes back, so a spark
+ * can be asked for ahead of time and falls on the beat however slow a frame is. The drum is tuned to the lowest note:
+ * a low skin whose pitch drops, a middle one, dust. Its patterns are two bars of eighths; BUSY puts soft strokes
+ * between, the same ones each time round for four rounds */
+#define DRB_NKIT 5
+static const struct { uint16_t on[3]; uint8_t up, noise, long_; } DRB_KIT[DRB_NKIT] = {   /* low, middle, dust; the
+                                                  * middle's pitch over the low one (1/16), its skin, the low's decay */
+    {{0x1111, 0x2222, 0}, 18, 0, 8},             /* Heart: lub, dub */
+    {{0x0141, 0x4808, 0}, 24, 50, 9},            /* Taiko: threes against the bar */
+    {{0x1111, 0x4A4A, 0}, 48, 120, 8},           /* Frame: the maqsum's dum and tek */
+    {{0x0001, 0, 0x4444}, 32, 0, 9},             /* Dust: off the beat */
+    {{0x0101, 0x2448, 0x1010}, 40, 70, 9},       /* Ritual: five over sixteen */
+};
+static struct {
+    volatile uint32_t g24;                       /* the transport's place, a beat 24, the first beat from 24 on */
+    volatile uint8_t grid, beat, busy, beats;    /* it runs; the UI: the pattern + 1, BUSY, a bar's beats */
+    volatile uint16_t bpm, lvl;
+    volatile uint32_t inc;                       /* .. the low skin's pitch */
+    volatile uint32_t tick, pos;                 /* the clock; the place counted from a bar's start */
+    volatile uint8_t hits;                       /* low strokes so far (the picture) */
+    uint8_t ran, side;
+    uint32_t acc, was, last, rng;
+    int32_t hp;
+    struct { uint32_t p; int32_t e, k, a; } d[3];   /* phase, level (Q12 x 256), the pitch's drop, the amplitude now */
+    struct { volatile uint32_t at, inc; volatile uint16_t vel; volatile uint8_t go; } q[DRN_NSPARK];
+} drb;
+static void drb_strike(uint32_t v, uint32_t vel)
+{
+    drb.d[v].e = (int32_t)(vel << 12);
+    drb.d[v].k = v ? 110 : 560;
+    if (!v)
+        drb.hits++;
+}
+static void drb_clock(uint32_t n)
+{
+    uint32_t go = 0, s;
+    if (drb.grid) {
+        uint32_t g = drb.g24;
+        if (drb.ran)
+            go = g - drb.was > 48u ? 0u : g - drb.was;
+        if (!drb.ran || g < drb.was || g - drb.was > 48u)
+            drb.last = ~0u;
+        drb.was = g;
+        drb.pos = g >= 24u ? g - 24u : 0u;
+        if (drb.pos % 12u == 0u)                 /* (its eighths are the clock's) */
+            go += (12u - (drb.tick + go) % 12u) % 12u;
+        drb.acc = 0;
+    } else {
+        drb.acc += n * drb.bpm * 24u;
+        while (drb.acc >= FS * 60u) {
+            drb.acc -= FS * 60u;
+            go++;
+        }
+        if (drb.ran)
+            drb.pos = 0, drb.last = ~0u;
+        drb.pos += go;
+    }
+    drb.ran = drb.grid;
+    drb.tick += go;
+    s = drb.pos / 12u;
+    if (s == drb.last)
+        return;
+    drb.last = s;
+    if (drb.beat && drb.beat <= DRB_NKIT && drb.lvl) {
+        uint32_t len = 4u * (drb.beats ? drb.beats : 4u), at = s % len & 15u, k, h, any = 0;
+        h = (at + (s / (4u * len) & 7u) * 16u + 1u) * 2654435761u;
+        h ^= h >> 15;
+        h *= 2246822519u;
+        h ^= h >> 13;
+        for (k = 0; k < 3u; k++)
+            if ((DRB_KIT[drb.beat - 1u].on[k] >> at) & 1u) {
+                drb_strike(k, at ? 150u + (h >> 8 & 63u) : 255u);
+                any = 1;
+            }
+        if (!any && (h >> 16 & 255u) < drb.busy * 2u)
+            drb_strike(h & 3u ? 2u : 1u, 60u + (h >> 4 & 63u));
+        drb.side = (uint8_t)(h >> 24 & 1u);
+    }
+}
+static void drb_mix(int32_t *l, int32_t *r, uint32_t n)
+{
+    uint32_t v, i, x = drb.rng | 1u;
+    const uint32_t kit = drb.beat ? (drb.beat - 1u) % DRB_NKIT : 0u;
+    for (v = 0; v < 3u; v++) {
+        uint32_t p = drb.d[v].p, f = v ? (drb.inc >> 4) * DRB_KIT[kit].up : drb.inc;
+        int32_t a0 = drb.d[v].a * 256, a1, da, nz = v == 1u ? DRB_KIT[kit].noise : 0;
+        if (!drb.d[v].e && !drb.d[v].a)
+            continue;
+        a1 = (drb.d[v].e >> 12) * drb.lvl >> (v == 0u ? 8 : 9);
+        da = (a1 * 256 - a0) / (int32_t)n;
+        f += (f >> 8) * (uint32_t)drb.d[v].k;
+        for (i = 0; i < n; i++, p += f, a0 += da) {
+            int32_t y, a = a0 >> 8;
+            if (v || nz) {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+            }
+            if (v == 2u) {                       /* (dust: noise, its lows taken away) */
+                y = (int16_t)x;
+                drb.hp += (y - drb.hp) >> 1;
+                y = ((y - drb.hp) * a) >> 16;
+                l[i] += drb.side ? y : y >> 2;
+                r[i] += drb.side ? y >> 2 : y;
+                continue;
+            }
+            y = osc_sine(p) + (osc_sine(p * 2u) >> 2);
+            if (nz)
+                y = (y * 3 >> 2) + (((int16_t)x * nz) >> 9);
+            y = (y * a) >> 15;
+            l[i] += y;
+            r[i] += y;
+        }
+        drb.d[v].p = p;
+        drb.d[v].a = a1;
+        drb.d[v].k -= (drb.d[v].k + 31) >> 5;
+        drb.d[v].e -= drb.d[v].e >> (v == 0u ? DRB_KIT[kit].long_ : v == 1u ? 7 : 6);
+        if (drb.d[v].e < 8192)
+            drb.d[v].e = 0;
+    }
+    drb.rng = x;
+}
 static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t k, i;
     int32_t q0 = drn.pg >> 4, q1;
+    drb_clock(n);
     {                                            /* PULSE: up at once, then away until the next */
         int32_t e = 255 - (int32_t)(drn.pp >> 24);
         e = (e * e) >> 8;
@@ -873,11 +1020,12 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
     for (k = 0; k < DRN_NSPARK; k++) {
         int32_t amp;
         uint32_t p, f;
-        if (drn.s[k].go) {
-            drn.s[k].go = 0;
-            drn.s[k].p = 0;
-            drn.s[k].a = 0;
-            drn.s[k].e = drn.s[k].vel * 32768;
+        if (drb.q[k].go && (int32_t)(drb.tick - drb.q[k].at) >= 0) {   /* (from the loudness it still has: no click) */
+            int32_t was = ((drn.s[k].e >> 15) * drn.s[k].a) >> 15, vel = drb.q[k].vel + 1;
+            drb.q[k].go = 0;
+            drn.s[k].inc = drb.q[k].inc;
+            drn.s[k].a = was < vel ? (was << 15) / vel : 32767;
+            drn.s[k].e = vel * 32768;
         }
         if (drn.s[k].e < 8 * 32768)
             continue;
@@ -893,6 +1041,7 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
         }
         drn.s[k].p = p;
     }
+    drb_mix(l, r, n);
 }
 
 static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
@@ -901,7 +1050,7 @@ static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
     if (!cfx_ready)
         return;
     drn_mix(l, r, n);
-    h = cfx_fnv(&cfx_set, sizeof cfx_set);
+    h = cfx_fnv(&cfx_set, sizeof cfx_set) + cfx_div;
     if (h != cfx.hash || !cfx.fa1) {
         cfx.hash = h;
         cfx_coefs();

@@ -10,6 +10,21 @@ static uint8_t cu_name_live;
 static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint32_t n, const uint8_t *note)
 {
     cu_name_live = 1;
+    if (single && cs.chord.keys && n >= 3u) {    /* (Keys: three notes or more are a chord, by cf_find.c's rules) */
+        uint32_t pcs = 0, i, low = 0;
+        fnd_t o;
+        for (i = 0; i < n; i++) {
+            pcs |= 1u << note[i] % 12u;
+            low = note[i] < note[low] ? i : low;
+        }
+        fnd_read(pcs, note[low] % 12, &o);
+        if (o.n >= 3) {
+            fnd_name(o.root, o.mask, o.bass != o.root ? o.bass : -1, cu_name);
+            cu_name_sub[0] = 0;
+            cu_name_single = 0;
+            return;
+        }
+    }
     cu_name_single = (uint8_t)single;
     if (single) {
         char a[4];
@@ -252,6 +267,13 @@ static void draw_sel(void)
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
     fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
+    if (fnd.on) {
+        static const char *const H[2] = {"SELECT", "clear"};
+        draw_find_title();
+        draw_view(view_find);
+        draw_hints(H, 1);
+        return;
+    }
     if (cf_is_off(&cs.chord, cu.sel_btn)) {
         draw_title("HOLD", "Keeps notes. Held 1 s: Lock");
     } else {                                     /* the button as its key shows it; its chord in words */
@@ -492,7 +514,7 @@ static void draw_pop_algo(void)
 static void draw_pop_bloom(void)
 {
     static const char *const NAME[4] = {"BLOOM", "TIDE", "ECHO", "ALL"};
-    static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"short", "long"}};
+    static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"", ""}};
     int y = Y_VIEW + 26, cy = y + 40, h, i, j;
     draw_panel(2, y, 236, 108);
     fb_rbox(4 + 60 * (ui_hand() & 3), y + 2, 52, 88, 2, cf_panel(2));
@@ -533,8 +555,21 @@ static void draw_pop_bloom(void)
                 }
             fb_rbox(cx - 3, cy - 3, 6, 6, 1, FL_C(FL_R_FIRE, 0));
         }
-        fb_text_c(&CF_FONT_UI, cx, y + 59, m ? SIDE[h][m > 0] : "-", m ? FL_INK : FL_INK3, 1);
+        fb_text_c(&CF_FONT_UI, cx, y + 59, !m ? "-" : h == CFX_H_ECHO ? cfx_echo_name() : SIDE[h][m > 0],
+                  m ? FL_INK : FL_INK3, 1);
         fb_rect(cx - 22, y + 80, 44, 3, FL_BG3);
+        if (h == CFX_H_ECHO)                     /* (the note values it clicks to, a mark under the one it is on) */
+            for (i = 0; i < CFX_NZONE; i++) {
+                static const int8_t AT[CFX_NZONE] = {-19, -12, -5, 5, 12, 19};
+                int x = cx + AT[i];
+                if (i != cfx_echo_zone()) {
+                    fb_rect(x, y + 85, 1, 3, FL_INK3);
+                    continue;
+                }
+                for (j = 0; j < 3; j++)
+                    fb_hline(x - j, y + 84 + j, 2 * j + 1, C_ACC(0));
+                fb_rect(x - 2, y + 87, 5, 2, C_ACC(0));
+            }
         if (m)
             fb_rect(m > 0 ? cx : cx - a * 22 / CFX_BLOOM_MAX, y + 80, a * 22 / CFX_BLOOM_MAX, 3, C_ACC(1));
         fb_rect(cx - 1, y + 77, 2, 9, FL_INK);

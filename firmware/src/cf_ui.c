@@ -244,6 +244,7 @@ static void cv_turned(int d);
 #include "cf_sequi.c"                            /* (the SEQUENCER screens' controls) */
 #include "cf_dmui.c"                             /* (the drum machine's page, 0.6) */
 #include "cf_drone.c"                            /* (Custom Edition: the drone) */
+#include "cf_find.c"                             /* (Custom Edition: SEL's second page, which chord is it?) */
 
 /* EDIT's part keys, as printed on the unit: MONO (upper key 8) the bass, POLY (9) the chords, the next (10) the LAYER */
 static uint32_t edit_key_part(int u) { return u == 8 ? CF_PART_BASS : u == 9 ? CF_PART_CHORD : CF_PART_LAYER; }
@@ -384,6 +385,10 @@ static void ui_knob_info(int k, cf_knob_t *o)
         break;
     case SCR_SEL: {
         cf_form_t *f = sel_form();
+        if (fnd.on) {
+            fnd_info(k, o);
+            return;
+        }
         if (cf_is_off(&cs.chord, cu.sel_btn)) {
             if (k == 0) {
                 kfmt(o->name, 12, "BUTTON");
@@ -698,6 +703,10 @@ static void ui_knob_turn(int k, int d)
         break;
     case SCR_SEL: {
         cf_form_t *f = sel_form();
+        if (fnd.on) {
+            fnd_turn(k, d);
+            break;
+        }
         if (cf_is_off(&cs.chord, cu.sel_btn))
             break;
         if (k == 0)
@@ -1071,6 +1080,10 @@ static void ui_select(int d)                     /* SELECT: the bass sound, or a
         }
         return;
     }
+    if (cu.scr == SCR_SEL && fnd.on) {
+        fnd.keys = 0;
+        return;
+    }
     if (cu.scr == SCR_SEL) {                     /* SEL: SELECT picks the button to edit, as the keys do */
         int nb = (cs.chord.algo == CF_ALG_TOP || cs.chord.algo == CF_ALG_TOP_LOCK) ? CF_TOP_NBTN : CF_SIDE_NBTN;
         cu.sel_btn = (uint8_t)wrapi(cu.sel_btn + d, nb);
@@ -1132,6 +1145,8 @@ static void cf_home_poll(void)
     uint32_t b = fm1_in.buttons;
     if (!(((b >> panel.btn[B_OCTDN]) | (b >> panel.btn[B_OCTUP])) & 1u))
         cu_hand_was = 0xFF;                      /* (both up: what was picked stays picked) */
+    if (cu.scr != SCR_SEL)
+        fnd_open(0);
     if (!cu_home_ms)
         return;
     if (cu.scr != SCR_HOME || ((b >> panel.btn[B_OCTDN]) & 1u) || ((b >> panel.btn[B_OCTUP]) & 1u)) {
@@ -1217,6 +1232,7 @@ static void ui_open(uint32_t scr)
 {
     cf_bt_hold = 0;
     uint32_t was = cu.scr;
+    fnd_open(0);
     bio.edit = 0;
     bio.depth_ms = 0;
     bio.switched = 0;
@@ -1470,10 +1486,13 @@ static void ui_button(uint32_t b)
     case B_SCL:                                  /* (the drum machine: SEL takes the rhythm's own KIT and SWING back) */
         if (cu.scr == SCR_DRUM)
             dm_sel();
-        else if (cs.chord.keys)
-            cf_message("No chord buttons in Keys:\npress [HOME] for chords");
-        else
+        else if (cu.scr == SCR_SEL && !fnd.on)   /* (again: which chord is it?, cf_find.c; a third time: HOME) */
+            fnd_open(1);
+        else {
             ui_open(SCR_SEL);
+            if (cs.chord.keys && cu.scr == SCR_SEL)   /* (Keys has no chord buttons to edit) */
+                fnd_open(1);
+        }
         break;
     case B_ENV: ui_open(SCR_ENV); break;
     case B_LFO: ui_open(SCR_BASS); break;
@@ -1784,6 +1803,8 @@ static void ui_note_key_aged(int key, int down, int age_ms)   /* age_ms: -1 the 
         drn_key(key);
         return;
     }
+    if (cu.scr == SCR_SEL && fnd.on && down && key >= 0 && key < CF_NKEYS)   /* (it joins the chord or leaves; and it sounds) */
+        fnd.keys ^= 1u << key;
     if (cu.scr == SCR_EDIT && down && cf_key_is_upper(key)) {   /* EDIT: OP1..OP6 PIT GLO pick, MONO / POLY: bass /
                                                   * chords (a key let go goes on: held since HOME, its note hung) */
         int u = 0, k;
@@ -2177,6 +2198,10 @@ static void ui_keycap(int key, cf_keycap_t *o)
             kint(o->bot, n / 12 - 1, 0);
         for (i = 0; i < cf_sn.n; i++)
             on |= cf_sn.note[i] == n;
+        if (cu.scr == SCR_SEL && fnd.on)
+            on = (int)((fnd.keys >> key) & 1u);
+        else if (drn_sounds(n))
+            o->glow = (uint8_t)(drn_tint() + 1);
         o->style = on ? KC_ON : cf_key_is_upper(key) ? KC_BLACK : KC_WHITE;
         return;
     }
@@ -2223,6 +2248,8 @@ static void ui_keycap(int key, cf_keycap_t *o)
         o->style = down ? KC_DOWN : (out->sounding && out->root_pc == pc) ? KC_SOUNDING :
                    (ui_quantize() != CF_Q_OFF && pc == cs.chord.tonic) ? KC_SCALE : KC_ROOT;
         (void)sounding;
+        if (drn_sounds(n))
+            o->glow = (uint8_t)(drn_tint() + 1);
     }
 }
 
@@ -2406,6 +2433,10 @@ static void cf_leds(void)
             cf_led(dru.on ? lit : dim, (uint32_t)id, drn_has((int)k));
             continue;
         }
+        if (cu.scr == SCR_SEL && fnd.on) {
+            cf_led(lit, (uint32_t)id, (fnd.keys >> k) & 1u);
+            continue;
+        }
         if ((cu.keys >> k) & 1u) {
             cf_led(lit, (uint32_t)id, 1);
             continue;
@@ -2430,7 +2461,9 @@ static void cf_leds(void)
                 cf_led(faint, (uint32_t)id, 1);
         } else if (role == CF_ROLE_ROOT) {
             int pc = cf_key_root_note(&cfc_shadow, (int)k) % 12;
-            if (cs.chord.keys)                   /* (Keys: the Cs, to find the way by) */
+            if (drn_sounds(pc))                  /* (what the drone holds, to play with or against) */
+                cf_led(mid, (uint32_t)id, 1);
+            else if (cs.chord.keys)              /* (Keys: the Cs, to find the way by) */
                 cf_led(dim, (uint32_t)id, cs.lights && pc == 0);
             else if (out->sounding && pc == out->root_pc)
                 cf_led(mid, (uint32_t)id, 1);
