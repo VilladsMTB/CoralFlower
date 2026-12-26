@@ -169,7 +169,8 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
     return h;
 }
 
-/* One hand on the whole sound (Custom Edition, the ALGORITHM knob; GLO > Layout > ALGO picks which):
+/* Three hands on the whole sound, together or alone (Custom Edition: the ALGORITHM knob turns the one GLO > Layout >
+ * ALGO picks; their panel is up a moment after it, and OCT-, OCT+ pick another there, or all three at once):
  *   BLOOM  right it opens: a huge room, a long tail, echoes, a wide chorus. Left it closes: a low pass comes down over
  *          it, to 300 Hz, and the room goes with it
  *   TIDE   movement, the phaser and the chorus: right slow and deep, left a fast flutter
@@ -178,8 +179,14 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
  * touched, and a power-on starts in the middle */
 #define CFX_BLOOM_MAX 12
 enum { CFX_H_BLOOM, CFX_H_TIDE, CFX_H_ECHO, CFX_H_N };
-static int8_t cfx_bloom;                          /* -12 .. 12 */
-static uint8_t cfx_hand;                          /* CFX_H_* */
+static int8_t cfx_amt[CFX_H_N];                   /* each -12 .. 12, 0 its middle */
+static void cfx_turn(int h, int d)                /* it rests in the middle: a fast turn does not run through it */
+{
+    int was = cfx_amt[h], now = was + d;
+    if ((was < 0 && now > 0) || (was > 0 && now < 0))
+        now = 0;
+    cfx_amt[h] = (int8_t)(now < -CFX_BLOOM_MAX ? -CFX_BLOOM_MAX : now > CFX_BLOOM_MAX ? CFX_BLOOM_MAX : now);
+}
 static uint8_t cfx_to(uint8_t v, int to, int m) { return (uint8_t)(v + (to - v) * m / CFX_BLOOM_MAX); }
 static uint8_t cfx_toward(uint8_t v, int to, int m) { return v >= to ? v : cfx_to(v, to, m); }   /* (only up) */
 static uint8_t *cfx_wake(cf_fx_t *s, uint32_t e)  /* the effect on; one that was off comes in from nothing */
@@ -189,27 +196,11 @@ static uint8_t *cfx_wake(cf_fx_t *s, uint32_t e)  /* the effect on; one that was
     s->on |= (uint8_t)(1u << e);
     return s->v[e];
 }
-static void cfx_bloomed(cf_fx_t *s)
+static void cfx_bloomed(cf_fx_t *s)               /* BLOOM first: TIDE and ECHO add to the room it leaves */
 {
-    int m = cfx_bloom, a = m < 0 ? -m : m;
+    int m = cfx_amt[CFX_H_BLOOM], a = m < 0 ? -m : m;
     uint8_t *f = s->v[CFX_FILTER], *v;
-    if (!m)
-        return;
-    if (cfx_hand == CFX_H_TIDE) {
-        v = cfx_wake(s, CFX_PHASER);
-        v[0] = cfx_to(v[0], m > 0 ? 24 : 78, a);
-        v[1] = cfx_toward(v[1], m > 0 ? 100 : 60, a);
-        v[2] = cfx_toward(v[2], 100, a);
-        v = cfx_wake(s, CFX_CHORUS);
-        v[0] = cfx_to(v[0], m > 0 ? 16 : 72, a);
-        v[1] = cfx_toward(v[1], m > 0 ? 90 : 55, a);
-        v[2] = cfx_toward(v[2], 90, a);
-    } else if (cfx_hand == CFX_H_ECHO) {
-        v = cfx_wake(s, CFX_DELAY);
-        v[0] = m < 0 ? 14 : v[0] < 60 ? 60 : v[0];    /* (the time at once: it would bend the pitch on its way) */
-        v[1] = cfx_toward(v[1], m > 0 ? 80 : 50, a);
-        v[2] = cfx_toward(v[2], m > 0 ? 65 : 60, a);
-    } else if (m > 0) {
+    if (m > 0) {
         v = cfx_wake(s, CFX_REVERB);
         v[1] = cfx_toward(v[1], 96, m);
         v[2] = cfx_toward(v[2], 85, m);
@@ -221,7 +212,7 @@ static void cfx_bloomed(cf_fx_t *s)
         v[2] = cfx_toward(v[2], 60, m);
         if (!f[0])
             f[1] = cfx_toward(f[1], 99, m);
-    } else {
+    } else if (m) {
         if (!((s->on >> CFX_FILTER) & 1u) || f[0])   /* (a high or band pass gives way to it) */
             f[0] = 0, f[1] = 99, f[2] = 10;
         s->on |= 1u << CFX_FILTER;
@@ -229,6 +220,24 @@ static void cfx_bloomed(cf_fx_t *s)
         f[2] = cfx_toward(f[2], 48, a);
         s->v[CFX_REVERB][2] = cfx_to(s->v[CFX_REVERB][2], 0, a);
         s->v[CFX_DELAY][2] = cfx_to(s->v[CFX_DELAY][2], 0, a);
+    }
+    m = cfx_amt[CFX_H_TIDE], a = m < 0 ? -m : m;
+    if (m) {
+        v = cfx_wake(s, CFX_PHASER);
+        v[0] = cfx_to(v[0], m > 0 ? 24 : 78, a);
+        v[1] = cfx_toward(v[1], m > 0 ? 100 : 60, a);
+        v[2] = cfx_toward(v[2], 100, a);
+        v = cfx_wake(s, CFX_CHORUS);
+        v[0] = cfx_to(v[0], m > 0 ? 16 : 72, a);
+        v[1] = cfx_toward(v[1], m > 0 ? 90 : 55, a);
+        v[2] = cfx_toward(v[2], 90, a);
+    }
+    m = cfx_amt[CFX_H_ECHO], a = m < 0 ? -m : m;
+    if (m) {
+        v = cfx_wake(s, CFX_DELAY);
+        v[0] = m < 0 ? 14 : v[0] < 60 ? 60 : v[0];    /* (the time at once: it would bend the pitch on its way) */
+        v[1] = cfx_toward(v[1], m > 0 ? 80 : 50, a);
+        v[2] = cfx_toward(v[2], m > 0 ? 65 : 60, a);
     }
 }
 /* the UI's chain -> the ISR's (after any change, and at power-on) */
@@ -740,11 +749,100 @@ static void cf_boot_note(void)
         cfb.yield = 1;
 }
 
+/* ------------------------------------------------------- the DRONE's voices --- */
+/* (Custom Edition, cf_drone.c: what they play and how it moves.) Up to four long notes, each two waves a few cents
+ * apart, one more to the left, one more to the right, between a dark and a bright table; and sparks, high and short.
+ * Here they only glide to what the UI last asked for, a block at a time: no step is heard, whenever it comes. Into the
+ * mix before the effects */
+#define DRN_N 4
+#define DRN_NSPARK 4
+static struct {
+    int16_t wt[2][257];                          /* one cycle, dark and bright (cf_drone.c drn_waves) */
+    struct {
+        volatile int32_t inc[2], gain, bright;   /* asked for: the pitches, the level (Q15), the mix (0..256) */
+        uint32_t p[2];
+        int32_t i[2], g, t;                      /* now (the last two in 1/256) */
+    } v[DRN_N];
+    struct {
+        volatile uint32_t inc;
+        volatile uint16_t vel;
+        volatile uint8_t go;                     /* the UI: strike */
+        uint32_t p;
+        int32_t e, a;                            /* its level on the way down (Q15), its attack */
+    } s[DRN_NSPARK];
+} drn __attribute__((section(".pool")));
+static inline int32_t drn_osc(const int16_t *w, uint32_t p)
+{
+    int32_t a = w[p >> 24], b = w[(p >> 24) + 1u];
+    return a + (((b - a) * (int32_t)(p >> 16 & 255u)) >> 8);
+}
+static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
+{
+    uint32_t k, i;
+    for (k = 0; k < DRN_N; k++) {
+        int32_t want = drn.v[k].gain, g = drn.v[k].g, t, f0 = drn.v[k].inc[0], f1 = drn.v[k].inc[1];
+        uint32_t p0 = drn.v[k].p[0], p1 = drn.v[k].p[1];
+        if (!g && !want)
+            continue;
+        if (!g) {                                /* (out of silence: at its pitch at once) */
+            drn.v[k].i[0] = f0;
+            drn.v[k].i[1] = f1;
+            drn.v[k].t = drn.v[k].bright * 256;
+        }
+        g += (want * 256 - g) >> 10;             /* (0.75 s) */
+        if (!want && g < 2048)
+            g = 0;
+        drn.v[k].g = g;
+        drn.v[k].i[0] += (f0 - drn.v[k].i[0]) >> 8;
+        drn.v[k].i[1] += (f1 - drn.v[k].i[1]) >> 8;
+        drn.v[k].t += (drn.v[k].bright * 256 - drn.v[k].t) >> 8;
+        f0 = drn.v[k].i[0];
+        f1 = drn.v[k].i[1];
+        t = drn.v[k].t >> 8;
+        g >>= 8;
+        for (i = 0; i < n; i++) {
+            int32_t a = drn_osc(drn.wt[0], p0), b = drn_osc(drn.wt[0], p1);
+            a += ((drn_osc(drn.wt[1], p0) - a) * t) >> 8;
+            b += ((drn_osc(drn.wt[1], p1) - b) * t) >> 8;
+            l[i] += (((a * 5 + b * 3) >> 3) * g) >> 15;
+            r[i] += (((a * 3 + b * 5) >> 3) * g) >> 15;
+            p0 += (uint32_t)f0;
+            p1 += (uint32_t)f1;
+        }
+        drn.v[k].p[0] = p0;
+        drn.v[k].p[1] = p1;
+    }
+    for (k = 0; k < DRN_NSPARK; k++) {
+        int32_t amp;
+        uint32_t p, f;
+        if (drn.s[k].go) {
+            drn.s[k].go = 0;
+            drn.s[k].p = 0;
+            drn.s[k].a = 0;
+            drn.s[k].e = drn.s[k].vel * 32768;
+        }
+        if (drn.s[k].e < 8 * 32768)
+            continue;
+        drn.s[k].a += (32768 - drn.s[k].a) >> 4;
+        drn.s[k].e -= drn.s[k].e >> 10;
+        amp = ((drn.s[k].e >> 15) * drn.s[k].a) >> 15;
+        p = drn.s[k].p;
+        f = drn.s[k].inc;
+        for (i = 0; i < n; i++, p += f) {
+            int32_t y = ((osc_sine(p) + (osc_sine(p * 3u) >> 3)) * amp) >> 15;
+            l[i] += k & 1u ? y : y >> 1;
+            r[i] += k & 1u ? y >> 1 : y;
+        }
+        drn.s[k].p = p;
+    }
+}
+
 static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t i, h;
     if (!cfx_ready)
         return;
+    drn_mix(l, r, n);
     h = cfx_fnv(&cfx_set, sizeof cfx_set);
     if (h != cfx.hash || !cfx.fa1) {
         cfx.hash = h;

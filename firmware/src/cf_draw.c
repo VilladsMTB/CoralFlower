@@ -16,8 +16,9 @@
 #define Y_KNOBS 203
 
 typedef struct { char name[12]; char val[14]; int16_t bar; uint8_t dis, sel; } cf_knob_t;   /* bar 0..255, -1 none */
-typedef struct { char top[8]; char bot[8]; uint8_t style, btn, icon; } cf_keycap_t;   /* btn: a chord button's cap;
-                                                                                   * icon: a drum's picture (1 + lane) */
+typedef struct { char top[8]; char bot[8]; uint8_t style, btn, icon, tiny; } cf_keycap_t;   /* btn: a chord button's cap;
+                                                                                   * icon: a drum's picture (1 + lane);
+                                                                                    * tiny: bot small in the corner */
 enum { KC_ROOT, KC_BTN, KC_ON, KC_DOWN, KC_OFF, KC_SOUNDING, KC_SCALE, KC_WHITE, KC_BLACK };
 
 static void ui_knob_info(int k, cf_knob_t *o);           /* cf_ui.c */
@@ -172,6 +173,7 @@ static void draw_keycap(int key)
     c.style = KC_ROOT;
     c.btn = 0;
     c.icon = 0;
+    c.tiny = 0;
     ui_keycap(key, &c);
     switch (c.style) {
     case KC_ON: fill = C_ACC(1); ink = FL_BG; ink2 = FL_BG; break;
@@ -180,8 +182,8 @@ static void draw_keycap(int key)
     case KC_BTN: fill = cf_panel(2); ink = FL_INK; ink2 = FL_INK2; break;
     case KC_OFF: fill = cf_panel(1); ink = FL_INK3; ink2 = FL_INK3; break;
     case KC_SCALE: fill = cf_panel(1); ink = C_SEC(1); ink2 = FL_INK; break;   /* the tonic: its letter coloured */
-    case KC_WHITE: fill = C_KEYW(flo.species == FL_SP_CORAL); ink = c.bot[0] ? C_ACC(2) : cf_panel(0); ink2 = C_ACC(2); break;   /* (Keys) */
-    case KC_BLACK: fill = C_KEYB; ink = FL_INK; ink2 = FL_INK; break;
+    case KC_WHITE: fill = C_KEYW(flo.species == FL_SP_CORAL); ink = cf_panel(0); ink2 = C_ACC(2); break;   /* (Keys) */
+    case KC_BLACK: fill = C_KEYB(flo.species == FL_SP_CORAL); ink = FL_INK; ink2 = FL_INK; break;
     default: fill = cf_panel(1); ink = FL_INK2; ink2 = FL_INK3; break;
     }
     fb_rbox(x, y, w, h, 1, fill);
@@ -196,13 +198,15 @@ static void draw_keycap(int key)
         fb_text_c(&CF_FONT_MICRO, x + w / 2, y + (h - 5) / 2, c.top, ink, 1);   /* (OFF) */
     } else if (c.btn || cf_key_is_upper(key)) {  /* (the Side algorithms have chord buttons on the lower row too) */
         draw_button_name(x, y, w, h, c.top, ink);
-    } else if (c.bot[0]) {
+    } else if (c.bot[0] && !c.tiny) {
         char d[8];
         fb_signs(c.bot, d, sizeof d);
         fb_text_c(&CF_FONT_UI, x + w / 2, y, b, ink, 1);
         fb_text_c(&CF_FONT_UI, x + w / 2, y + 10, d, ink2, 1);
     } else {
         fb_text_c(&CF_FONT_UI, x + w / 2, y + (h - 8) / 2 - 3, b, ink, 1);
+        if (c.bot[0])
+            fb_text_r(&CF_FONT_MICRO, x + w - 2, y + h - 7, c.bot, ink2, 1);
     }
 }
 

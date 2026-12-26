@@ -469,57 +469,67 @@ static void draw_pop_algo(void)
         key_box(k, &kx, &ky, &kw, &kh);
         kx = x + 15 + kx * 3 / 4;
         ky = y + 30 + (ky - Y_KEYS) * 3 / 4;
-        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, cs.chord.keys ? (cf_key_is_upper(k) ? C_KEYB : C_KEYW(flo.species == FL_SP_CORAL)) :
+        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, cs.chord.keys ? (cf_key_is_upper(k) ? C_KEYB(flo.species == FL_SP_CORAL) : C_KEYW(flo.species == FL_SP_CORAL)) :
                 role == CF_ROLE_BUTTON ? C_ACC(1) : FL_BG3);
     }
-    draw_chip_text(x + 8, y + h - 18, cs.chord.keys ? "every key its own note" :
+    draw_chip_text(x + 8, y + h - 18, cs.chord.keys ? "hold [HOME]: Drone" :
                    cs.chord.algo & 1 ? "hold [HOLD]: Lock off" : "hold [HOLD]: Lock on", FL_INK2);
 }
 
-/* ALGORITHM's popup: BLOOM a flower from a bud to wide open, TIDE two waves crossing, ECHO a sound and its repeats;
- * under it where the knob is on either side of the middle */
+/* ALGORITHM's panel: the three, and all of them at once; the one the knob turns stands in the light. BLOOM a flower
+ * from a bud to wide open, TIDE two waves crossing, ECHO a sound and its repeats; under each where it is on either side
+ * of its middle */
 static void draw_pop_bloom(void)
 {
-    static const char *const NAME[CFX_H_N] = {"BLOOM", "TIDE", "ECHO"};
+    static const char *const NAME[4] = {"BLOOM", "TIDE", "ECHO", "ALL"};
     static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"short", "long"}};
-    int x = 40, y = Y_VIEW + 36, w = 160, h = 80, m = cfx_bloom, a = m < 0 ? -m : m, cx = x + w / 2, cy = y + 38, i, j;
-    draw_panel(x, y, w, h);
-    fb_text(&CF_FONT_UI, x + 8, y + 5, NAME[cfx_hand % CFX_H_N], C_ACC(0), 1);
-    fb_text_r(&CF_FONT_UI, x + w - 8, y + 5, m ? SIDE[cfx_hand % CFX_H_N][m > 0] : "as it is", m ? FL_INK : FL_INK2, 1);
-    if (cfx_hand == CFX_H_TIDE) {
-        for (i = 0; i < 132; i++) {
-            int step = m < 0 ? 40 : 15;
+    int y = Y_VIEW + 18, cy = y + 40, h, i, j;
+    draw_panel(2, y, 236, 108);
+    fb_rbox(4 + 60 * (ui_hand() & 3) - (ui_hand() & 3 ? 2 : 0), y + 2, 56, 88, 2, cf_panel(2));
+    draw_chip_text_c(y + 92, "[OCT-] [OCT+] choose", FL_INK2);
+    for (h = 0; h < 4; h++) {
+        int cx = 30 + 60 * h, m = h < CFX_H_N ? cfx_amt[h] : 0, a = m < 0 ? -m : m;
+        fb_text_c(&CF_FONT_UI, cx, y + 5, NAME[h], h == ui_hand() ? C_ACC(0) : FL_INK2, 1);
+        if (h == 3) {                            /* the three at a glance */
+            for (i = 0; i < CFX_H_N; i++) {
+                int v = cfx_amt[i], b = (v < 0 ? -v : v) * 16 / CFX_BLOOM_MAX, x = cx - 13 + i * 10;
+                fb_rect(x, cy - 16, 6, 33, FL_BG3);
+                fb_rect(x, v > 0 ? cy - b : cy, 6, b, C_ACC(1));
+                fb_rect(x - 1, cy, 8, 1, FL_INK);
+            }
+            break;
+        }
+        if (h == CFX_H_TIDE) {
             uint32_t t = cu.now / (m < 0 ? 3u : 8u);
-            for (j = 0; j < 2; j++) {
-                int p = (int)(((uint32_t)(i * step + j * 400) + (j ? 1024u - t % 1024u : t)) & 1023u);
-                fb_rect(x + 14 + i, cy + (int)((fsin_ui(p) * (2 + a)) >> 14), 1, 2, FL_C(j ? FL_R_ORCHID : FL_R_SEA, 1));
+            for (i = 0; i < 44; i++)
+                for (j = 0; j < 2; j++) {
+                    int p = (int)(((uint32_t)(i * (m < 0 ? 60 : 24) + j * 400) + (j ? 1024u - t % 1024u : t)) & 1023u);
+                    fb_rect(cx - 22 + i, cy + (int)((fsin_ui(p) * (2 + a)) >> 14), 1, 2, FL_C(j ? FL_R_ORCHID : FL_R_SEA, 1));
+                }
+        } else if (h == CFX_H_ECHO) {
+            for (i = 0; i < 6 && i <= (a + 1) / 2 + 1; i++) {   /* (each one lower and paler) */
+                int bh = 28 - i * (m < 0 ? 5 : 4);
+                fb_rbox(cx - 22 + i * (m < 0 ? 6 : 8), cy - bh / 2, 4, bh, 1, FL_C(FL_R_SEA, i < 2 ? 0 : i < 4 ? 1 : 2));
             }
+        } else {                                 /* seven petals, together at the top when it is closed */
+            int spread = 20 + (m + CFX_BLOOM_MAX) * 5, r = 8 + (m + CFX_BLOOM_MAX) * 2 / 5;
+            fb_rect(cx - 1, cy + 4, 2, 14, FL_C(FL_R_LIME, 1));
+            fb_rect(cx + 1, cy + 12, 5, 2, FL_C(FL_R_LIME, 1));
+            for (i = 0; i < 7; i++)
+                for (j = -8; j <= 8; j++) {      /* (a petal: rays, longest in its middle) */
+                    int t = 768 + (i - 3) * spread + j * 6, rr = r * (100 - j * j) / 100;
+                    fb_line(cx, cy, cx + (int)((fcos_ui(t) * rr) >> 14), cy + (int)((fsin_ui(t) * rr) >> 14),
+                            FL_C(FL_R_ROSE, i & 1 ? 1 : 0));
+                }
+            fb_rbox(cx - 3, cy - 3, 6, 6, 1, FL_C(FL_R_FIRE, 0));
         }
-    } else if (cfx_hand == CFX_H_ECHO) {
-        int gap = m < 0 ? 9 : 17;
-        for (i = 0; i < 8 && i <= (a + 1) / 2 + 1; i++) {   /* (each one lower and paler) */
-            int bh = 28 - i * (m < 0 ? 5 : 3);
-            if (bh > 0)
-                fb_rbox(x + 16 + i * gap, cy + 2 - bh / 2, 5, bh, 1, FL_C(FL_R_SEA, i < 2 ? 0 : i < 5 ? 1 : 2));
-        }
-    } else {                                     /* seven petals, together at the top when it is closed */
-        int spread = 20 + (m + CFX_BLOOM_MAX) * 5, r = 8 + (m + CFX_BLOOM_MAX) * 2 / 5;
-        fb_rect(cx - 1, cy + 4, 2, 17, FL_C(FL_R_LIME, 1));
-        fb_rect(cx + 1, cy + 13, 5, 2, FL_C(FL_R_LIME, 1));
-        for (i = 0; i < 7; i++)
-            for (j = -8; j <= 8; j++) {          /* (a petal: rays, longest in its middle) */
-                int t = 768 + (i - 3) * spread + j * 6, rr = r * (100 - j * j) / 100;
-                fb_line(cx, cy, cx + (int)((fcos_ui(t) * rr) >> 14), cy + (int)((fsin_ui(t) * rr) >> 14),
-                        FL_C(FL_R_ROSE, i & 1 ? 1 : 0));
-            }
-        fb_rbox(cx - 3, cy - 3, 6, 6, 1, FL_C(FL_R_FIRE, 0));
+        fb_text_c(&CF_FONT_UI, cx, y + 59, m ? SIDE[h][m > 0] : "-", m ? FL_INK : FL_INK3, 1);
+        fb_rect(cx - 22, y + 80, 44, 3, FL_BG3);
+        if (m)
+            fb_rect(m > 0 ? cx : cx - a * 22 / CFX_BLOOM_MAX, y + 80, a * 22 / CFX_BLOOM_MAX, 3, C_ACC(1));
+        fb_rect(cx - 1, y + 77, 2, 9, FL_INK);
     }
-    fb_rect(x + 14, y + h - 14, w - 28, 3, FL_BG3);
-    if (m)
-        fb_rect(m > 0 ? cx : cx - a * 66 / CFX_BLOOM_MAX, y + h - 14, a * 66 / CFX_BLOOM_MAX, 3, C_ACC(1));
-    fb_rect(cx - 1, y + h - 17, 2, 9, FL_INK);
-}
-static void draw_popup(void)
+}static void draw_popup(void)
 {
     switch (cu.pop) {
     case POP_SOUND_CHORD: draw_pop_sound(CF_PART_CHORD); break;
@@ -616,6 +626,13 @@ static void cf_ui_draw(void)
                 fb_text(&CF_FONT_UI, x + 3, Y_TOP + 1, "ARP", FL_BG, 1);
                 x -= 4;
             }
+            if (dru.on) {                        /* .. the drone rings on: its chip */
+                int w = fb_text_w(&CF_FONT_UI, "DRONE", 1) + 6;
+                x -= w;
+                fb_rbox(x, Y_TOP + 2, w, 11, 2, C_ACC(1));
+                fb_text(&CF_FONT_UI, x + 3, Y_TOP + 1, "DRONE", FL_BG, 1);
+                x -= 4;
+            }
             {                                    /* the plaque: what plays (a pattern, the song, a rhythm, a take: its
                                                   * count-in, then its bar of 8); nothing playing, pale, what PLAY
                                                   * would start (0.6, the owner: "Показывать") */
@@ -651,6 +668,8 @@ static void cf_ui_draw(void)
         draw_seq();
     else if (cu.scr == SCR_DRUM)
         draw_drum();
+    else if (cu.scr == SCR_DRONE)
+        draw_drone();
     else
         draw_generic();
     draw_popup();

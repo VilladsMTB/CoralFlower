@@ -17,13 +17,14 @@ enum {
     SCR_SQ,        /* SEQ again: the sequencer, a pattern's tracks or the song (cf_sequi.c) */
     SCR_SQED,      /* .. a track open: its steps */
     SCR_DRUM,      /* SEQ again, the METRONOME's carousel on it: the rhythm machine (0.6, cf_dmui.c) */
+    SCR_DRONE,     /* HOME held on HOME: the drone (Custom Edition, cf_drone.c) */
     SCR_N
 };
 /* GLOBAL's pages in their order (0.7.2-rc51, the owner: OTG & BLE before Channels) */
 enum { GLO_DISPLAY, GLO_MIDI, GLO_OTG, GLO_CHANNELS, GLO_PLAY, GLO_LAYOUT, GLO_RESET, GLO_BIOTRON, GLO_NPAGE };
 static const char *const SCR_NAME[SCR_N] = {"HOME", "CHORD", "ENVELOPE", "BASS", "SOUND", "GLOBAL", "EFFECTS",
                                              "ARPEGGIO", "METRONOME", "SAVE", "SEQUENCER",
-                                             "PATTERN", "RHYTHM MACHINE"};
+                                             "PATTERN", "RHYTHM MACHINE", "DRONE"};
 
 /* COLOR (GLO > Display): the one interface colour, a palette ramp, after the M-VAVE synths' panel colours and a few
  * more. Custom Edition: apart from THEME, which recolours the scene (CF_LOOKS); any colour goes with any theme */
@@ -237,9 +238,9 @@ static flc_t fl_cv = {fl_px, FLW, FLH};
 #define C_WARN(s) ((uint8_t)(64 + (s)))          /* .. warnings and REC: red in every theme (a look recolours FIRE) */
 #define C_SWATCH(i) ((uint8_t)(68 + (i)))        /* .. each colour's own, for GLO > Display's row */
 #define C_KEYW(water) ((uint8_t)(78 + (water)))  /* Keys: a white key, tinted by the theme's land or water */
-#define C_KEYB 80u                               /* .. a black one: the interface colour, deep */
-#define C_TILE(t, j) ((uint8_t)(81 + (t) * 3 + (j)))   /* GLO > Display: theme t's sky, flower and leaf */
-static uint32_t cf_pal[81 + 3 * (sizeof CF_THEME_NAME / sizeof CF_THEME_NAME[0])];
+#define C_KEYB(water) ((uint8_t)(80 + (water)))  /* .. a black one, the same hue, deep */
+#define C_TILE(t, j) ((uint8_t)(82 + (t) * 3 + (j)))   /* GLO > Display: theme t's sky, flower and leaf */
+static uint32_t cf_pal[82 + 3 * (sizeof CF_THEME_NAME / sizeof CF_THEME_NAME[0])];
 _Static_assert(sizeof CF_COLORS / sizeof CF_COLORS[0] == 10, "C_SWATCH ends where C_KEYW begins");_Static_assert(sizeof cf_pal / sizeof cf_pal[0] <= FB_PAL, "the palette fits the panel's table");
 
 #ifndef CF_EMU
@@ -295,6 +296,12 @@ static uint32_t cf_mix(uint32_t a, uint32_t b, uint32_t k)   /* k / 256 of b in 
     uint32_t g = ((a & 0xFF00u) * (256u - k) + (b & 0xFF00u) * k) >> 8;
     return (rb & 0xFF00FFu) | (g & 0xFF00u);
 }
+static uint32_t cf_lit(uint32_t c, uint32_t top)   /* c's own hue, as bright as top */
+{
+    uint32_t r = c >> 16 & 255u, g = c >> 8 & 255u, b = c & 255u, m = r > g ? r : g;
+    m = m > b ? m : b;
+    return m ? r * top / m << 16 | g * top / m << 8 | b * top / m : 0u;
+}
 static void cf_palette_build(void)
 {
     static const uint8_t FLOWER[3] = {FL_R_PEACH, FL_R_ROSE, FL_R_SAND}, BLOOM[3] = {FL_R_FIRE, FL_R_ORCHID, FL_R_SEA};
@@ -321,12 +328,13 @@ static void cf_palette_build(void)
     }
     for (i = 0; i < (uint32_t)CF_NCOLORS; i++)
         cf_pal[C_SWATCH(i)] = lk && i == CF_COL_OWN ? lk->accent[0] : fl_pal_rgb[FL_C(CF_COLORS[i].ramp, 1)];
-    /* Keys: ivory with the evening or the water on it, and the black ones in the interface colour's deep shade, so they
-     * stand out from the strip under them */
-    cf_pal[C_KEYW(0)] = cf_mix(fl_pal_rgb[FL_INK], cf_pal[FL_L3], 92u);
-    cf_pal[C_KEYW(1)] = cf_mix(fl_pal_rgb[FL_INK], cf_pal[FL_S3], 92u);
-    cf_pal[C_KEYB] = cf_mix(cf_pal[C_ACC(2)], cf_pal[C_ACC(1)], 56u);
-    for (i = 0; i < (uint32_t)CF_NTHEMES; i++) {
+    /* Keys: one hue for the whole keyboard, that of the panel it stands on (the evening's or the water's): the white
+     * ones ivory with much of it, the black ones its deep shade. The interface colour is left for what sounds */
+    for (i = 0; i < 2u; i++) {
+        uint32_t hue = cf_lit(cf_pal[(i ? FL_S0 : FL_L0) + 1], 224u);
+        cf_pal[C_KEYW(i)] = cf_mix(cf_mix(fl_pal_rgb[FL_INK], hue, 92u), 0u, 26u);
+        cf_pal[C_KEYB(i)] = cf_mix(hue, 0u, 128u);
+    }    for (i = 0; i < (uint32_t)CF_NTHEMES; i++) {
         const cf_look_t *o = i ? &CF_LOOKS[i - 1u] : 0;
         cf_pal[C_TILE(i, 0)] = o ? o->dusk[2] : fl_back_rgb[2];
         cf_pal[C_TILE(i, 1)] = o ? o->flower[1] : fl_pal_rgb[FL_C(FL_R_ROSE, 1)];

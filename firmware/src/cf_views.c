@@ -35,6 +35,7 @@ static const cf_icon_t CF_ICON[SCR_N] = {
      * with crossed sticks the owner chose for the plaque in rc4; one drawing at 2x in a head, at 1x on the plaque) */
     [SCR_SQ] = {7, 7, {"..#####", "..#...#", "..#...#", "..#...#", "###.###", "###.###", "......."}},
     [SCR_DRUM] = {7, 7, {"#.....#", ".#...#.", "..#.#..", "#######", "#.#.#.#", "#.#.#.#", "#######"}},
+    [SCR_DRONE] = {7, 7, {"..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."}},
 };
 static void draw_icon1(int x, int y, uint32_t scr, uint8_t c)    /* .. at 1x, from its top left (the plaque) */
 {
