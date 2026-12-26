@@ -18,10 +18,10 @@ static void controls_during_flash(void)
 {
     if (!watch || !st_async_busy()) return;
     if (!injected && (fnor.programs > begin_programs || fnor.erases > begin_erases)) {
-        web_buttons_tap(1u << EMU_B_GLO); web_enc(EMU_E_K1, 1);   /* (GLO > Display: COLOR) */
+        web_buttons_tap(1u << EMU_B_GLO); web_enc(EMU_E_K1, 1);   /* (GLO > Display: THEME) */
         injected = 1; injected_ms = fm1_ms;
     }
-    if (injected && !served && cu.scr == SCR_GLO && cs.accent == 4) {
+    if (injected && !served && cu.scr == SCR_GLO && cs.accent == 0x13u) {
         served = 1; served_ms = fm1_ms;
     }
 }
@@ -93,17 +93,17 @@ static void autosave_controls(int full)
         printf("DRAW rows=%u flash_slices=%u idle_full_frame_ms=%u physical_timing=false\n",drawn_rows,draw_slices,draw_idle_ms);
     }
     CHECK(injected, "real button and encoder injected after NOR operation starts");
-    CHECK(served, "GLO button and COLOR encoder reach UI before autosave commit");
+    CHECK(served, "GLO button and THEME encoder reach UI before autosave commit");
     CHECK(cfs_saved == snapshot, "only the queued snapshot is marked saved");
     printf("CONTROLS full=%d injected=%u served_before_commit=%u response_ms=%u save_ms=%u physical_timing=false\n",
            full, injected, served, served ? served_ms - injected_ms : 0, fm1_ms - start);
     /* In the mutant process the controls remain queued; service them now so
      * later assertions still check their intended state independently. */
     advance_us(1000); cf_ui_input();
-    CHECK(cs.accent == 4 && cfs_saved != cfs_fnv(&cs, sizeof cs), "edit during save remains dirty");
+    CHECK(cs.accent == 0x13u && cfs_saved != cfs_fnv(&cs, sizeof cs), "edit during save remains dirty");
     settings_save();
     cf_rec_t disk;
-    CHECK(st_load(CF_SET_OBJ, &disk, sizeof disk) == sizeof disk && disk.s.accent == 4,
+    CHECK(st_load(CF_SET_OBJ, &disk, sizeof disk) == sizeof disk && disk.s.accent == 0x13u,
           "following foreground save retains the new edit");
 }
 /* Drive the production savers while the existing note and USB capture run.
