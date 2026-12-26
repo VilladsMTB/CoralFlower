@@ -570,6 +570,143 @@ static void theory(void)                         /* where JOURNEY leads: in the 
     CHECK(!rub, "no two voices on one note or a semitone apart");
     CHECK(!far && !off && moves < steps * 3, "the voices go short ways");
 }
+static double changed(void)                      /* how much of the screen is not as it was the last time, 0 .. 1 */
+{
+    static uint8_t last[FB_W * FB_H];
+    int i, n = 0;
+    for (i = 0; i < FB_W * FB_H; i++)
+        n += fb[i] != last[i];
+    memcpy(last, fb, sizeof last);
+    return (double)n / (FB_W * FB_H);
+}
+static double flower_free(void)                  /* how much of the flower's head nothing is drawn over, 0 .. 1 */
+{
+    int x, y, n = 0, all = 0, up = drf.cy - dru.hy;
+    for (y = dru.hy - 9; y <= dru.hy + 9; y++)
+        for (x = dru.hx - 11; x <= dru.hx + 11; x++) {
+            if (y < 1 || y >= FLH - 3 || fl_px[y * FLW + x] == FL_BG)
+                continue;
+            all++;
+            n += fb[(drf.y0 + 2 * (y + up)) * FB_W + 2 * x] == fl_px[y * FLW + x];
+        }
+    return all ? (double)n / all : 0.0;
+}
+static void drone_orbits(void)                   /* the flower in the middle; the garden goes with the music */
+{
+    uint32_t calm, wild;
+    int heat, i;
+    double least = 1.0;
+    char name[48];
+    dru.v[DV_GARDEN] = 0;
+    dru.v[DV_WANDER] = 0;
+    dru.v[DV_BEAT] = 0;
+    dru.v[DV_TONE] = 20;
+    dru.v[DV_LOOK] = DL_RINGS;
+    web_step(34000);
+    CHECK(!dru.grow && drn_full() && dru.open == 256, "left alone: the whole screen");
+    printf("HEAD: %d %d on the whole screen's 120 x 120\n", drf.cx, drf.cy);
+    CHECK(drf.cx > 44 && drf.cx < 76 && drf.cy > 48 && drf.cy < 72, "the flower is in the middle");
+    for (i = 0; i < 40; i++) {
+        double part;
+        web_step(230);
+        part = flower_free();
+        least = part < least ? part : least;
+        if (i % 13 == 0) {
+            snprintf(name, sizeof name, "91-orbits-%d", i / 13);
+            shot(name);
+        }
+    }
+    printf("ORBITS: at least %.0f %% of the flower's head free\n", least * 100.0);
+    CHECK(least > 0.7, "the rings go round the flower, not over it");
+    dru.v[DV_GARDEN] = 100;
+    web_step(60000);
+    calm = dru.grow;
+    heat = drn_heat();
+    shot("91-garden-calm");
+    dru.v[DV_WANDER] = 100;
+    dru.v[DV_SPARKS] = 100;
+    dru.v[DV_MELODY] = 2;
+    dru.v[DV_BEAT] = 2;
+    dru.v[DV_BUSY] = 100;
+    dru.v[DV_TONE] = 80;
+    for (i = 0; i < 4; i++) {
+        web_step(8000);
+        snprintf(name, sizeof name, "91-garden-wild-%d", i);
+        shot(name);
+    }
+    wild = dru.grow;
+    printf("GARDEN: calm %u of 1000, heat %d; wild %u, heat %d\n", (unsigned)(calm / 64u), heat, (unsigned)(wild / 64u), drn_heat());
+    CHECK(calm > 20000u && calm < 50000u, "a quiet drone: half a garden");
+    CHECK(wild > calm + 8000u && drn_heat() > heat + 40, "more goes on: more garden");
+    dru.v[DV_COLOR] = DRN_MOODY;
+    web_step(1500);
+    shot("91-mood-wild");
+    dru.v[DV_WANDER] = 0;
+    dru.v[DV_BEAT] = 0;
+    dru.v[DV_BUSY] = 0;
+    dru.v[DV_TONE] = 20;
+    dru.mleft = 0;
+    web_step(40000);
+    CHECK(dru.grow < wild - 5000u && dru.grow > 20000u, "and calmer again");
+    shot("91-mood-calm");
+    dru.v[DV_COLOR] = 0;
+}
+static void drone_ways(void)                     /* from HOME to the drone and back, a little at a time */
+{
+    int i, keys = cs.chord.keys;
+    double most = 0, part;
+    char name[48];
+    CHECK(cu.scr == SCR_HOME && dru.on, "on HOME, the drone rings");
+    web_step(1500);
+    CHECK(!dru.show && !dru.veil, "HOME as it always is");
+    web_buttons(1u << EMU_B_HOME);
+    web_step(500);
+    CHECK(cu.scr == SCR_HOME && dru.show && dru.veil, "HOME held: something comes");
+    web_buttons(0);
+    web_step(1200);
+    CHECK(cu.scr == SCR_HOME && !dru.show && !dru.veil && cs.chord.keys != keys, "let go early: Keys, and it is gone");
+    button(EMU_B_HOME);
+    web_step(1200);
+    CHECK(cs.chord.keys == keys, "and back");
+    changed();
+    web_buttons(1u << EMU_B_HOME);
+    for (i = 0; i < 50; i++) {
+        web_step(40);
+        part = changed();
+        most = part > most ? part : most;
+        if (i % 6 == 5) {
+            snprintf(name, sizeof name, "97w-in-%04d", (i + 1) * 40);
+            shot(name);
+        }
+    }
+    web_buttons(0);
+    CHECK(cu.scr == SCR_DRONE && dru.show == 255 && !dru.veil, "the drone is there");
+    printf("WAY IN: at most %.0f %% of the screen changes at once\n", most * 100.0);
+    CHECK(most < 0.6, "no cut");
+    web_step(5000);
+    for (i = 0; i < 100 && !dru.open; i++)
+        web_step(40);
+    for (i = 0; i < 4; i++) {
+        snprintf(name, sizeof name, "97w-open-%d", i);
+        shot(name);
+        web_step(240);
+    }
+    web_step(400);
+    CHECK(dru.open == 256, "the whole screen");
+    turn(EMU_E_SELECT, 1);
+    web_step(100);
+    shot("97w-touched");
+    web_step(600);
+    CHECK(!dru.open, "a touch: the keys are back");
+    button(EMU_B_HOME);
+    for (i = 0; i < 4; i++) {
+        snprintf(name, sizeof name, "97w-out-%d", i);
+        shot(name);
+        web_step(180);
+    }
+    web_step(900);
+    CHECK(cu.scr == SCR_HOME && !dru.show && !dru.veil && cs.chord.keys == keys, "HOME again");
+}
 static void drone_life(void)                     /* the drone's fifth page, the rings, HOME over it */
 {
     static const int AT[4] = {4, 22, 45, 100};
@@ -592,6 +729,18 @@ static void drone_life(void)                     /* the drone's fifth page, the 
     web_step(15000);
     CHECK(!dru.grow, "silent: no garden");
     drn_start();
+    drone_orbits();
+    dru.on = 0;
+    web_step(15000);
+    CHECK(!dru.grow, "silent: no garden");
+    for (k = 0; k < DV_N; k++)
+        dru.v[k] = DRN_SCENE[0].v[k];
+    dru.v[DV_LEVEL] = 70;
+    dru.v[DV_CHORD] = 4;
+    dru.v[DV_GARDEN] = 100;
+    dru.v[DV_VIEW] = 0;
+    drn_harmony();
+    drn_start();
     for (i = 0, t = 0; i < 4; i++) {
         web_step((uint32_t)AT[i] * 1000u - t);
         t = (uint32_t)AT[i] * 1000u;
@@ -599,7 +748,7 @@ static void drone_life(void)                     /* the drone's fifth page, the 
         shot(name);
         printf("GARDEN: %d s, %u of 1000\n", AT[i], (unsigned)(dru.grow / 64u));
     }
-    CHECK(dru.grow == 64000u, "overgrown");
+    CHECK(dru.grow > 34000u, "overgrown");
     drn_kick(1);
     for (i = 0; i < 4; i++) {
         web_step(700);
@@ -730,6 +879,7 @@ static void drone_life(void)                     /* the drone's fifth page, the 
         web_step(200);
         CHECK(!dru.at, "and home");
     }
+    drone_ways();
     button(EMU_B_PLAY);
     CHECK(!dru.on, "it stops");
     web_step(16000);
