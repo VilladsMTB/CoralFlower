@@ -38,8 +38,13 @@ enum { FL_SP_PLANT = 0, FL_SP_CORAL = 1 };
  *   SCENE     the plant: a dusk sky, twinkling stars, a crescent moon, far hills; the coral: deep water with soft
  *             out-of-focus lights drifting by
  *   RIPPLES   a dusk sky / water; every chord sends a ring of sound out of the organism, one now and then when quiet
- *   NONE      plain dark */
-enum { FL_BD_SCENE = 0, FL_BD_RIPPLES, FL_BD_NONE, FL_NBD };
+ *   NONE      plain dark
+ * Custom Edition's, each with a land and a water of its own (new ones only at the end: the number is what is stored):
+ *   RAIN      rain and its splashes; bubbles in shafts of light
+ *   GLOW      fireflies over the dark hills; glowing jellyfish
+ *   DRIFT     falling petals; plankton in the current over sea grass
+ *   COMET     shooting stars, one for every chord; schools of small fish, which a chord makes flash */
+enum { FL_BD_SCENE = 0, FL_BD_RIPPLES, FL_BD_NONE, FL_BD_RAIN, FL_BD_GLOW, FL_BD_DRIFT, FL_BD_COMET, FL_NBD };
 
 typedef struct {
     uint8_t n;       /* number of chord tones, 0 = nothing held */

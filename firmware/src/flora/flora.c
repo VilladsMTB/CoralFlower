@@ -1105,6 +1105,278 @@ static void fl_bd_rings(flora_t *f, flc_t *c, int sea)
     }
 }
 
+/* ---- Custom Edition's backdrops: everything is a function of f->t and a part's number, so there is no state to keep;
+ * small things move, the rest stays put (only the panel's tiles that changed are sent) */
+
+/* one step lighter through the backdrop's own tints (FL_BG .. FL_L3 or FL_S3); anything else is left as it is */
+static void fl_lift(flc_t *c, int x, int y, int sea)
+{
+    const uint8_t *st = sea ? FL_WATER : FL_DUSK;
+    uint8_t *p;
+    int i;
+    if ((unsigned)x >= (unsigned)c->w || (unsigned)y >= (unsigned)c->h)
+        return;
+    p = &c->px[y * c->w + x];
+    for (i = 0; i < 4; i++)
+        if (*p == st[i]) {
+            *p = st[i + 1];
+            return;
+        }
+}
+/* the sky (k: its brightness, Q8) or the water, still */
+static void fl_bd_still(flc_t *c, int sea, int32_t k)
+{
+    int W = c->w, H = c->h, x, y;
+    for (y = 0; y < H; y++) {
+        int32_t t = sea ? (H - y) * (H - y) * 1024 / (H * H) : fl_sky_t(y, 60);
+        for (x = 0; x < W; x++)
+            c->px[y * W + x] = fl_grad(sea ? FL_WATER : FL_DUSK, 5, t * k >> 8, x, y);
+    }
+}
+static void fl_bd_hills(flc_t *c)
+{
+    int W = c->w, H = c->h, x, y;
+    for (x = 0; x < W; x++) {
+        int hf = fl_hill_far(x, H), hn = fl_hill_near(x, H);
+        for (y = hf; y < H; y++)
+            c->px[y * W + x] = y >= hn ? FL_BG : y == hf ? FL_L1 : FL_L0;
+    }
+}
+static void fl_bd_stars(flora_t *f, flc_t *c, int n)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        uint32_t h = fl_hash32((uint32_t)i * 6151u + 71u);
+        int tw = (int)(((f->t >> 6) + h) % 64u);
+        fl_put(c, (int)(h % (uint32_t)c->w), (int)((h >> 8) % 44u),
+               tw < 2 ? FL_C(FL_R_SAND, 0) : (h >> 20) & 1 ? FL_C(FL_R_SAND, 2) : FL_C(FL_R_SAGE, 2));
+    }
+}
+
+static void fl_bd_rain(flora_t *f, flc_t *c)
+{
+    int W = c->w, H = c->h, i, j;
+    fl_bd_still(c, 0, 176);
+    fl_bd_hills(c);
+    for (i = 0; i < 26; i++) {
+        uint32_t h = fl_hash32((uint32_t)i * 7919u + 3u), near = i & 1u, per = (near ? 620u : 900u) + (h >> 8) % 260u;
+        uint32_t t = f->t + (h >> 12) % 4096u, at = t % per, fall = per * 4u / 5u;
+        int x = (int)(fl_hash32(h + t / per * 977u) % (uint32_t)(W + 14)), gy = H - 3 - (int)((h >> 24) % 7u);
+        if (at < fall) {                         /* a slanted streak, the near ones longer */
+            int y = (int)(at * (uint32_t)(gy + 4) / fall) - 4;
+            for (j = 0; j < (near ? 4 : 3); j++)
+                if (y + j < gy)
+                    fl_put(c, x - (y + j) / 6, y + j, near && j > 1 ? FL_C(FL_R_SAGE, 1) : FL_C(FL_R_SAGE, near ? 2 : 3));
+        } else if (near) {                       /* where it lands: a splash opening, wider when it is loud */
+            int d = 1 + (int)((at - fall) * (f->level > 9000 ? 5u : 3u) / (per - fall + 1u)), sx = x - gy / 6;
+            fl_put(c, sx - d, gy - (d == 2), FL_C(FL_R_SAGE, d < 3 ? 1 : 2));
+            fl_put(c, sx + d, gy - (d == 2), FL_C(FL_R_SAGE, d < 3 ? 1 : 2));
+        }
+    }
+}
+static void fl_bd_bubbles(flora_t *f, flc_t *c)
+{
+    int W = c->w, H = c->h, i, x, y;
+    fl_bd_still(c, 1, 224);
+    for (i = 0; i < 3; i++) {                    /* shafts of light from the surface, swaying slowly */
+        int bx = 14 + i * 42 + ((fl_fsin((int32_t)(f->t >> 6) + i * 340) * 5) >> 14);
+        for (y = 0; y < H * 3 / 4; y++) {
+            int w = 5 + i % 2 * 2 + y / 7, x0 = bx + y / 3;
+            for (x = x0; x < x0 + w; x++)
+                if (fl_bayer[(y & 3) * 4 + (x & 3)] < 9 - y / 7)
+                    fl_lift(c, x, y, 1);
+        }
+    }
+    for (i = 0; i < 13; i++) {
+        uint32_t h = fl_hash32((uint32_t)i * 40503u + 11u), per = 4200u + (h >> 6) % 3600u, t = f->t + (h >> 3) % 8192u;
+        uint32_t at = t % per;
+        int bx = (int)(fl_hash32(h + t / per * 131u) % (uint32_t)W), big = i % 4 == 0;
+        x = bx + ((fl_fsin((int32_t)(at >> 2) + (int32_t)(h & 1023u)) * 2) >> 14);
+        y = H + 2 - (int)(at * (uint32_t)(H + 6) / per);
+        if (big) {                               /* a ring, a glint in it */
+            fl_put(c, x, y - 2, FL_C(FL_R_SAGE, 1));
+            fl_put(c, x + 1, y - 2, FL_C(FL_R_SAGE, 1));
+            fl_put(c, x - 1, y - 1, FL_C(FL_R_SAGE, 1));
+            fl_put(c, x + 2, y - 1, FL_C(FL_R_SAGE, 2));
+            fl_put(c, x - 1, y, FL_C(FL_R_SAGE, 2));
+            fl_put(c, x + 2, y, FL_C(FL_R_SAGE, 2));
+            fl_put(c, x, y + 1, FL_C(FL_R_SAGE, 2));
+            fl_put(c, x + 1, y + 1, FL_C(FL_R_SAGE, 2));
+        } else {
+            fl_put(c, x, y, FL_C(FL_R_SAGE, i & 1 ? 1 : 2));
+        }
+    }
+}
+
+static void fl_bd_fireflies(flora_t *f, flc_t *c)
+{
+    int W = c->w, H = c->h, i, dx, dy;
+    fl_bd_still(c, 0, 150);
+    fl_bd_stars(f, c, 9);
+    fl_bd_hills(c);
+    for (i = 0; i < 13; i++) {
+        uint32_t h = fl_hash32((uint32_t)i * 15485863u + 7u);
+        int32_t a = (int32_t)(f->t / (18u + h % 11u)) + (int32_t)(h & 1023u);
+        int x = 6 + (int)((h >> 4) % (uint32_t)(W - 12)) + ((fl_fsin(a) * 7) >> 14);
+        int y = 22 + (int)((h >> 14) % (uint32_t)(H - 28)) + ((fl_fsin(a * 2 + 90) * 4) >> 14);
+        int32_t b = fl_fsin((int32_t)(f->t / 5u) + (int32_t)(h >> 7 & 1023u)) + (f->level > 3000 ? 9000 : 0);
+        if (b < -6000)                           /* (dark between two glows) */
+            continue;
+        if (b > 7000)                            /* bright: light on the air round it */
+            for (dy = -3; dy <= 3; dy++)
+                for (dx = -3; dx <= 3; dx++)
+                    if (dx * dx + dy * dy <= 10 && fl_bayer[((y + dy) & 3) * 4 + ((x + dx) & 3)] < 9)
+                        fl_lift(c, x + dx, y + dy, 0);
+        fl_put(c, x, y, FL_C(FL_R_FIRE, b > 7000 ? 0 : b > 0 ? 1 : 2));
+        if (b > 11000) {
+            fl_put(c, x + 1, y, FL_C(FL_R_FIRE, 1));
+            fl_put(c, x, y + 1, FL_C(FL_R_FIRE, 1));
+        }
+    }
+}
+static void fl_bd_jellies(flora_t *f, flc_t *c)
+{
+    static const uint8_t RAMP[3] = {FL_R_ORCHID, FL_R_SEA, FL_R_ROSE};
+    int W = c->w, H = c->h, i, j, k, dx, dy;
+    fl_bd_still(c, 1, 120);
+    for (i = 0; i < 4; i++) {
+        uint32_t h = fl_hash32((uint32_t)i * 2654435761u + 5u), per = 21000u + (h >> 9) % 9000u;
+        uint32_t t = f->t + (uint32_t)i * 8200u + 4000u, at = t % per;
+        int R = 5 + (int)(h % 4u), beat = (fl_fsin((int32_t)(f->t / 3u) + i * 300) * (f->level > 6000 ? 3 : 2)) >> 14;
+        int r = R + (beat > 0), rh = R - (beat > 0), ramp = RAMP[i % 3];
+        int bx = 10 + (int)(fl_hash32(h + t / per * 31u) % (uint32_t)(W - 20)) + ((fl_fsin((int32_t)(at / 14u)) * 5) >> 14);
+        int by = H + 12 - (int)(at / 64u * (uint32_t)(H + 34) / (per / 64u));
+        for (dy = -rh - 4; dy <= 5; dy++)        /* its light in the water */
+            for (dx = -r - 4; dx <= r + 4; dx++)
+                if (dx * dx + (dy + rh / 2) * (dy + rh / 2) <= (r + 4) * (r + 4) &&
+                    fl_bayer[((by + dy) & 3) * 4 + ((bx + dx) & 3)] < 8)
+                    fl_lift(c, bx + dx, by + dy, 1);
+        for (k = 0; k < 4; k++) {                /* the tentacles, trailing */
+            int x0 = bx - r + 2 + k * (2 * r - 4) / 3, len = 6 + (k == 1 || k == 2 ? 4 : 0);
+            for (j = 1; j <= len; j++)
+                if (j < len - 2 || (j & 1))
+                    fl_put(c, x0 + ((fl_fsin(j * 90 - (int32_t)(f->t / 4u) + k * 220) * 3) >> 15), by + j,
+                           FL_C(ramp, j < len / 2 ? 2 : 3));
+        }
+        for (dy = -rh; dy <= 0; dy++)            /* the bell: a bright rim, the inside half see-through */
+            for (dx = -r; dx <= r; dx++) {
+                int in = dx * dx * rh * rh + dy * dy * r * r, lim = r * r * rh * rh;
+                int ox = (dx < 0 ? dx - 1 : dx + 1), oy = dy - 1;
+                if (in > lim)
+                    continue;
+                if (ox * ox * rh * rh + dy * dy * r * r > lim || dx * dx * rh * rh + oy * oy * r * r > lim)
+                    fl_put(c, bx + dx, by + dy, FL_C(ramp, dy < -rh / 2 ? 0 : 1));
+                else if (!dy || ((dx ^ dy) & 1))
+                    fl_put(c, bx + dx, by + dy, FL_C(ramp, dy ? 2 : 1));
+            }
+    }
+}
+
+static void fl_bd_petals(flora_t *f, flc_t *c)
+{
+    static const uint8_t RAMP[3] = {FL_R_ROSE, FL_R_PEACH, FL_R_ORCHID};
+    int W = c->w, H = c->h, i;
+    fl_bd_still(c, 0, 256);
+    fl_bd_hills(c);
+    for (i = 0; i < 17; i++) {
+        uint32_t h = fl_hash32((uint32_t)i * 7907u + 29u), per = 6000u + (h >> 5) % 5000u, t = f->t + (h >> 2) % 16384u;
+        uint32_t at = t % per;
+        int ramp = RAMP[i % 3], s = i < 6 ? 1 : 0, turn = (int)((at / 260u + h) & 3u);
+        int x = (int)(fl_hash32(h + t / per * 71u) % (uint32_t)(W + 24)) - 24 + (int)(at * 24u / per) +
+                ((fl_fsin((int32_t)(at / 3u) + (int32_t)(h & 1023u)) * 4) >> 14);
+        int y = (int)(at * (uint32_t)(H + 6) / per) - 4;
+        uint8_t a = FL_C(ramp, s), b = FL_C(ramp, s + 1);
+        fl_put(c, x, y, a);                      /* it turns over as it falls */
+        if (turn == 0)
+            fl_put(c, x + 1, y, a), fl_put(c, x + 2, y, b);
+        else if (turn == 1)
+            fl_put(c, x + 1, y + 1, b), fl_put(c, x + 1, y, a);
+        else if (turn == 2)
+            fl_put(c, x, y + 1, b);
+        else
+            fl_put(c, x - 1, y + 1, b), fl_put(c, x, y + 1, a);
+    }
+}
+static void fl_bd_plankton(flora_t *f, flc_t *c)
+{
+    int W = c->w, H = c->h, i, j;
+    fl_bd_still(c, 1, 200);
+    for (i = 0; i < 9; i++) {                    /* sea grass at both sides, leaning with the current */
+        uint32_t h = fl_hash32((uint32_t)i * 523u + 61u);
+        int gx = (i < 5 ? 3 + i * 6 : W - 30 + (i - 5) * 7) + (int)(h % 3u), n = 10 + (int)((h >> 5) % 11u);
+        int32_t lean = fl_fsin((int32_t)(f->t / 9u) + i * 70);
+        for (j = 0; j < n; j++) {
+            int x = gx + (int)((lean * j * j / (n * n) * 4) >> 14) + j * 2 / n;
+            fl_put(c, x, H - 1 - j, FL_C(FL_R_JADE, j > n - 4 ? 2 : 3));
+            if (j < n / 2)
+                fl_put(c, x + 1, H - 1 - j, FL_C(FL_R_JADE, 3));
+        }
+    }
+    for (i = 0; i < 30; i++) {                   /* the current: three layers, the near ones faster */
+        uint32_t h = fl_hash32((uint32_t)i * 9973u + 17u), near = (uint32_t)i % 3u;
+        int span = W + 8, x = (int)(((h % 8192u) + f->t / (110u - near * 32u)) % (uint32_t)span) - 4;
+        int y = 4 + (int)((h >> 13) % (uint32_t)(H - 10)) + ((fl_fsin(x * 7 + (int32_t)(f->t >> 5)) * 3) >> 14);
+        int glint = (((f->t >> 7) + h) & 31u) < 2u || (f->level > 12000 && !(i & 3));
+        fl_put(c, x, y, glint ? FL_C(FL_R_JADE, 0) : near == 2u ? FL_C(FL_R_JADE, 1) : near ? FL_C(FL_R_SAGE, 2) : FL_S3);
+        if (near == 2u && (i & 1))
+            fl_put(c, x - 1, y, FL_C(FL_R_JADE, 2));
+    }
+}
+
+/* a shooting star, age ms old, its way from its seed: bright at the head, the tail thinning */
+static void fl_star_fall(flc_t *c, uint32_t seed, uint32_t age)
+{
+    uint32_t h = fl_hash32(seed * 31u + 9u);
+    int left = (int)(h & 1u), x0 = left ? c->w - 8 - (int)((h >> 3) % 44u) : 8 + (int)((h >> 3) % 44u);
+    int y0 = 2 + (int)((h >> 9) % 16u), d = (int)(age / 13u), j;
+    if (age >= 850u)
+        return;
+    for (j = 0; j < 15; j++) {
+        int p = d - j;
+        if (p < 0 || p > 58 || (j > 8 && (j & 1)))
+            continue;
+        fl_put(c, x0 + (left ? -p : p), y0 + p * 2 / 5,
+               j < 2 ? FL_C(FL_R_SAND, 0) : j < 5 ? FL_C(FL_R_SAND, 1) : j < 9 ? FL_C(FL_R_SAND, 2) : FL_C(FL_R_SAGE, 3));
+    }
+}
+static void fl_bd_comets(flora_t *f, flc_t *c)
+{
+    int i;
+    fl_bd_still(c, 0, 176);
+    fl_bd_stars(f, c, 24);
+    for (i = 0; i < 4; i++)                      /* one for every chord .. */
+        if (f->ring_t[i])
+            fl_star_fall(c, f->ring_t[i], f->t - f->ring_t[i]);
+    fl_star_fall(c, f->t / 5200u + 77u, f->t % 5200u);   /* .. and one now and then */
+    fl_bd_hills(c);
+}
+static void fl_bd_fish(flora_t *f, flc_t *c)
+{
+    static const uint8_t RAMP[3] = {FL_R_PEACH, FL_R_SEA, FL_R_SAND};
+    int W = c->w, H = c->h, s, i, flash = 0;
+    fl_bd_still(c, 1, 200);
+    for (i = 0; i < 4; i++)
+        flash |= f->ring_t[i] && f->t - f->ring_t[i] < 450u;
+    for (s = 0; s < 3; s++) {
+        uint32_t per = 15000u + (uint32_t)s * 4300u, t = f->t + (uint32_t)s * 6100u + 5000u, at = t % per;
+        uint32_t h = fl_hash32((uint32_t)s * 97u + t / per * 193u);
+        int dir = h & 1u ? 1 : -1, way = (int)(at / 8u * (uint32_t)(W + 50) / (per / 8u)) - 25;
+        int sx = dir > 0 ? way : W - way, sy = 12 + (int)((h >> 4) % (uint32_t)(H - 30));
+        for (i = 0; i < 8; i++) {
+            uint32_t g = fl_hash32((uint32_t)(i + s * 16) * 1597u + 3u);
+            int x = sx + (int)(g % 30u) - 15 + ((fl_fsin((int32_t)(f->t / 6u) + i * 200) * 2) >> 14);
+            int y = sy + (int)((g >> 6) % 17u) - 8 + ((fl_fsin(sx * 8 + i * 60) * 2) >> 14);
+            int tail = (int)((f->t / 140u + (uint32_t)i) & 1u);
+            uint8_t a = FL_C(RAMP[s], flash ? 0 : 1), b = FL_C(RAMP[s], flash ? 1 : 2);
+            fl_put(c, x, y, a);
+            fl_put(c, x - dir, y, a);
+            fl_put(c, x - 2 * dir, y, b);
+            fl_put(c, x - dir, y + 1, b);
+            fl_put(c, x - 3 * dir, y + (tail ? 1 : -1), b);
+        }
+    }
+}
+
 static void fl_backdrop(flora_t *f, flc_t *c)
 {
     int sea = f->species == FL_SP_CORAL;
@@ -1121,6 +1393,30 @@ static void fl_backdrop(flora_t *f, flc_t *c)
         else
             fl_bd_dusk(f, c, 0);
         fl_bd_rings(f, c, sea);
+        break;
+    case FL_BD_RAIN:
+        if (sea)
+            fl_bd_bubbles(f, c);
+        else
+            fl_bd_rain(f, c);
+        break;
+    case FL_BD_GLOW:
+        if (sea)
+            fl_bd_jellies(f, c);
+        else
+            fl_bd_fireflies(f, c);
+        break;
+    case FL_BD_DRIFT:
+        if (sea)
+            fl_bd_plankton(f, c);
+        else
+            fl_bd_petals(f, c);
+        break;
+    case FL_BD_COMET:
+        if (sea)
+            fl_bd_fish(f, c);
+        else
+            fl_bd_comets(f, c);
         break;
     default:
         flc_clear(c, FL_BG);
