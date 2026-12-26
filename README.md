@@ -24,9 +24,14 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
   (With a Biotron connected, HOME switches its role as before, once you are back in chords.)
 - **BLOOM** on ALGORITHM: right, the sound opens into a huge room with echoes and a wide chorus, and the flower with
   it; left, it closes and darkens. In the middle your effects are as you set them.
-- **ALGORITHM is yours to choose** in GLO > Layout > ALGO: Bloom, Tide (slow or fast movement), Echo (long or short),
-  Theme, Color, Backdrop or Tempo.
-- **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Layout.
+- **Bloom, Tide and Echo together:** a turn of ALGORITHM shows them side by side. While they are up, OCT- and OCT+
+  pick which one ALGORITHM turns: Bloom, Tide (slow or fast movement), Echo (long or short) or All. Each stays where
+  you leave it, so they sound together.
+- **ALGORITHM can be something else** in GLO > Layout > ALGO: Theme, Color, Backdrop or Tempo.
+- **Drone:** hold HOME on the main screen. PLAY starts and stops it; a key adds a note or takes it away, up to four.
+  SELECT picks a harmony over the lowest note, PRESETS one of four sounds. TONE is dark to bright, MOTION how much it
+  breathes, WANDER how often it changes a note or lets a spark fall by itself. Press HOME and it rings on, so you can
+  play over it. OCT- and OCT+ move it by octaves; both together stop everything. It is not kept over a power-off.- **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Layout.
 - **Land or water** (the Top and Side layouts) is chosen in GLO > Layout.
 - **Six new themes** in GLO > Display that recolour the plants, the sky and the water: Midnight, Vapor, Aurora,
   Sunset, Sakura and Gold. COLOR is its own knob: the theme's own colour, or any of the nine from 8.1.
