@@ -209,10 +209,16 @@ static void draw_fx(void)
 static void draw_home(void)
 {
     char key[16], k2[8];
-    flora_render(&flo, &fl_cv);
-    draw_plant(Y_VIEW);
+    if (dru.show)                                /* (to the DRONE, HOME held, and back from it: cf_drone.c) */
+        drn_picture(Y_VIEW, H_VIEW);
+    else {
+        flora_render(&flo, &fl_cv);
+        draw_plant(Y_VIEW);
+    }
     bio_home_status();
     name_update();
+    if (dru.veil >= 120)
+        return;
     if (cu_name[0])
         draw_chord_name(6, Y_VIEW + 7, cu_name, cu_name_sub, cu_name_single);   /* (C MAJ's caps are at + 7) */
     /* the key in the corner */
@@ -655,11 +661,21 @@ static void cf_ui_draw(void)
         CFU_MARK(CFU_IDLE);
         return;
     }
-    if (drn_full() && !card) {                   /* the drone, playing by itself: all of the screen is its picture */
-        drn_picture(0, FB_H);
-        cf_present();
-        CFU_MARK(CFU_IDLE);
-        return;
+    {                                            /* the drone, playing by itself: its picture grows over the screen */
+        int y0, h;
+        if (drn_opened(&y0, &h) && !card) {
+            if (h < FB_H) {
+                draw_topbar(SCR_NAME[cu.scr], 0);
+                fb_rect(0, Y_VIEW + H_VIEW, FB_W, Y_KEYS - Y_VIEW - H_VIEW, FL_BG);
+                draw_keys();
+                draw_knobs();
+            }
+            drn_picture(y0, h);
+            draw_popup();                        /* (a knob turned: its value at once, while the keys come back) */
+            cf_present();
+            CFU_MARK(CFU_IDLE);
+            return;
+        }
     }
     if (cu.scr == SCR_HOME) {
         /* the layout's name, and a padlock for the Lock ones */
@@ -756,6 +772,7 @@ static void cf_ui_draw(void)
     draw_keys();
     draw_knobs();
     bio_vine();
+    drn_veil();
     if (card) { bio_dusk(); bio_overlay(mode); }
     cf_present();
     CFU_MARK(CFU_IDLE);

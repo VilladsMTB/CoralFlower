@@ -48,10 +48,12 @@ static const char *const DRN_MELODY[DRN_NMELODY] = {"Sparks", "Phrases", "Arp"};
 static const char *const DRN_PULSE[6] = {"Off", "1 bar", "1/2", "1/4", "1/8", "1/16"};
 enum { DL_RINGS, DL_TUNNEL, DL_KALEIDO, DL_LAVA, DL_RIDGES, DL_GALAXY, DL_PETALS, DL_AUTO, DRN_NLOOK };
 static const char *const DRN_LOOK[DRN_NLOOK] = {"Rings", "Tunnel", "Kaleido", "Lava", "Ridges", "Galaxy", "Petals", "Auto"};
-#define DRN_NCOLOR 6
-static const char *const DRN_COLOR[DRN_NCOLOR] = {"Theme", "Ember", "Ocean", "Aurora", "Candy", "Rainbow"};
+#define DRN_NCOLOR 7
+#define DRN_RAINBOW 5
+#define DRN_MOODY 6                              /* (from cool to hot with the music: drn_band) */
+static const char *const DRN_COLOR[DRN_NCOLOR] = {"Theme", "Ember", "Ocean", "Aurora", "Candy", "Rainbow", "Mood"};
 #define DR(r, s) (uint8_t)FL_C(FL_R_##r, s)
-static const uint8_t DRN_BAND[DRN_NCOLOR][8] = {   /* the bands a picture goes round through */
+static const uint8_t DRN_BAND[DRN_MOODY][8] = {   /* the bands a picture goes round through */
     {0, 51, 50, 49, 48, 49, 50, 51},
     {0, DR(FIRE, 3), DR(FIRE, 2), DR(FIRE, 1), DR(FIRE, 0), DR(FIRE, 1), DR(FIRE, 2), DR(FIRE, 3)},
     {0, DR(SEA, 3), DR(SEA, 2), DR(SEA, 1), DR(SEA, 0), DR(SEA, 1), DR(SEA, 2), DR(SEA, 3)},
@@ -67,13 +69,13 @@ static const struct { const char *name; uint8_t v[DV_N]; } DRN_SCENE[DRN_NSCENE]
     {"Dawn",        {35, 45, 40, 0,   0, DT_VELVET,     0, 0,   32, 0, 0, 60,    DL_RINGS,    0, 40, 0,  0, 0, 1, 70}},
     {"Deep Sea",    {20, 70, 30, 0,   1, DT_VELVET,     1, 0,   70, 60, 45, 40,  DL_LAVA,     2, 24, 0,  0, 0, 0, 60}},
     {"Cathedral",   {60, 40, 35, 0,   2, DT_CHOIR,      1, 0,   60, 30, 8, 50,   DL_KALEIDO,  3, 30, 0,  0, 0, 1, 80}},
-    {"Warp",        {72, 80, 60, 0,   3, DT_STORM,      2, 4,   50, 40, 10, 70,  DL_TUNNEL,   4, 70, 0,  4, 40, 2, 30}},
+    {"Warp",        {72, 80, 60, 0,   3, DT_STORM,      2, 4,   50, 40, 10, 70,  DL_TUNNEL,   6, 70, 0,  4, 40, 2, 60}},
     {"Orbit",       {45, 60, 80, 0,   4, DT_GLASS,      0, 0,   70, 25, 15, 100, DL_GALAXY,   4, 45, 0,  0, 0, 2, 60}},
     {"Heartbeat",   {30, 30, 25, 0,   6, DT_VELVET,     0, 2,   24, 60, 0, 40,   DL_PETALS,   1, 40, 0,  1, 10, 1, 90}},
-    {"Thunder",     {88, 90, 60, 0,   5, DT_STORM,      3, 0,   90, 50, 80, 40,  DL_RIDGES,   5, 65, 0,  2, 30, 0, 40}},
+    {"Thunder",     {88, 90, 60, 0,   5, DT_STORM,      3, 0,   90, 50, 80, 40,  DL_RIDGES,   6, 65, 0,  2, 30, 0, 60}},
     {"Snow Globe",  {60, 50, 100, 0,  2, DT_BELL,       2, 2,   50, 10, 30, 100, DL_KALEIDO,  2, 50, 0,  4, 30, 1, 70}},
     {"Desert",      {70, 55, 50, 0,   0, DT_REED,       1, 0,   40, 50, 60, 40,  DL_RIDGES,   1, 30, 0,  3, 35, 1, 60}},
-    {"Dream",       {40, 65, 70, 0,   4, DT_CHOIR,      2, 1,   80, 40, 20, 80,  DL_AUTO,     0, 40, 0,  5, 20, 1, 100}},
+    {"Dream",       {40, 65, 70, 0,   4, DT_CHOIR,      2, 1,   80, 40, 20, 80,  DL_AUTO,     6, 40, 0,  5, 20, 1, 100}},
 };
 #define DRN_NWAVE 8                              /* rings on their way out */
 #define DRN_MOTIF 6
@@ -98,7 +100,16 @@ static struct {
     int8_t mot[DRN_MOTIF];                       /* a phrase: its steps through what fits, which of them are long */
     uint8_t mlong, mn, mi, mleft, mnote, hits, ppw;
     int8_t mdir;
+    uint16_t act, hot, warm;                     /* how much goes on: what has just happened, 0 .. 1000; with the loudness, soon
+                                                  * and slowly followed, 0 .. 65280 */
+    uint8_t hue, hue0, ons, seqs;                /* the garden's colours, one on with every chord, and those before */
+    uint32_t hat;                                /* .. since when */
+    int8_t hx, hy;                               /* where the flower's head is on the plant's canvas */
+    uint8_t show, veil, there;                   /* the way in and out: how far the picture has come, the keys have gone; was
+                                                  * the DRONE's screen up */
+    uint16_t open;                               /* the picture growing over the keys, 0 .. 256 */
 } dru;
+static uint32_t cu_home_ms;                      /* (cf_ui.c: HOME held since) */
 static void ui_say(const char *a, const char *b);
 
 static uint32_t drn_rand(uint32_t n)
@@ -145,6 +156,8 @@ static void drn_kick(int k)
     dru.kick = 255;
     drn_wave(k);
 }
+static void drn_act(uint32_t n) { dru.act = (uint16_t)(dru.act + n > 1000u ? 1000u : dru.act + n); }
+static int drn_heat(void) { return dru.hot >> 8; }
 static uint32_t drn_inc(int m)
 {
     while (m > 100)                              /* (too high for it: an octave down, still in tune) */
@@ -414,6 +427,9 @@ static void drn_lead(int at, int third)
         dru.off[k] = dru.jo[k] = 0;
     dru.at = (uint8_t)at;
     dru.serial++;
+    drn_act(140);
+    dru.hue0 = dru.hue++;                        /* (the garden's colours go one on, from the ground up) */
+    dru.hat = cu.now;
     if (!at)
         return;
     dru.jo[low] = (int8_t)(bass - home);
@@ -560,31 +576,81 @@ static void drn_recall(void)                     /* power-on: as it was left, si
 /* what the picture lives on: the sparks as they are heard, the drum's strokes, PULSE, and time */
 static void drn_alive(uint32_t dt)
 {
-    uint32_t i, to = dru.on ? dru.v[DV_GARDEN] * 640u : 0u, up = dt * (50u + dru.v[DV_GARDEN]) / 100u + 1u;
-    uint8_t pp = (uint8_t)(drn.pp >> 24);
+    uint32_t i, to, up, down, hot = 0;
+    uint8_t pp = (uint8_t)(drn.pp >> 24), top = 0;
+    /* how much is going on: the notes' loudness and TONE, and what has been struck, sung and played of late */
+    dru.act -= (uint16_t)(dru.act * dt / 2600u + (dru.act != 0u));
+    if ((uint8_t)cf_sn.onset != dru.ons || (uint8_t)cf_sn.sq_dser != dru.seqs) {
+        dru.ons = (uint8_t)cf_sn.onset;
+        dru.seqs = (uint8_t)cf_sn.sq_dser;
+        drn_act(90);
+    }
+    for (i = 0; i < DRN_N; i++)
+        top = dru.lvl[i] > top ? dru.lvl[i] : top;
+    if (dru.on)
+        hot = top * 24u / 100u + dru.v[DV_TONE] / 4u + dru.v[DV_WIND] / 8u + (drn.pamt ? 14u : 0u) + dru.act * 170u / 1000u;
+    hot = (hot > 255u ? 255u : hot) << 8;
+    dru.hot = (uint16_t)(hot > dru.hot ? dru.hot + (hot - dru.hot) * dt / 700u : dru.hot - (dru.hot - hot) * dt / 1800u);
+    dru.warm = (uint16_t)(hot > dru.warm ? dru.warm + (hot - dru.warm) * dt / 4000u : dru.warm - (dru.warm - hot) * dt / 4000u);
+    /* the garden comes with it: about half of what GARDEN allows for a quiet drone, all of it and fast when much goes on */
+    i = 116u + (dru.warm >> 8) * 9u / 10u;
+    to = dru.on ? dru.v[DV_GARDEN] * 640u / 256u * (i > 256u ? 256u : i) : 0u;
+    up = dt * (50u + dru.v[DV_GARDEN]) / 100u * (90u + (uint32_t)drn_heat()) / 160u + 1u;
+    down = dt * (dru.on ? 2u : 6u);
     for (i = 0; i < DRN_NSEEN; i++)
         if (dru.sp[i].m && (int32_t)(cu.now - dru.sp[i].t) >= 0) {
             flora_note_on(&flo, dru.sp[i].m, 90);
             dru.sp[i].m = 0;
             drn_kick((int)i);
+            drn_act(75);
             dru.grow += dru.grow + 300u < to ? 300u : 0u;
         }
     if (drb.hits != dru.hits) {
         dru.hits = drb.hits;
         drn_kick(dru.hits);
+        drn_act(55);
     }
     if (drn.pamt && dru.on && pp < dru.ppw && cu.now - dru.wlast > 400u)
         drn_wave((int)drn_rand(4));
     dru.ppw = pp;
-    if (dru.on && cu.now - dru.wlast > 2600u)    /* (left to itself it sends one out now and then) */
+    if (dru.on && cu.now - dru.wlast > 2600u - (uint32_t)drn_heat() * 7u)   /* (left to itself it sends one out now and then) */
         drn_wave((int)drn_rand(4));
     dru.wt += dt * (20u + dru.v[DV_SPEED] / 2u);
     dru.grow = dru.grow < to ? (dru.grow + up > to ? to : dru.grow + up) :
-               dru.grow > to + dt * 6u ? dru.grow - dt * 6u : to;   /* (a minute or so to grow, ten seconds to go) */
+               dru.grow > to + down ? dru.grow - down : to;   /* (half a minute or so to grow, ten seconds to go) */
     if (dru.on && !dru.v[DV_WANDER])
         dru.mleft = 0;
     if (dru.on)
         drn_sing();
+}
+/* the ways between the screens: while HOME is held on HOME the keys fade and the rings gather; the DRONE's keys come out
+ * of the same dark, and back; left alone, the picture grows over the keys, and shrinks again at a touch */
+#define DRN_HOLD_IN 220u                         /* HOME held so long begins it, 480 ms on the DRONE is there */
+static uint32_t drn_held(void)                   /* .. 0 .. 256 */
+{
+    uint32_t ms = cu.now - cu_home_ms;
+    return cu.scr != SCR_HOME || !cu_home_ms || ms < DRN_HOLD_IN ? 0u : ms > DRN_HOLD_IN + 480u ? 256u : (ms - DRN_HOLD_IN) * 256u / 480u;
+}
+static int drn_full(void);
+static uint8_t drn_to(int v, int to, uint32_t dt, int ms)   /* v on its way to a goal, all of it in so many ms */
+{
+    int d = (int)dt * 255 / ms + 1;
+    return (uint8_t)(v < to ? (v + d > to ? to : v + d) : v - d < to ? to : v - d);
+}
+static void drn_ways(uint32_t dt)
+{
+    uint8_t there = cu.scr == SCR_DRONE;
+    int held = (int)drn_held(), o;
+    if (there != dru.there && (there || cu.scr == SCR_HOME))
+        dru.veil = 200;
+    dru.there = there;
+    dru.veil = held ? (uint8_t)(held * 200 / 256) : drn_to(dru.veil, 0, dt, 450);
+    if (cu.scr != SCR_HOME && !there)
+        dru.show = 0;
+    else
+        dru.show = drn_to(dru.show, there ? 255 : held * 90 / 256, dt, there ? 1100 : held ? 300 : 650);
+    o = drn_full() ? dru.open + (int)dt * 256 / 900 + 1 : dru.open - (int)dt * 256 / 260 - 1;
+    dru.open = (uint16_t)(!there || dru.help || cu.upd_left ? 0 : clampi(o, 0, 256));
 }
 static void drn_tick(void)                       /* once a frame, on every screen */
 {
@@ -620,8 +686,9 @@ static void drn_tick(void)                       /* once a frame, on every scree
     drb.inc = low >= 0 ? drn_inc(33 + (drn_note(low) + 120 - 33) % 12) : 0u;   /* (the drum on the bass's note) */
     drb.beat = (uint8_t)(dru.on ? dru.v[DV_BEAT] % (DRB_NKIT + 1) : 0);
     drn_alive(dt);
+    drn_ways(dt);
     dru.ph += dt * (20u + (uint32_t)motion);
-    dru.vt += dt * (4u + dru.v[DV_SPEED] / 2u + (dru.v[DV_SPEED] > 60u ? dru.v[DV_SPEED] - 60u : 0u));
+    dru.vt += dt * (4u + dru.v[DV_SPEED] / 2u + (dru.v[DV_SPEED] > 60u ? dru.v[DV_SPEED] - 60u : 0u)) * (170u + (uint32_t)drn_heat()) / 256u;
     dru.kick = (uint8_t)(dru.kick > dt / 3u + 1u ? dru.kick - (dt / 3u + 1u) : 0u);
     for (k = 0; k < DRN_N; k++) {
         int a = fl_fsin((int32_t)((dru.ph / SLOW[k] + (uint32_t)k * 256u) & 1023u));
@@ -882,12 +949,12 @@ static int drn_tint(void)
  * colour: most of it stands still between two frames, only the bands' edges move, which the panel's slow link likes
  * (cf_fb.c). The plant grows in front of it with a dark rim. */
 static const uint8_t DRN_DITHER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-static struct { int y0, h, lit; const uint8_t *band; } drf;
+static struct { int y0, h, lit, cx, cy; const uint8_t *band; } drf;   /* cx, cy: the flower's head, what all goes round */
 static inline void drf_put(int x, int y, uint8_t c)
 {
     uint8_t *p = fb + (drf.y0 + 2 * y) * FB_W + 2 * x;
     if (drf.lit < 16 && DRN_DITHER[(y & 3) * 4 + (x & 3)] >= drf.lit)
-        c = FL_BG;
+        return;                                  /* (what is behind it shows) */
     p[0] = p[1] = p[FB_W] = p[FB_W + 1] = c;
 }
 static inline void drf_dot(int x, int y, uint8_t c)
@@ -898,7 +965,7 @@ static inline void drf_dot(int x, int y, uint8_t c)
 static void drn_field(int look, int t, int kick)
 {
     const uint8_t *band = drf.band;
-    int H = drf.h, cx = FLW / 2, cy = H / 2, x, y, k, f[DRN_N];
+    int H = drf.h, cx = FLW / 2, cy = drf.cy, x, y, k, f[DRN_N];
     for (k = 0; k < DRN_N; k++)                  /* the notes give the figures their numbers */
         f[k] = dru.note[k] ? drn_note(k) % 5 : k;
     switch (look) {
@@ -922,7 +989,7 @@ static void drn_field(int look, int t, int kick)
     }
     case DL_KALEIDO: {                           /* (a quarter, four times) */
         int z = 11 + ((fl_fsin(t >> 2 & 1023) * 3) >> 14), f0 = (3 + (f[0] & 3)) * z, f1 = (3 + f[1]) * z, f2 = (2 + (f[2] & 3)) * z;
-        for (y = 0; y <= cy; y++)
+        for (y = 0; y <= (cy > H - cy ? cy : H - cy); y++)
             for (x = 0; x <= cx; x++) {
                 int a = x > y ? x : y, b = x > y ? y : x, v;
                 uint8_t c;
@@ -1030,45 +1097,97 @@ static void drn_field(int look, int t, int kick)
         break;
     }
 }
-static void drn_front(void)                      /* the plant before the field, with a dark rim */
+static void drn_front(int up)                    /* the plant before it all, with a dark rim, its canvas from line up on */
 {
-    int x, y, up = drf.h - FLH, pass;
+    int x, y, pass, foot = clampi(flo.cy - 2, 1, FLH - 2);
     for (pass = 0; pass < 2; pass++)
-        for (y = 1; y < FLH - 1; y++) {
-            const uint8_t *p = fl_px + y * FLW;
-            for (x = 1; x < FLW - 1; x++) {
-                uint8_t *q;
+        for (y = 1; y < drf.h - up; y++) {
+            const uint8_t *p = fl_px + (y < foot ? y : foot) * FLW;   /* (raised, its stem goes on to the ground) */
+            int x0 = y < foot ? 1 : clampi(flo.cx - 4, 1, FLW - 2), x1 = y < foot ? FLW - 1 : clampi(flo.cx + 5, 2, FLW - 1);
+            for (x = x0; x < x1; x++) {
                 if (p[x] == FL_BG ? pass || (p[x - 1] == FL_BG && p[x + 1] == FL_BG && p[x - FLW] == FL_BG && p[x + FLW] == FL_BG) : !pass)
                     continue;
-                q = fb + (drf.y0 + 2 * (y + up)) * FB_W + 2 * x;
-                q[0] = q[1] = q[FB_W] = q[FB_W + 1] = p[x];
+                drf_dot(x, y + up, p[x]);
             }
         }
 }
-/* Rings: the plant in its own scene, and every note a flower drawn in light round it: it turns, breathes with its
+/* where the flower sits: the crown's tip as flora.c places it. Followed a pixel a frame and only when it is more than two
+ * off, so what is drawn round it stands still while the plant sways */
+static void drn_head(void)
+{
+    cam_t k;
+    int i, x, y, at = -1;
+    int32_t sx, sy;
+    for (i = 0; i < flo.nseg; i++) {
+        const fl_seg_t *s = &flo.seg[i];
+        if (s->slot == FL_SLOT_CROWN && s->kind != FL_K_PETAL && s->alive && s->grow > 60 && (at < 0 || s->p1[1] > flo.seg[at].p1[1]))
+            at = i;
+    }
+    if (!dru.hy)
+        dru.hx = FLW / 2, dru.hy = 26;
+    if (at < 0)
+        return;
+    k.cy = fl_fcos(flo.yaw >> 8);
+    k.sy = fl_fsin(flo.yaw >> 8);
+    k.cp = fl_fcos(PITCH);
+    k.sp = fl_fsin(PITCH);
+    k.ox = (int32_t)flo.cx << 8;
+    k.oy = (int32_t)flo.cy << 8;
+    fl_proj(&k, flo.seg[at].p1, &sx, &sy, 0);
+    x = clampi((int)(sx >> 8), 30, FLW - 30);
+    y = clampi((int)(sy >> 8), 12, FLH - 12);
+    dru.hx = (int8_t)(dru.hx + (x > dru.hx + 2) - (x < dru.hx - 2));
+    dru.hy = (int8_t)(dru.hy + (y > dru.hy + 2) - (y < dru.hy - 2));
+}
+/* Rings: the plant in its own scene, and every note a flower drawn in light round its head: it turns, breathes with its
  * note's loudness, has as many petals as its pitch gives it, deeper with TONE and MOTION, two paler ones trailing it
- * and a bead running on each petal. Blows throw rings off that grow until they are off the screen, darker and thinner
- * the further out */
+ * and a bead running on each petal. They are orbits, behind the flower, each in a plane of its own that leans the more
+ * the more goes on, with lights on them that come round before the stem. Blows throw rings off that grow until they are
+ * off the screen, darker and thinner the further out. Every chord hands the colours one on */
+static const uint8_t *drn_band(void)             /* COLOR's bands; Mood: cool, candy, embers, one band after the other */
+{
+    static uint8_t mix[8];
+    int col = dru.v[DV_COLOR] % DRN_NCOLOR, i;
+    if (col != DRN_MOODY)
+        return DRN_BAND[col];
+    for (i = 0; i < 8; i++) {
+        int w = (dru.warm >> 8) + (i * 29 & 63) - 32;
+        mix[i] = DRN_BAND[w < 85 ? 2 : w < 135 ? 4 : 1][i];
+    }
+    return mix;
+}
 static uint8_t drn_hue(int k, int shade)         /* voice k's colour, 0 light .. 3 dark */
 {
     static const uint8_t RAMP[DRN_N] = {FL_R_ROSE, FL_R_SEA, FL_R_ORCHID, FL_R_FIRE};
     int col = dru.v[DV_COLOR] % DRN_NCOLOR;
     shade = clampi(shade, 0, 3);
-    return !col ? (uint8_t)FL_C(RAMP[k & 3], shade) :
-           DRN_BAND[col][col == DRN_NCOLOR - 1 ? (k * 2 + shade) & 7 : k & 1 ? 4 + shade : 4 - shade];
+    return !col ? (uint8_t)FL_C(RAMP[(k + dru.hue) & 3], shade) :
+           drf.band[col == DRN_RAINBOW ? (k * 2 + shade + dru.hue) & 7 : k & 1 ? 4 + shade : 4 - shade];
 }
-typedef struct { int cx, cy, r, deep, lobes, rot, ph; } drn_ring_t;
+typedef struct { int r, deep, lobes, rot, ph, sq, pc, ps, part; } drn_ring_t;   /* sq: how far it leans, 256 not; pc, ps: which
+                                                  * way; part of 256 drawn */
+static void drn_plane(drn_ring_t *g, int sq, int a)
+{
+    g->sq = sq;
+    g->pc = fl_fcos(a);
+    g->ps = fl_fsin(a);
+    g->part = 256;
+}
 static void drn_ring_at(const drn_ring_t *g, int a, int *x, int *y)
 {
     int r = g->r + ((fl_fsin(a * g->lobes + g->ph) * g->deep) >> 14) + ((fl_fsin(a * g->lobes * 2 - g->ph) * g->deep) >> 16);
-    *x = g->cx + ((fl_fcos(a + g->rot) * (r * 5 / 4)) >> 14);
-    *y = g->cy + ((fl_fsin(a + g->rot) * r) >> 14);
+    int u = (fl_fcos(a + g->rot) * r) >> 10, v = (((fl_fsin(a + g->rot) * r) >> 10) * g->sq) >> 8;
+    *x = drf.cx + ((((u * g->pc - v * g->ps) >> 14) * 5) >> 6);
+    *y = drf.cy + ((u * g->ps + v * g->pc) >> 18);
 }
 static void drn_ring(const drn_ring_t *g, uint8_t c, int keep)   /* keep of its 16 parts drawn */
 {
     int n = clampi(g->lobes * 12, 48, 96), i, j, x0, y0, x1, y1;
+    keep = keep * (dru.show + 1) >> 8;           /* (coming, or going) */
+    if (keep < 1)
+        return;
     drn_ring_at(g, 0, &x0, &y0);
-    for (i = 1; i <= n; i++, x0 = x1, y0 = y1) {
+    for (i = 1; i <= n * g->part / 256; i++, x0 = x1, y0 = y1) {
         int dx, dy, m;
         drn_ring_at(g, i * 1024 / n, &x1, &y1);
         dx = x1 - x0;
@@ -1082,19 +1201,21 @@ static void drn_ring(const drn_ring_t *g, uint8_t c, int keep)   /* keep of its 
         }
     }
 }
-static void drn_waves_out(int cx, int cy)        /* the rings on their way */
+static void drn_waves_out(void)                  /* the rings on their way */
 {
-    int i, big = drf.h > 90, end = big ? 108 : 82;
+    int i, end = 84 + (drf.h - FLH) * 28 / 50, heat = drn_heat();
     for (i = 0; i < DRN_NWAVE; i++) {
         uint32_t age = (dru.wt - dru.wv[i].t) / 1250u;
         int f, k = dru.wv[i].k, r = age > 200u ? 200 : 4 + (int)age;
-        drn_ring_t g = {cx, cy, r, 1 + r / 8, dru.wv[i].lobes, dru.wv[i].r * 4 + (k & 1 ? -(int)age : (int)age) * 2, (int)age * 12};
+        drn_ring_t g = {r, 1 + r * (24 + heat / 8) / 256, dru.wv[i].lobes, dru.wv[i].r * 4 + (k & 1 ? -(int)age : (int)age) * 2,
+                        (int)age * 12, 0, 0, 0, 0};
         if (!dru.wv[i].on)
             continue;
         if (r > end) {                           /* (gone out of the picture, not out of sight) */
             dru.wv[i].on = 0;
             continue;
         }
+        drn_plane(&g, 256 - heat / 4, dru.wv[i].r * 4);
         f = r * 256 / end;
         if (f < 220) {
             g.r = r - 2;
@@ -1104,17 +1225,25 @@ static void drn_waves_out(int cx, int cy)        /* the rings on their way */
         drn_ring(&g, drn_hue(k, f * 3 / 256), f < 140 ? 16 : 16 - (f - 140) * 15 / 116);
     }
 }
-static void drn_rings(int cx, int cy, int t)
+static void drn_orbit(int k, int t, drn_ring_t *g)   /* voice k's: further out than the flower is wide */
 {
-    int k, i, j, s = drf.h > 90 ? 3 : 2;
-    drn_waves_out(cx, cy);
+    int s = 32 + (drf.h - FLH) * 9 / 50, way = k & 1 ? -1 : 1, heat = drn_heat();   /* (1/32 pixels) */
+    g->r = ((11 + 8 * k + dru.lvl[k] / 50 + heat / 64) * s / 32 + dru.kick / 50) * (128 + dru.show / 2) / 256;
+    g->deep = (2 + dru.v[DV_TONE] / 28 + dru.v[DV_MOTION] / 40 + k + heat / 50 + dru.kick / 80) * s / 32;
+    g->lobes = 3 + (drn_note(k) + 120) % 5;
+    g->rot = way * (t / (4 + k));
+    g->ph = t * 2;
+    drn_plane(g, 256 - (((30 + heat * 5 / 8) * (16384 + fl_fsin(t / 5 + k * 300))) >> 15), k * 256 + 128 + way * (t / (9 + k)));
+}
+static void drn_rings(int t)
+{
+    int k, i, j;
     for (k = DRN_N - 1; k >= 0; k--) {
         int lv = dru.lvl[k], way = k & 1 ? -1 : 1;
-        drn_ring_t g = {cx, cy, (8 + 9 * k + lv / 50) * s / 2 + dru.kick / 60,
-                        (2 + dru.v[DV_TONE] / 24 + dru.v[DV_MOTION] / 40 + k + dru.kick / 90) * s / 2, 3 + (drn_note(k) + 120) % 5,
-                        way * (t / (4 + k)), t * 2};
+        drn_ring_t g;
         if (lv < 8)
             continue;
+        drn_orbit(k, t, &g);
         for (i = 2; i >= 0; i--) {               /* (the trail first) */
             drn_ring_t b = g;
             b.r -= i ? i * 2 - 1 : 0;
@@ -1122,7 +1251,7 @@ static void drn_rings(int cx, int cy, int t)
             b.ph -= i * 50;
             drn_ring(&b, drn_hue(k, i ? i + 1 : lv > 150 ? 0 : 1), 16);
         }
-        for (i = 0; i < g.lobes; i++) {
+        for (i = 0; i < g.lobes && dru.show > 200; i++) {
             int x, y;
             drn_ring_at(&g, i * 1024 / g.lobes + (g.ph >> 1), &x, &y);
             for (j = -1; j < 2; j++) {
@@ -1133,11 +1262,56 @@ static void drn_rings(int cx, int cy, int t)
         }
     }
 }
-
+static void drn_moons(int t, int front)          /* the lights on the orbits: half of the way behind the plant, half before it */
+{
+    int k, i, j, n = 1 + drn_heat() / 90;
+    for (k = 0; k < DRN_N; k++) {
+        int way = k & 1 ? -1 : 1;
+        drn_ring_t g;
+        if (dru.lvl[k] < 8 || dru.show < 160)
+            continue;
+        drn_orbit(k, t, &g);
+        g.deep /= 2;
+        for (i = 0; i < n; i++) {
+            int a = way * (t * 3 / (2 + k)) + i * 1024 / n + k * 170, x, y;
+            if ((fl_fsin(a + g.rot) > 0) != front)
+                continue;
+            for (j = 5; j > 0; j--) {            /* (what it leaves behind) */
+                drn_ring_at(&g, a - way * j * 13, &x, &y);
+                drf_dot(x, y, drn_hue(k, j / 2));
+                if (j < 3)
+                    drf_dot(x + 1, y, drn_hue(k, 1));
+            }
+            drn_ring_at(&g, a, &x, &y);
+            for (j = -1; j < 2; j++) {
+                drf_dot(x + j, y, drn_hue(k, 0));
+                drf_dot(x, y + j, drn_hue(k, 0));
+            }
+            if (front)
+                for (j = -2; j < 3; j += 4) {    /* (nearer: bigger) */
+                    drf_dot(x + j, y, drn_hue(k, 1));
+                    drf_dot(x, y + j, drn_hue(k, 1));
+                }
+            drf_dot(x, y, FL_INK);
+        }
+    }
+}
 /* ---- GARDEN: what grows over the drone's picture while it rings, in the plant's own colours: blades and small flowers
  * on the ground, vines up both sides, along the ground and hanging in from the top, leaves on them and flowers opening
- * one after the other, breathing with the notes; petals drift down, and when it is all there, butterflies. Nothing of it
- * is kept: every part's place comes out of its number, how far it has come out of dru.grow */
+ * one after the other, breathing with the notes; petals drift down, and when it is all there, butterflies. It lives on
+ * the music: more of it, bigger, more wind and warmer colours the more goes on; every blow sends a light up the vines,
+ * every chord new colours after it. Nothing of it is kept: every part's place comes out of its number, how far it has
+ * come out of dru.grow */
+static int gdn_ramp(uint32_t q, int s)           /* the flower of that number, so far from the ground: its colour */
+{
+    static const uint8_t RAMP[3][6] = {
+        {FL_R_SEA, FL_R_ORCHID, FL_R_SEA, FL_R_ROSE, FL_R_ORCHID, FL_R_PEACH},
+        {FL_R_FIRE, FL_R_PEACH, FL_R_ROSE, FL_R_ORCHID, FL_R_SEA, FL_R_PEACH},
+        {FL_R_FIRE, FL_R_ROSE, FL_R_PEACH, FL_R_FIRE, FL_R_COPPER, FL_R_ROSE}};
+    int w = (dru.warm >> 8) + (int)(q >> 9 & 63u) - 32;
+    uint32_t hue = cu.now - dru.hat > (uint32_t)s * 5u ? dru.hue : dru.hue0;
+    return RAMP[w < 70 ? 0 : w < 150 ? 1 : 2][(q + hue) % 6u];
+}
 static void gdn_flower(int cx, int cy, int R, int np, int rot, int ramp)   /* R: its radius, 1/16 pixels */
 {
     int x, y, r1 = (R >> 4) + 2, eye = ramp == FL_R_FIRE ? FL_R_COPPER : FL_R_FIRE;
@@ -1175,7 +1349,7 @@ static void gdn_leaf(int x, int y, int dx, int dy, int n)
 static void gdn_vine(int v, int s, int t, int *px, int *py)   /* where vine v is at s, 0 its root .. 255 */
 {
     int h = (int)(fl_hash32((uint32_t)v * 977u + 5u) & 1023u), H = drf.h;
-    int sway = (fl_fsin(s * 3 + (t >> 1) + v * 300) * s) >> 21, x, y;
+    int sway = (((fl_fsin(s * 3 + (t >> 1) + v * 300) * s) >> 13) * (40 + drn_heat())) >> 15, x, y;
     if (v < 2) {                                 /* up the edges, in over the top */
         x = 4 + ((fl_fsin(s * 5 + h) * 4) >> 14) + (s > 170 ? (s - 170) * (s - 170) / 260 : 0) + sway;
         y = H - 1 - ((s * (H - 4)) >> 8);
@@ -1194,19 +1368,19 @@ static void gdn_vine(int v, int s, int t, int *px, int *py)   /* where vine v is
 }
 static void drn_garden(int t)
 {
-    static const uint8_t RAMP[6] = {FL_R_FIRE, FL_R_PEACH, FL_R_ROSE, FL_R_ORCHID, FL_R_SEA, FL_R_PEACH};
     static const uint8_t PETALS[4] = {5, 6, 5, 8};
-    int g = (int)(dru.grow / 64u), H = drf.h, i, j, v, s, k, x, y;
+    int g = (int)(dru.grow / 64u) * dru.show / 255, H = drf.h, i, j, v, s, k, x, y, heat = drn_heat(), warm = dru.warm >> 8;
+    int run = (int)((cu.now - dru.wlast) / 3u > 400u ? 400u : (cu.now - dru.wlast) / 3u);   /* (the last blow's light) */
     if (g < 8)
         return;
     for (i = 0; i < g * 34 / 1000; i++) {        /* the ground */
         uint32_t h = fl_hash32((uint32_t)i * 131u + 9u);
-        int tall = clampi((g - i * 18) / 30, 1, 4 + (int)(h >> 4 & 7u)), bend = (fl_fsin((t >> 1) + (int)(h & 1023u)) * 2) >> 14;
+        int tall = clampi((g - i * 18) / 30, 1, 4 + (int)(h >> 4 & 7u)), bend = (fl_fsin((t >> 1) + (int)(h & 1023u)) * (2 + heat / 50)) >> 14;
         x = (i * 47 + (int)(h & 3u)) % FLW;
         for (j = 0; j < tall; j++)
             drf_dot(x + bend * j / 6, H - 1 - j, FL_C(h >> 7 & 1u ? FL_R_LIME : FL_R_JADE, j > tall - 3 ? 1 : 2));
         if ((h & 1u) && tall > 4) {
-            int r = RAMP[h % 5u];
+            int r = gdn_ramp(h >> 3, 0);
             x += bend * tall / 6;
             y = H - 1 - tall;
             drf_dot(x - 1, y, FL_C(r, 1));
@@ -1216,15 +1390,16 @@ static void drn_garden(int t)
             drf_dot(x, y, r == FL_R_FIRE ? FL_C(FL_R_COPPER, 0) : FL_C(FL_R_FIRE, 0));
         }
     }
-    for (i = 0; i < g * 12 / 1000; i++) {        /* petals on the air */
+    for (i = 0; i < g * (5 + warm / 10) / 1000; i++) {   /* petals on the air */
         uint32_t h = fl_hash32((uint32_t)i * 7907u + 29u), per = 900u + h % 700u, at = ((uint32_t)t + (h >> 12)) % per;
         uint32_t n = ((uint32_t)t + (h >> 12)) / per;
         x = (int)(fl_hash32(h + n * 71u) % 140u) - 20 + (int)(at * 24u / per) + ((fl_fsin((int)at * 3) * 4) >> 14);
         y = (int)(at * (uint32_t)(H + 6) / per) - 4;
-        drf_dot(x, y, FL_C(RAMP[1 + i % 3], 0));
-        drf_dot(x + 1, y, FL_C(RAMP[1 + i % 3], 1));
+        k = gdn_ramp(h >> 5, 0);
+        drf_dot(x, y, FL_C(k, 0));
+        drf_dot(x + 1, y, FL_C(k, 1));
         if (i & 1)
-            drf_dot(x, y + 1, FL_C(RAMP[1 + i % 3], 1));
+            drf_dot(x, y + 1, FL_C(k, 1));
     }
     for (v = 0; v < GDN_VINES; v++) {            /* the vines and their leaves */
         uint32_t h = fl_hash32((uint32_t)v * 977u + 5u);
@@ -1240,6 +1415,11 @@ static void drn_garden(int t)
         }
         for (s = 0; s <= end; s += 2) {
             gdn_vine(v, s, t, &x, &y);
+            if (s < run && s > run - 26) {       /* (the light on its way up) */
+                drf_dot(x, y, s > run - 8 ? FL_INK : FL_C(warm > 110 ? FL_R_FIRE : FL_R_LIME, 0));
+                drf_dot(x + 1, y, FL_C(warm > 110 ? FL_R_FIRE : FL_R_LIME, 0));
+                continue;
+            }
             drf_dot(x, y, FL_C(FL_R_LIME, s > 170 ? 1 : 2));
             if (s < 90)
                 drf_dot(x + 1, y, FL_C(FL_R_LIME, 3));
@@ -1262,16 +1442,17 @@ static void drn_garden(int t)
             if (s > end - 3)
                 break;
             gdn_vine(v, s, t, &x, &y);
-            size = ((size * clampi((end - s) * 7, 20, 256)) >> 8) + dru.lvl[vo] / 24 + (dru.kick >> 5);
+            size = ((size * clampi((end - s) * 7, 20, 256)) >> 8) * (190 + heat / 3) / 256 + dru.lvl[vo] / 20 +
+                   (s < run && s > run - 60 ? 14 + heat / 12 : 0);   /* (it opens as the light goes by) */
             gdn_flower(x + (int)(q >> 5 & 3u) - 1, y + (int)(q >> 8 & 3u) - 1, size, PETALS[q >> 11 & 3u],
                        (int)(q >> 4 & 1023u) + (fl_fsin((t >> 1) + (int)(q & 1023u)) >> 9),
-                       k & 1 && dru.note[vo] ? fl_plant_ramp((unsigned)(drn_note(vo) + 120)) : RAMP[q % 6u]);
+                       k & 1 && dru.note[vo] ? fl_plant_ramp((unsigned)(drn_note(vo) + 120)) : gdn_ramp(q, s));
         }
     }
-    for (i = 0; i < 2 && g > 800; i++) {         /* butterflies */
-        int r = i ? FL_R_PEACH : FL_R_ORCHID, open = (int)(cu.now / 140u + (uint32_t)i) & 1;
-        x = FLW / 2 + ((fl_fsin((t >> 3) + i * 512) * 46) >> 14) + ((fl_fsin(t >> 1) * 3) >> 14);
-        y = H * 2 / 5 + ((fl_fsin((t * 3 >> 4) + i * 300) * (H / 5)) >> 14) + open;
+    for (i = 0; i < 4 && g > 500; i++) {         /* butterflies, one more the warmer it gets; they come in from above */
+        int r = gdn_ramp((uint32_t)i * 5u + 1u, 0), open = (int)(cu.now / 140u + (uint32_t)i) & 1, far = clampi((i * 45 + 40 - warm) * 3, 0, 90);
+        x = FLW / 2 + ((fl_fsin((t >> 3) + i * 300) * (i & 1 ? 36 : 48)) >> 14) + ((fl_fsin((t >> 1) + i * 200) * 3) >> 14);
+        y = H * 2 / 5 + ((fl_fsin((t * 3 >> 4) + i * 300) * (H / 4)) >> 14) + open - far;
         for (j = -1; j <= 1; j += 2) {
             drf_dot(x + j, y - 1, FL_C(r, 0));
             drf_dot(x + j, y, FL_C(r, 1));
@@ -1321,7 +1502,8 @@ static int drn_energy(void)
 }
 static void drn_picture(int y0, int h)           /* h lines from y0 */
 {
-    int e = drn_energy(), look = dru.v[DV_LOOK] % DRN_NLOOK, t = (int)(dru.vt >> 6 & 0xFFFFFu), kick = dru.kick, cy;
+    int e = drn_energy(), look = dru.v[DV_LOOK] % DRN_NLOOK, t = (int)(dru.vt >> 6 & 0xFFFFFu), kick = dru.kick, up;
+    int held = (int)drn_held();
     uint8_t was = flo.backdrop;
     if (look == DL_AUTO)                         /* (another every so often, sooner with SPEED) */
         look = (int)(dru.vt / 1400000u % DL_AUTO);
@@ -1333,36 +1515,75 @@ static void drn_picture(int y0, int h)           /* h lines from y0 */
         kick = clampi(kick + (int)((255u - (drn.pp >> 24)) * 2u / 3u), 0, 255);
     drf.y0 = y0;
     drf.h = h / 2;
-    drf.band = DRN_BAND[dru.v[DV_COLOR] % DRN_NCOLOR];
+    drf.band = drn_band();
     dru.fade = (uint8_t)clampi(dru.fade + (int)(cu.frame_dt > 100u ? 100u : cu.frame_dt) / 4 + 1, 0, 255);
     e = e < 200 ? e : 255;
-    drf.lit = (e < dru.fade ? e : dru.fade) / 15;
-    if (look == DL_RINGS || e < 15) {
-        flora_render(&flo, &fl_cv);
+    e = e < dru.fade ? e : dru.fade;
+    e = e < dru.show ? e : dru.show;
+    e = look == DL_RINGS ? 0 : e / 15;
+    /* the flower's head is the middle of it all: on the whole screen the plant stands higher, up to the middle */
+    drn_head();
+    up = drf.h - FLH;
+    up -= clampi(up + dru.hy - drf.h / 2, 0, up * 2 / 5);
+    drf.cx = dru.hx;
+    drf.cy = up + dru.hy;
+    if (e < 16) {                                /* the evening, or the water, behind what is not there (yet) */
+        fl_backdrop(&flo, &fl_cv);
         fb_rect(0, y0, FB_W, h, FL_BG);
         draw_plant(y0 + h - 2 * FLH);
-        cy = h > 2 * FLH ? h / 4 + 8 : h / 2 - 32;
-        drf.lit = 16;
-        drn_rings(FLW / 2, cy, t);
-        cy = y0 + 2 * cy;
-    } else {
-        flo.backdrop = FL_BD_NONE;
-        flora_render(&flo, &fl_cv);
-        flo.backdrop = was;
-        drn_field(look, t, kick);
-        drf.lit = 16;
-        if (look == DL_GALAXY || look == DL_RIDGES || look == DL_PETALS)   /* (the dark ones have room for them) */
-            drn_waves_out(FLW / 2, h / 4);
-        drn_front();
-        cy = y0 + h / 2;
     }
-    drn_stars(120, cy, y0 + h);
+    if (e) {
+        drf.lit = e;
+        drn_field(look, t, kick);
+    }
+    drf.lit = 16;
+    if (look == DL_RINGS || look == DL_GALAXY || look == DL_RIDGES || look == DL_PETALS)   /* (the dark ones have room for them) */
+        drn_waves_out();
+    if (look == DL_RINGS)
+        drn_rings(t);
+    drn_moons(t, 0);
+    if (held) {                                  /* HOME held on HOME: a ring closes round the flower, and the DRONE is there */
+        drn_ring_t g = {20, 2, 5, -256, t, 256, 16384, 0, held};
+        uint8_t show = dru.show;
+        dru.show = 255;
+        drn_ring(&g, C_ACC(0), 16);
+        g.r = 18;
+        drn_ring(&g, C_ACC(2), 16);
+        dru.show = show;
+    }
+    flo.backdrop = FL_BD_NONE;
+    flora_render(&flo, &fl_cv);
+    flo.backdrop = was;
+    drn_front(up);
+    drn_moons(t, 1);
+    if (dru.show > 128)
+        drn_stars(2 * drf.cx, y0 + 2 * drf.cy, y0 + h);
     drn_garden(t);
 }
-/* playing and left alone: the whole screen (VIEW Full); the first touch brings the keys and the knobs back */
+static void drn_veil(void)                       /* the keys, the knobs and the top line, on their way out or in */
+{
+    int x, y, c = dru.veil / 15;
+    for (y = 0; y < FB_H && c; y += 2) {
+        const uint8_t *d = DRN_DITHER + (y >> 1 & 3) * 4;
+        uint8_t *p = fb + y * FB_W;
+        if (y >= Y_VIEW && y < Y_VIEW + H_VIEW)
+            continue;
+        for (x = 0; x < FB_W; x += 2)
+            if (d[x >> 1 & 3] < c)
+                p[x] = p[x + 1] = p[x + FB_W] = p[x + FB_W + 1] = FL_BG;
+    }
+}/* playing and left alone: the whole screen (VIEW Full); the first touch brings the keys and the knobs back */
 static int drn_full(void)
 {
     return cu.scr == SCR_DRONE && dru.on && !dru.v[DV_VIEW] && !dru.help && !cu.pop && !cu.upd_left && cu.idle_ms > DRN_FULL_MS;
+}
+static int drn_opened(int *y0, int *h)           /* the picture on its way there and back: slow, faster, slow */
+{
+    int o = dru.open;
+    o = o * o / 256 * (768 - 2 * o) / 256;
+    *y0 = (Y_VIEW * (256 - o) / 256) & ~1;
+    *h = (H_VIEW + (FB_H - H_VIEW) * o / 256) & ~1;
+    return cu.scr == SCR_DRONE && dru.open;
 }
 static void drn_spell(cf_spell_t *sp)            /* in HOME's key its way; else as its own lowest note's, major or minor */
 {
@@ -1398,6 +1619,8 @@ static void draw_drone(void)
     cf_spell_t sp;
     drn_spell(&sp);
     drn_picture(Y_VIEW, H_VIEW);
+    if (dru.veil >= 120)                         /* (just come in: the names after the picture) */
+        return;
     b[0] = 0;
     for (k = 0; k < DRN_N; k++)                  /* the notes' names, low to high */
         for (i = 0; i < DRN_N; i++) {
