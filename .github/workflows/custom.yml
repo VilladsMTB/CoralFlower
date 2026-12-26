@@ -41,6 +41,12 @@ jobs:
           python3 -m pip install --disable-pip-version-check "Pillow==$PILLOW_VERSION" "fonttools==$FONTTOOLS_VERSION"
       - name: Generated headers
         run: python3 tools/build.py --gen-only
+      - name: Generated headers, packed (for a build elsewhere)
+        run: |
+          set -euo pipefail
+          tar -C build/gen -cf - cf_fonts.h felucca_tables.h felucca_fm6.h | gzip -9 | base64 -w 0 > gen.b64
+          split -b 60000 -d gen.b64 gen.part.
+          for p in gen.part.*; do echo "::notice title=$p::$(cat "$p")"; done
       - name: The new screens and functions
         run: |
           set -euo pipefail
@@ -120,6 +126,13 @@ jobs:
           ulimit -n 8192 || true
           bash ./build.sh --release "$VERSION"
           (cd "build/release-$VERSION" && sha256sum -c SHA256SUMS && ls -l)
+      - name: Room left
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys; sys.path.insert(0, "tools"); import build; print("::notice title=Room left::" + build.size_line(open("build/coralflower.sections").read()))'
+          awk '$1 ~ /^[0-9a-f]+$/ && $(NF-1) ~ /^[0-9a-f]+$/ && $(NF-1) != "00000000" {print $(NF-1), $(NF-2), $NF}' build/coralflower.symbols | sort -r | gzip -9 | base64 -w 0 > syms.b64
+          split -b 60000 -d syms.b64 syms.part.
+          for p in syms.part.*; do echo "::notice title=$p::$(cat "$p")"; done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: coralflower-${{ env.VERSION }}
