@@ -253,6 +253,9 @@ static void cf_fx_apply(const cf_fx_t *s)
 
 static void cv_coefs(uint32_t type, uint32_t decay);   /* (the reverb, below) */
 
+/* Custom Edition: how far up CUTOFF goes by TYPE: a high or a band pass at 20 kHz let nothing through at all, and every
+ * sound was gone, whatever was picked after */
+static uint32_t cfx_cut_max(uint32_t type) { return type == 2u ? 72u : type == 1u ? 85u : 99u; }
 /* the values -> what each effect runs on (a change of the set: once) */
 static void cfx_coefs(void)
 {
@@ -261,7 +264,7 @@ static void cfx_coefs(void)
     const uint8_t *ch = s->v[CFX_CHORUS], *ph = s->v[CFX_PHASER];
     uint32_t t = rv[0] > 2u ? 2u : rv[0], e;
     int32_t m;
-    cfx.fg_t = CFX_G[f[1] > 99u ? 99u : f[1]];
+    cfx.fg_t = CFX_G[f[1] > cfx_cut_max(f[0]) ? cfx_cut_max(f[0]) : f[1]];
     cfx.fk = CFX_K[f[2] > 100u ? 100u : f[2]];
     cv_coefs(t, rv[1]);
     xfp[XP_DSYNC] = 0;                                  /* the stock delay's time is free, in ms */
@@ -770,6 +773,12 @@ static struct {
         uint32_t p;
         int32_t e, a;                            /* its level on the way down (Q15), its attack */
     } s[DRN_NSPARK];
+    volatile uint32_t pinc;                      /* PULSE: its phase a block, how deep (0..256) */
+    volatile int32_t pamt, sub, wind;            /* .. SUB and WIND: their levels (Q15) */
+    volatile uint32_t pp;                        /* (the UI sets it to 0 on a beat) */
+    int32_t pg, sg, wg, lp[2], bp[2];
+    uint32_t subp, wp, rng;
+    volatile uint8_t low;                        /* the lowest voice: SUB sounds an octave under it */
 } drn __attribute__((section(".pool")));
 static inline int32_t drn_osc(const int16_t *w, uint32_t p, uint32_t s)   /* s: 26 the dark wave, 25 the bright */
 {
@@ -779,9 +788,18 @@ static inline int32_t drn_osc(const int16_t *w, uint32_t p, uint32_t s)   /* s: 
 static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t k, i;
+    int32_t q0 = drn.pg >> 4, q1;
+    {                                            /* PULSE: up at once, then away until the next */
+        int32_t e = 255 - (int32_t)(drn.pp >> 24);
+        e = (e * e) >> 8;
+        drn.pp += drn.pinc;
+        drn.pg += ((drn.pamt ? 65536 - drn.pamt * (255 - e) : 65536) - drn.pg) / 8;
+        q1 = drn.pg >> 4;
+    }
     for (k = 0; k < DRN_N; k++) {
         int32_t want = drn.v[k].gain, g = drn.v[k].g, t, f0 = drn.v[k].inc[0], f1 = drn.v[k].inc[1];
         uint32_t p0 = drn.v[k].p[0], p1 = drn.v[k].p[1];
+        int32_t gg, dg;
         if (!g && !want)
             continue;
         if (!g) {                                /* (out of silence: at its pitch at once) */
@@ -800,10 +818,13 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
         f1 = drn.v[k].i[1];
         t = drn.v[k].t >> 8;
         g >>= 8;
-        for (i = 0; i < n; i++) {
+        gg = ((g * q0) >> 12) << 8;              /* (PULSE inside the block: no steps) */
+        dg = ((((g * q1) >> 12) << 8) - gg) / (int32_t)n;
+        for (i = 0; i < n; i++, gg += dg) {
             int32_t a = drn_osc(drn.dark, p0, 26), b = drn_osc(drn.dark, p1, 26);
             a += ((drn_osc(drn.bright, p0, 25) - a) * t) >> 8;
             b += ((drn_osc(drn.bright, p1, 25) - b) * t) >> 8;
+            g = gg >> 8;
             l[i] += (((a * 5 + b * 3) >> 3) * g) >> 15;
             r[i] += (((a * 3 + b * 5) >> 3) * g) >> 15;
             p0 += (uint32_t)f0;
@@ -811,6 +832,43 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
         }
         drn.v[k].p[0] = p0;
         drn.v[k].p[1] = p1;
+    }
+    if (drn.sub || drn.sg) {
+        uint32_t p = drn.subp, f = (uint32_t)drn.v[drn.low % DRN_N].i[0] >> 1;
+        int32_t gg, dg;
+        drn.sg += (drn.sub * 256 - drn.sg) >> 10;
+        if (!drn.sub && drn.sg < 2048)
+            drn.sg = 0;
+        gg = (((drn.sg >> 8) * q0) >> 12) << 8;
+        dg = (((((drn.sg >> 8) * q1) >> 12) << 8) - gg) / (int32_t)n;
+        for (i = 0; i < n; i++, p += f, gg += dg) {
+            int32_t y = (osc_sine(p) * (gg >> 8)) >> 15;
+            l[i] += y;
+            r[i] += y;
+        }
+        drn.subp = p;
+    }
+    if (drn.wind || drn.wg) {                    /* noise through a band that wanders, each side its own */
+        uint32_t x = drn.rng | 1u;
+        int32_t f, g;
+        drn.wg += (drn.wind * 256 - drn.wg) >> 10;
+        if (!drn.wind && drn.wg < 2048)
+            drn.wg = 0;
+        g = drn.wg >> 8;
+        drn.wp += 520000u;
+        f = 2600 + ((osc_sine(drn.wp) * 1700) >> 15);
+        for (i = 0; i < n; i++) {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            for (k = 0; k < 2u; k++) {
+                int32_t in = (int16_t)(k ? x >> 16 : x) >> 1;
+                drn.lp[k] += (f * drn.bp[k]) >> 15;
+                drn.bp[k] += (f * (in - drn.lp[k] - (drn.bp[k] >> 1))) >> 15;
+                (k ? r : l)[i] += (drn.bp[k] * g) >> 14;
+            }
+        }
+        drn.rng = x;
     }
     for (k = 0; k < DRN_NSPARK; k++) {
         int32_t amp;

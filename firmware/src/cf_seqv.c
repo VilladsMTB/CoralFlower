@@ -412,7 +412,7 @@ static void draw_sq_track(void)
      * empty Drums track says how a whole rhythm comes in (0.7: the gesture was in the GLO help alone) */
     if (sq_ts(p, squ.trk) + sq_tbars(p, squ.trk) < SQ_BARS && cf_sn.sq_rec == 0xFFu) {
         if (drums && !sq_drums(p)) {
-            draw_chip_text_c(Y_VIEW + H_VIEW - 14, "hold [EDIT], [PRESETS]: a rhythm", FL_INK3);
+            draw_chip_text_c(Y_VIEW + H_VIEW - 14, "hold [EDIT], [PRESETS]: a rhythm", FL_INK2);
         } else {                                 /* (SEL: a tap, a hold; the drum's name while it fits) */
             char c2[48];
             str_cpy(c2, "[SEL] clear ", sizeof c2);

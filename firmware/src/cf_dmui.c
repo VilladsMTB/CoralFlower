@@ -98,7 +98,7 @@ static void dm_load(void)
     } else {
         return;
     }
-    for (i = 0; i < DM_NMAX; i++) {              /* (a value out of range: the rhythm's own) */
+    for (i = 0; i < DM_NMAX - 16u; i++) {        /* (a value out of range: the rhythm's own; the last 16: cf_drone.c) */
         if (dmr.kit[i] != 0xFFu && dmr.kit[i] >= SQ_NKIT)
             dmr.kit[i] = 0xFF;
         if (dmr.swing[i] != 0xFFu && dmr.swing[i] > 100u)
@@ -360,8 +360,11 @@ static void dm_page_play(void)                   /* PLAY in the drum machine */
         cf_post(CFE_SEQ, 0, 0, 0);
         return;
     }
-    if (dm_stop_all())
+    if (cf_sn.dm_on || cf_sn.sq_on) {
+        dm_stop_all();
         return;
+    }
+    dm_stop_all();                               /* (the beat alone, silent maybe: the rhythm instead of it) */
     dmr.last = 1;
     dm_sig_for(dm_cur());                        /* (picked in another TIME SIG while a pattern played: now) */
     dm_play(dm_cur());

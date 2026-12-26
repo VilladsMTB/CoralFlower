@@ -64,13 +64,16 @@ static void cf_usb_keep(uint32_t mode)
 /* .. and what ALGORITHM does (GLO > Layout > ALGO), three more bits of it, 0 Bloom: the first three are cf_fx.c's
  * CFX_H_*, turned from a middle, then all three at once; the rest step something set elsewhere */
 enum { UH_ALL = CFX_H_N, UH_THEME, UH_COLOR, UH_BACKDROP, UH_TEMPO, UH_N };
-static const char *const UI_HAND[UH_N] = {"Bloom", "Tide", "Echo", "All", "Theme", "Color", "Backdrop", "Tempo"};static int ui_hand(void)
+static const char *const UI_HAND[UH_N] = {"Bloom", "Tide", "Echo", "All", "Theme", "Color", "Backdrop", "Tempo"};
+static int ui_hand(void)
 {
     int h = (cs.seq_hint >> 3) & 7;
     return h < UH_N ? h : 0;
 }
 /* the effects' panel is up (POP_BLOOM): OCT- and OCT+, under the knob, pick which of them ALGORITHM turns */
-#define UI_FX_OPEN (cu.pop == POP_BLOOM)
+#define UI_FX_OPEN (cu.pop == POP_BLOOM && !sq_screen(cu.scr) && cu.scr != SCR_DRUM)   /* (there OCT+ held copies) */
+static uint8_t cu_hand_was = 0xFF;               /* what ALGORITHM turned before the OCT button now down picked another */
+static uint32_t cu_home_in;                      /* when HOME last brought HOME up */
 #define UI_FX_MS 2600u
 static void ui_hand_set(int h) { cs.seq_hint = (uint8_t)((cs.seq_hint & ~0x38u) | (uint32_t)h << 3); }
 static uint8_t ui_sus;                           /* SUSTAIN while the keys play chords (else in cs.chord.keys) */
@@ -659,6 +662,8 @@ static void ui_knob_turn(int k, int d)
             if (q != ui_quantize()) {
                 bio.arp_auto &= ~BIO_AUTO_FULL;
                 cs.chord.quantize = (uint8_t)q;
+                if (q == CF_Q_FULL)              /* (M and D gave Dm: why, said once a turn) */
+                    cf_message("Full: chords bend\nto fit the scale");
             }
             if (cs.chord.quantize != CF_Q_OFF && cu.pop == POP_MSG && !memcmp(cu.msg, CF_MSG_QOFF, sizeof CF_MSG_QOFF))
                 cu.pop = POP_NONE;                /* (the hint below: done) */
@@ -713,6 +718,11 @@ static void ui_knob_turn(int k, int d)
             cf_edited(2u);
             break;
         }
+        if (!cu.env_tgt && !cs.env_link) {       /* (a turn on their common page joins them, a turn on one's own */
+            cs.env_link = 1;                     /* parts them; to look at a page changes nothing) */
+            cf_env_follow();
+        } else if (cu.env_tgt)
+            cs.env_link = 0;
         if (cu.env_tgt != 2u)
             cf_env_step(CF_PART_CHORD, k, d);
         if (cu.env_tgt == 2u)
@@ -1034,11 +1044,6 @@ static void ui_select(int d)                     /* SELECT: the bass sound, or a
     if (cu.scr == SCR_ENV) {                     /* chord + bass (linked: the bass follows), chord, bass, the LAYER */
         cu.env_tgt = (uint8_t)wrapi(cu.env_tgt + d, 4);
         cv_turned(d);
-        if (cu.env_tgt < 3u) {                   /* (the LAYER's page leaves the chord and bass linked or not) */
-            cs.env_link = (uint8_t)(cu.env_tgt == 0u);
-            if (cs.env_link)
-                cf_env_follow(), cf_edited(1u);
-        }
         cf_send_config();                        /* (the keys play the LAYER on its page) */
         return;
     }
@@ -1116,7 +1121,7 @@ static void ui_keys(int on)                      /* the keys play chords, or are
     cs.chord.keys = (uint8_t)(on ? 1u | (uint32_t)ui_sus << 1 : 0u);
     cu_spell_update();
     cf_send_config();
-    cf_pop(POP_ALGO, 1400);
+    cf_pop(POP_ALGO, 2200);
 }
 /* HOME on HOME: tapped, Keys or chords, as it comes up; held, the DRONE. Not while an octave button is down with it:
  * OCT-, OCT+ and HOME held are the way into update mode (cf_shim.c) */
@@ -1139,8 +1144,9 @@ static void cf_home_poll(void)
         }
         return;
     }
+    if (cu_home_ms - cu_home_in >= 600u)         /* (HOME twice to be sure of it: the second does nothing) */
+        ui_keys(!cs.chord.keys);
     cu_home_ms = 0;
-    ui_keys(!cs.chord.keys);
 }
 static void ui_algo(int d)                       /* ALGORITHM: BLOOM (FX: moves the effect) */
 {
@@ -1234,6 +1240,9 @@ static void ui_open(uint32_t scr)
         squ.oct_down = squ.sel_down = 0;
         squ.ocpy = squ.cpy = 0;
         cu.rec_hold = 0;
+        if (cu.pop != POP_MSG || was == SCR_DRONE)   /* (a panel belongs to the screen it came up on; a message may
+                                                  * say what the button did) */
+            cu.pop = POP_NONE;
     }
 }
 
@@ -1327,18 +1336,27 @@ static void ui_button(uint32_t b)
     if ((b == B_OCTDN || b == B_OCTUP) &&
         !((fm1_in.buttons >> panel.btn[b == B_OCTUP ? B_OCTDN : B_OCTUP]) & 1u)) {
         if (UI_FX_OPEN) {                        /* (which one ALGORITHM turns; both together: as ever) */
+            cu_hand_was = (uint8_t)ui_hand();
             ui_hand_set(wrapi(ui_hand() + (b == B_OCTUP ? 1 : -1), UH_ALL + 1));
             cf_pop(POP_BLOOM, UI_FX_MS);
             return;
         }
+        cu_hand_was = 0xFF;
         if (cu.scr == SCR_DRONE) {
+            dru.used = 1;
             dru.oct = (int8_t)clampi(dru.oct + (b == B_OCTUP ? 1 : -1), -1, 2);
             return;
         }
     }
-    if (cu.scr == SCR_DRONE && (b == B_PLAY || b == B_REC)) {
+    if (cu.scr == SCR_DRONE && (b == B_PLAY || b == B_REC || b == B_GLO || b == B_SAVE)) {
         if (b == B_PLAY)
             drn_play();
+        else if (b == B_REC)
+            drn_dice();
+        else if (b == B_GLO)
+            dru.help ^= 1u;
+        else
+            cf_message("The drone saves itself");
         return;
     }
     if (cu.scr == SCR_DRUM) {                    /* the rhythm machine: the SEQUENCER's grammar (the owner on rc3: "когда в
@@ -1375,8 +1393,11 @@ static void ui_button(uint32_t b)
             return;
         }
         if (b == B_FX || b == B_ENV || b == B_LFO || b == B_ARP ||
-            (cu.scr == SCR_SQ && b == B_SAVE))   /* (SAVE: nothing on the SEQUENCER; a pattern's copy is OCT+'s) */
-            return;                              /* (no way out to another screen here but HOME and SEQ: the owner,
+            (cu.scr == SCR_SQ && b == B_SAVE)) { /* (SAVE: nothing on the SEQUENCER; a pattern's copy is OCT+'s) */
+            if (b == B_SAVE)
+                cf_message("Patterns save themselves");
+            return;
+        }                              /* (no way out to another screen here but HOME and SEQ: the owner,
                                                   * 2026-10-19; their lights are off) */
         if (cu.scr == SCR_SQ && b == B_EDIT) {
             if (sq_open()) {
@@ -1439,8 +1460,10 @@ static void ui_button(uint32_t b)
             bio_role(bio_next_mode());
         } else if (cu.scr == SCR_HOME)
             cu_home_ms = cu.now ? cu.now : 1u;   /* (Keys, when it is let go: cf_home_poll) */
-        else
+        else {
+            cu_home_in = cu.now;
             ui_open(SCR_HOME);
+        }
         break;
     case B_SCL:                                  /* (the drum machine: SEL takes the rhythm's own KIT and SWING back) */
         if (cu.scr == SCR_DRUM)
@@ -1507,6 +1530,9 @@ static void ui_button(uint32_t b)
         }
         if ((fm1_in.buttons & ((1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]))) ==
             ((1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]))) {
+            if (cu_hand_was != 0xFFu)            /* (the first of the two picked an effect: not meant) */
+                ui_hand_set(cu_hand_was);
+            cu_hand_was = 0xFF;
             cs.chord.octave = 0;                 /* both: back to 0, and every note let go */
             dru.oct = 0;
             dru.on = 0;
@@ -1515,11 +1541,13 @@ static void ui_button(uint32_t b)
             squ.ocpy = 0;
             dm_copy_cancel();                    /* (.. nor the rhythm page's) */
             cf_post(CFE_PANIC, 0, 0, 0);
-        } else {
-            cs.chord.octave = (int8_t)clampi(cs.chord.octave + (b == B_OCTUP ? 1 : -1), -3, 3);
+            cf_send_config();
+            cf_message("All stopped");
+            break;
         }
+        cs.chord.octave = (int8_t)clampi(cs.chord.octave + (b == B_OCTUP ? 1 : -1), -3, 3);
         cf_send_config();
-        cf_pop(POP_OCTAVE, 900);
+        cf_pop(POP_OCTAVE, 1200);
         break;
     default: break;
     }
@@ -1752,11 +1780,12 @@ static void ui_note_key_aged(int key, int down, int age_ms)   /* age_ms: -1 the 
         drn_key(key);
         return;
     }
-    if (cu.scr == SCR_EDIT && cf_key_is_upper(key)) {   /* EDIT: OP1..OP6 PIT GLO pick, MONO / POLY: bass / chords */
+    if (cu.scr == SCR_EDIT && down && cf_key_is_upper(key)) {   /* EDIT: OP1..OP6 PIT GLO pick, MONO / POLY: bass /
+                                                  * chords (a key let go goes on: held since HOME, its note hung) */
         int u = 0, k;
         for (k = 0; k < key; k++)
             u += cf_key_is_upper(k);
-        if (down) {
+        {
             if (u < CFE_NSEC) {
                 cu.edit_sec = (uint8_t)u;
                 cu.page[SCR_EDIT] = (uint8_t)clampi(cu.page[SCR_EDIT], 0, (int)cfe_npages(cu.edit_part, (uint32_t)u) - 1);
@@ -2107,7 +2136,9 @@ static void ui_keycap(int key, cf_keycap_t *o)
     if (cu.scr == SCR_DRONE) {                   /* the drone: a low piano, its notes lit */
         int n = DRN_LOW + key + 12 * dru.oct;
         char nm[4];
-        cf_pc_name(n % 12, &cu_spell, nm);
+        cf_spell_t sp;
+        drn_spell(&sp);
+        cf_pc_name(n % 12, &sp, nm);
         str_cpy(o->top, nm, 8);
         o->tiny = 1;
         if (n % 12 == 0)
@@ -2299,7 +2330,8 @@ static void cf_leds(void)
      * (HOME, SEQ, GLO here; EDIT, SAVE, SEL, PLAY, REC below); the other screens' buttons do nothing there, dark */
     for (k = 0; k < SCR_N; k++)                  /* (the rhythm machine: as the sequencer, cf_dmui.c) */
         if ((!sq && !rm) || SCR_BTN[k] == B_HOME || SCR_BTN[k] == B_SEQ || SCR_BTN[k] == B_GLO)
-            cf_led(k == cu.scr ? lit : dim, panel.btn[SCR_BTN[k]], 1);
+            cf_led(k == cu.scr ? lit : k == SCR_HOME && dru.on && cu.scr != SCR_DRONE && blink ? mid : dim,
+                   panel.btn[SCR_BTN[k]], 1);    /* (HOME blinks slowly while the drone rings: it is there) */
     if (rm && dm_tweaked(dm_cur()))              /* (SEL: the rhythm's own KIT and SWING back, when it has the user's) */
         cf_led(dim, panel.btn[B_SCL], 1);
     if (rm)                                      /* (EDIT: the rhythm as a new pattern; no empty letter: faint) */
@@ -2356,8 +2388,11 @@ static void cf_leds(void)
         cf_led(blink ? lit : mid, panel.btn[B_OCTDN], 1);
         cf_led(blink ? lit : mid, panel.btn[B_OCTUP], 1);
     }
-    cf_led(cs.chord.octave < 0 ? (cs.chord.octave < -1 ? lit : mid) : faint, panel.btn[B_OCTDN], 1);
-    cf_led(cs.chord.octave > 0 ? (cs.chord.octave > 1 ? lit : mid) : faint, panel.btn[B_OCTUP], 1);
+    {
+        int oc = cu.scr == SCR_DRONE ? dru.oct : cs.chord.octave;
+        cf_led(oc < 0 ? (oc < -1 ? lit : mid) : faint, panel.btn[B_OCTDN], 1);
+        cf_led(oc > 0 ? (oc > 1 ? lit : mid) : faint, panel.btn[B_OCTUP], 1);
+    }
     /* keys: held lit; the effective chord buttons lit, the others faint; the chord's root mid; the scale dim */
     for (k = 0; k < CF_NKEYS; k++) {
         int idx, role = cf_key_role_cfg(&cs.chord, (int)k, &idx), id = (int)(14u + k);
@@ -2485,7 +2520,7 @@ static void cf_feed_plant(uint32_t dt)
             int at;
             c.n = 0;
             for (i = 0; i < DRN_N; i++) {
-                int m = dru.note[i] + dru.off[i];
+                int m = drn_note(i);
                 if (!dru.note[i])
                     continue;
                 for (at = c.n++; at > 0 && c.note[at - 1] > m; at--)

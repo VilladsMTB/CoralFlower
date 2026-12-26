@@ -618,18 +618,23 @@ static void sq_clamp(void)
 static int sq_open(void)                         /* returns 1: the track's screen opens */
 {
     sq_pat_t *p;
+    int fresh = 0;
     if (squ.pat == SQ_SONGPG) {
         if (sq_st.song.n)
             squ.pat = sq_st.song.pat[squ.slot % sq_st.song.n] % SQ_NPAT;
         return 0;
     }
     p = sq_cur();
-    if (sq_empty(p))
+    if (sq_empty(p)) {
         sq_fresh_kept(p);
+        fresh = 1;
+    }
     squ.tbar[squ.otrk] = squ.bar;                /* (the cursor: the track left keeps its own) */
     squ.tstep[squ.otrk] = squ.step;
     squ.bar = squ.tbar[squ.trk];
     squ.step = squ.tstep[squ.trk];
+    if (fresh)                                   /* (nothing in it yet: from its first step, not the last pattern's) */
+        squ.bar = squ.step = 0;
     squ.otrk = squ.trk;
     sq_clamp();
     squ.writing = 0;
@@ -1525,6 +1530,7 @@ static void sq_hint_once(uint32_t bit)
     sqh_scr = cu.scr;
 }
 static void sq_home_rec_r(uint32_t r, int counted);
+static int drn_quit(void);                       /* (cf_drone.c) */
 static void sq_home_rec(void)                    /* REC tapped */
 {
     if (sqk.on) {
@@ -1537,6 +1543,16 @@ static void sq_home_rec(void)                    /* REC tapped */
     }
     if (cf_sn.dm_rin) {                          /* (REC in the SEQUENCER waiting for the rhythm's bar line: called off) */
         cf_post(CFE_DRUM, 5, 0, 0);
+        return;
+    }
+    if (cf_sn.sq_on && !cf_sn.sq_song && cf_sn.sq_pat < SQ_NPAT && !sq_count(&sq_st.pat[cf_sn.sq_pat], SQ_CHORDS)) {
+        squ.pat = cf_sn.sq_pat;                  /* (a beat of the player's plays, with no chords yet: they go on it,
+                                                  * nothing stops. It went silent for a new, empty pattern) */
+        squ.trk = SQ_CHORDS;
+        if (sq_open()) {
+            ui_open(SCR_SQED);
+            sq_rec_tap();
+        }
         return;
     }
     if (dm_home_rec())                           /* (under a rhythm: cf_dmui.c) */
@@ -1619,8 +1635,13 @@ static void sq_home_play(void)                   /* PLAY tapped */
         cf_post(CFE_SEQ, 1, SQ_NPAT, squ.slot < sq_st.song.n ? squ.slot : 0u);
     else if (pat < SQ_NPAT && sq_has(pat))
         cf_post(CFE_SEQ, 1, (uint8_t)pat, 0);
-    else
+    else if (drn_quit())                         /* (nothing but the drone to stop or start: it stops) */
+        cf_message("Drone off");
+    else {
         cf_post(CFE_TRANSPORT, 0, 0, 1);         /* (no pattern yet: the beat alone, as before) */
+        if (!cs.metro_level)                     /* (.. and it has no sound of its own on a new FM-1: what has) */
+            cf_message("Beat on, silent. Drums:\n[SEQ], [SELECT], [SEQ]");
+    }
 }
 static void sq_home_undo(void)                   /* REC held */
 {
@@ -2267,8 +2288,12 @@ static void sq_knob_turn(int k, int d)
             if ((d > 0) != (p->follow != 0))
                 sq_follow_toggle();
         } else {
-            p->mute ^= (uint8_t)(1u << t);       /* (this pattern's) */
-            sq_touch();
+            uint8_t m = (uint8_t)(d > 0 ? p->mute | 1u << t : p->mute & ~(1u << t));   /* (this pattern's; as every
+                                                  * switch: to the right it is on) */
+            if (m != p->mute) {
+                p->mute = m;
+                sq_touch();
+            }
         }
         return;
     }

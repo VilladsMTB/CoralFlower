@@ -30,6 +30,16 @@ static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint
     cu_name_sub[0] = 0;
     if (ui_quantize() != CF_Q_OFF)
         cf_numeral(cs.chord.scale, cs.chord.tonic, (int)root, cu_name_sub);
+    if (((mask >> 3) ^ (mask >> 4)) & 1u) {      /* (the chord played has a third of its own: its case, D major is II) */
+        int k, small = (int)((mask >> 3) & 1u);
+        for (k = 0; cu_name_sub[k]; k++) {
+            char ch = cu_name_sub[k];
+            if (ch == (small ? 'I' : 'i') || ch == (small ? 'V' : 'v'))
+                cu_name_sub[k] = (char)(ch ^ 32);
+        }
+        if (k && ((mask >> 7) & 1u) && (cu_name_sub[k - 1] == '\xB0' || cu_name_sub[k - 1] == '+'))
+            cu_name_sub[k - 1] = 0;              /* (a pure fifth in it: neither dim nor aug) */
+    }
 }
 /* the chord shown: the keys' while they sound, else the sequencer's CHORDS track's while it plays (0.5, the owner:
  * "то, что играется в секвенсоре я бы хотел, чтобы на главной отображалось на цветочке"); it stays after both let go */
@@ -606,6 +616,12 @@ static void cf_ui_draw(void)
         if (card) bio_overlay(mode);
         cf_present();
         if (!card && bio.linked && cf_bio_stats.guide == 'I') cf_bio_stats.guide = '1';
+        CFU_MARK(CFU_IDLE);
+        return;
+    }
+    if (drn_full() && !card) {                   /* the drone, playing by itself: all of the screen is its picture */
+        drn_picture(0, FB_H);
+        cf_present();
         CFU_MARK(CFU_IDLE);
         return;
     }

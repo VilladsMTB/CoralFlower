@@ -193,6 +193,8 @@ static void draw_keycap(int key)
     }
     if (!c.top[0])
         return;
+    if (c.tiny && c.style == KC_ON && !cf_key_is_upper(key))   /* (lit, for an eye that sees no colour: a dark bar) */
+        fb_rect(x + 3, y + 2, w - 6, 2, FL_BG);
     fb_signs(c.top, b, sizeof b);
     if (fb_text_w(&CF_FONT_UI, b, 1) > w && (c.top[1] < 0x10 || c.top[1] > 0x19) && (c.top[1] < '0' || c.top[1] > '9')) {
         fb_text_c(&CF_FONT_MICRO, x + w / 2, y + (h - 5) / 2, c.top, ink, 1);   /* (OFF) */

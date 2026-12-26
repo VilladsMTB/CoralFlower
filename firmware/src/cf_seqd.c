@@ -249,7 +249,7 @@ static int sq_resolve_now(cf_chord_t *c, const sq_ev_t *e, const cf_chord_cfg_t 
      * not revoice older steps. Only the new take remembers auto Full. */
     if (e->algo_oct & SQ_BIO_FULL)
         cfg.quantize = CF_Q_FULL;
-    else if (g == &cfc.cfg && (cfp_cfg.bio_auto & BIO_AUTO_FULL))
+    else if (g == &cfc.cfg && (g->keys || (cfp_cfg.bio_auto & BIO_AUTO_FULL)))   /* (Keys: its own Off is not theirs) */
         cfg.quantize = cfp_cfg.pattern_quantize;
     cf_chord_init(c, &cfg);
     for (k = 0; k < CF_NKEYS; k++)               /* the buttons, then the root: the chord, not a bare note */

@@ -50,7 +50,7 @@ static void dm_draw_carousel(void)
             fb_rframe(x, y, 108, 46, C_ACC(1));
         draw_icon(x + 54 + CF_ICON[scr].w, y + 8 + CF_ICON[scr].h, scr, on ? C_ACC(1) : FL_INK3);
         fb_text_halo(&CF_FONT_UI, x + 54 - (fb_text_w(&CF_FONT_UI, NM[k], 1) + 1) / 2, y + 28, NM[k],
-                     on ? FL_INK : FL_INK3, FL_BG, 1);
+                     on ? FL_INK : FL_INK2, FL_BG, 1);
     }
 }
 
@@ -149,7 +149,7 @@ static void draw_drum(void)
                 fb_rect(x + 1, HEAD_LINE + 12, 6, 2, C_ACC(1));
         }
         draw_view(view_drum);
-        draw_chip_text_c(Y_VIEW + H_VIEW - 14, "[EDIT] new pattern  [OCT+] copy", FL_INK3);
+        draw_chip_text_c(Y_VIEW + H_VIEW - 14, "[EDIT] new pattern  [OCT+] copy", FL_INK2);
         if (squ.help || squ.help_hold)
             dm_draw_help();
         {
@@ -186,7 +186,7 @@ static void draw_drum(void)
     str_cpy(t + str_len(t), " BPM", sizeof t - str_len(t));
     fb_text_halo(&CF_FONT_UI, cv_head_x, HEAD_LINE, t, C_ACC(1), FL_BG, 1);
     draw_view(view_drum);
-    draw_chip_text_c(Y_VIEW + H_VIEW - 14, "[EDIT] new pattern  [OCT+] copy", FL_INK3);   /* (rc5: the page's main use, on
+    draw_chip_text_c(Y_VIEW + H_VIEW - 14, "[EDIT] new pattern  [OCT+] copy", FL_INK2);   /* (rc5: the page's main use, on
                                                   * it; the owner on rc4: "потерялась функция чтобы вставить барабаны из
                                                   * драм-машины в паттерны") */
     if (squ.help || squ.help_hold)

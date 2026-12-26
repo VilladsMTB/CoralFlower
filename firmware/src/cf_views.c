@@ -1083,7 +1083,7 @@ static void view_va_mod(int x0, uint32_t k)
         fb_text_c(&CF_FONT_UI, (xa + xb) / 2, ym - 16, amt ? b : "0", c, 1);
     }
     draw_chip_text(x0 + 6, VIEW_Y + 62, on ? (amt > 0 ? "raises it" : "lowers it") :
-                 !src ? "[KNOB1] pick what moves it" : !dst ? "[KNOB2] pick what it moves" : "[KNOB3] set amount", FL_INK3);
+                 !src ? "[KNOB1] pick what moves it" : !dst ? "[KNOB2] pick what it moves" : "[KNOB3] set amount", FL_INK2);
 }
 
 /* the VA's page picture, by section */
@@ -1619,7 +1619,7 @@ static void view_arp(int x0)
     draw_chip_text(x0 + 6, VIEW_Y + 62, !ui_arp_on() ?
                  (cu.page[SCR_ARP] ? "off: turn [SELECT] to Pattern" : "off: turn [KNOB1] to play it") : cu.page[SCR_ARP] ?
                  (cs.arp.latch ? "plays on when you let go" : "stops when you let go") : run ? WHAT[mode] :
-                 "hold a chord to play it", FL_INK3);
+                 "hold a chord to play it", FL_INK2);
 }
 
 /* -------------------------------------------------------------- SAVE --- */

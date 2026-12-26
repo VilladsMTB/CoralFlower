@@ -661,6 +661,7 @@ static void cfk_take(uint32_t part, uint32_t pat1)
     uint32_t i;
     cfk_own[part] = (uint8_t)pat1;
     cfk_on[part] = 0;
+    cu.edited[part] = 0;                          /* (another sound is not "edited": SAVE offered it over itself) */
     cfk_gen[part] = cf_snd_gen[part];
     cfk_full[part] = 0;
     if (st < 0 || !cfk_read((uint32_t)st, part, &cf_snd[part]) || cfk_rec.blen != (d ? d->blob_size : 0u))

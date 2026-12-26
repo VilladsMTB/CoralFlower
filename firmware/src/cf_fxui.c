@@ -77,10 +77,14 @@ static void cfx_knob_turn(int knob, int d)
     int k = knob - 1;
     if (knob == 0)
         cs.fx.on = (uint8_t)(d > 0 ? cs.fx.on | (1u << e) : cs.fx.on & ~(1u << e));
-    else if (k == 0 && (e == CFX_FILTER || e == CFX_REVERB))
+    else if (k == 0 && (e == CFX_FILTER || e == CFX_REVERB)) {
+        static const uint8_t CUT[3] = {99, 55, 20};
+        uint8_t was = v[0];
         v[0] = (uint8_t)clampi(v[0] + (d > 0 ? 1 : -1), 0, 2);
-    else
-        v[k] = (uint8_t)clampi(v[k] + d, 0, e == CFX_FILTER && k == 1 ? 99 : 100);
+        if (e == CFX_FILTER && v[0] != was)      /* (another TYPE starts where it can be heard) */
+            v[1] = CUT[v[0]];
+    } else
+        v[k] = (uint8_t)clampi(v[k] + d, 0, e == CFX_FILTER && k == 1 ? (int)cfx_cut_max(v[0]) : 100);
     cf_fx_apply(&cs.fx);
 }
 

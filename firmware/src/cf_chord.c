@@ -164,6 +164,21 @@ void cf_chord_defaults(cf_chord_cfg_t *cfg)
 /* ------------------------------------------------------------------- merge --- */
 static int cfc_is_typed(int t) { return t == CF_T_MAJ || t == CF_T_MIN || t == CF_T_DIM || t == CF_T_AUG || t == CF_T_POWER; }
 
+/* Custom Edition: M and m7 held together, nothing else: 7, the major chord with the small seventh, which no button has */
+static int cfc_seventh(const cf_form_t *f, int n)
+{
+    int i, maj = 0, min = 0;
+    for (i = 0; i < n; i++) {
+        if (f[i].type == CF_T_MAJ && !f[i].add)
+            maj++;
+        else if (f[i].type == CF_T_MIN && f[i].add == CF_A_b7)
+            min++;
+        else
+            return 0;
+    }
+    return maj && min;
+}
+
 cf_form_t cf_merge_forms(const cf_form_t *forms, int n)
 {
     cf_form_t r = {CF_TYPE_DEFAULT, 0, 0, 0};
@@ -178,6 +193,12 @@ cf_form_t cf_merge_forms(const cf_form_t *forms, int n)
             count[t]++;
             last[t] = i;
         }
+    }
+    if (cfc_seventh(forms, n)) {
+        r = forms[n - 1];                        /* (its inversion and bass: the last pressed's) */
+        r.type = CF_T_MAJ;
+        r.add = CF_A_b7;
+        return r;
     }
     /* the type held most wins; on a tie the one pressed last */
     for (i = 0; i < CF_NTYPES; i++)
@@ -277,7 +298,7 @@ static uint16_t cfc_used(const cf_chord_t *c, uint16_t eff, int nb)
         held[i] = *cf_button_form(&c->cfg, order[i]);
     f = cf_merge_forms(held, nh);
     for (i = 0; i < nh; i++)
-        if (!cfc_is_typed(held[i].type) || held[i].type == f.type)
+        if (!cfc_is_typed(held[i].type) || held[i].type == f.type || cfc_seventh(held, nh))
             used |= (uint16_t)(1u << order[i]);
     return used;
 }
