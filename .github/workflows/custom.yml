@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Custom Edition: everything one needs from a push, as artifacts of the run. Nothing is published.
+#   custom-screens   the new screens and their checks (tests/cf_custom_test.c)
+#   custom-emulator  the firmware in the browser (tools/emu/web), to try before anything goes on a unit
+#   coralflower-X    the package for the FM-1 (after release.yml, without its publishing steps)
+name: custom
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  VERSION: "8.1-custom1"
+  PYTHON_VERSION: "3.11"
+  PILLOW_VERSION: "11.1.0"
+  FONTTOOLS_VERSION: "4.66.1"
+  EMSDK_VERSION: "6.0.12"
+  AC79_SDK_TAG: AC79NN_SDK_V1.2.1_2023-12-13
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Python packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libfribidi0 libraqm0
+          python3 -m pip install --disable-pip-version-check "Pillow==$PILLOW_VERSION" "fonttools==$FONTTOOLS_VERSION"
+      - name: Generated headers
+        run: python3 tools/build.py --gen-only
+      - name: The new screens and functions
+        run: |
+          set -euo pipefail
+          mkdir -p build/host build/screens
+          cc -std=gnu11 -O1 -g -w -fsanitize=address,undefined -DEMU_WEB "-DFELUCCA_VERSION=\"CoralFlower $VERSION\"" \
+             -Itools/emu/web/compat -Ibuild/gen -Ifirmware/src tests/cf_custom_test.c -o build/host/cf_custom_test -lm
+          rc=0
+          build/host/cf_custom_test build/screens || rc=$?
+          python3 tests/cf_custom_sheet.py build/screens build/screens.png
+          exit $rc
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: custom-screens
+          path: build/screens.png
+
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Python packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libfribidi0 libraqm0
+          python3 -m pip install --disable-pip-version-check "Pillow==$PILLOW_VERSION" "fonttools==$FONTTOOLS_VERSION"
+      - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: emsdk-cache
+      - name: The browser emulator and the page's look
+        run: |
+          set -euo pipefail
+          python3 tools/build.py --gen-only
+          CR_VERSION="$VERSION" sh tools/emu/web/build_web.sh
+          mkdir -p build/site/play
+          cp build/emu-web/* build/site/play/
+          cp web/site.css build/site/
+          cp -r web/fonts build/site/
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: custom-emulator
+          path: build/site/
+          if-no-files-found: error
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Python packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libfribidi0 libraqm0
+          python3 -m pip install --disable-pip-version-check "Pillow==$PILLOW_VERSION" "fonttools==$FONTTOOLS_VERSION"
+      - name: Cache the JieLi toolchain
+        id: toolchain-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.jieli
+          key: jieli-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/get_toolchain.sh') }}
+      - name: Fetch the JieLi toolchain (pkgman.jieliapp.com)
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: sh tools/get_toolchain.sh "$HOME/.jieli"
+      - name: Build
+        run: |
+          set -euo pipefail
+          export JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$GITHUB_WORKSPACE/tools/sdk"
+          ulimit -n 8192 || true
+          bash ./build.sh --release "$VERSION"
+          (cd "build/release-$VERSION" && sha256sum -c SHA256SUMS && ls -l)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coralflower-${{ env.VERSION }}
+          path: build/release-${{ env.VERSION }}/
+          if-no-files-found: error
