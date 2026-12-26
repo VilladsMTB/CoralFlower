@@ -349,67 +349,77 @@ static void drn_move(void)                       /* a note over the lowest steps
         }
     dru.serial++;
 }
+static int drn_apart(int a, int b)               /* what two voices so far from each other cost */
+{
+    int d = a > b ? a - b : b - a;
+    return d < 2 ? 300 : d == 13 ? 24 : d % 12 == 0 ? 6 : 0;
+}
 /* the harmony to the chord on t semitones over home (third: 3 or 4, 0 the scale's), each voice the shortest way: a
  * note both chords have stays, the others go a step or two, none doubled or rubbing, no thirds down in the mud. The
  * bass takes the root, or stays at home under a chord that has it: a pedal point, what a drone was from the start. The
  * chord has what the harmony has: fifths stay open, a third gets one, a colour a ninth and a seventh */
 static void drn_lead(int at, int third)
 {
-    uint32_t sc = drn_scale(), had = 0, set = 1u << at;
-    int low = drn_lowest(), home, bass, k, j, x, now[DRN_N], done[DRN_N] = {0};
+    uint32_t sc = drn_scale(), had = 0, set = 1u << at, col = 0;
+    int low = drn_lowest(), home, bass, k, x, n = 0, best = 1 << 20, a, b, c;
+    int8_t cand[DRN_N - 1][20], num[DRN_N - 1] = {0}, vo[DRN_N - 1] = {0}, pick[DRN_N - 1] = {0};
+    int16_t cost[DRN_N - 1][20];
     if (low < 0)
         return;
     home = dru.note[low];
-    for (k = 0; k < DRN_N; k++) {
-        now[k] = drn_note(k);
+    for (k = 0; k < DRN_N; k++)
         if (dru.note[k])
             had |= 1u << (dru.note[k] - home) % 12;
-        dru.off[k] = 0;
-        if (!at)
-            dru.jo[k] = 0;
-    }
-    dru.at = (uint8_t)at;
-    dru.serial++;
-    if (!at)
-        return;
     if (had & ~1u)
         set |= 1u << (at + 7) % 12;
     if ((had & 0x18u) || third) {
-        third = third ? third : (sc >> (at + 4) % 12) & 1u ? 4 : 3;
-        if (third != 3 || (sc >> (at + 3) % 12) & 1u || (had & 0x18u))
-            set |= 1u << (at + third) % 12;
+        third = third ? third : (sc >> (at + 4) % 12) & 1u ? 4 : (sc >> (at + 3) % 12) & 1u ? 3 : 0;
+        if (third)
+            col = 1u << (at + third) % 12;
+        set |= col;
     }
     if (had & 0xF66u) {
         set |= sc & 1u << (at + 2) % 12;
         set |= (sc >> (at + 10) % 12) & 1u ? 1u << (at + 10) % 12 : sc & 1u << (at + 11) % 12;
     }
     bass = home + ((set & 1u) && drn_rand(100) < 40u ? 0 : at > 5 && home + at - 12 >= 24 ? at - 12 : at);
-    dru.jo[low] = (int8_t)(bass - home);
-    now[low] = bass;
-    done[low] = 1;
-    for (k = 0; k < DRN_N; k++) {
-        int best = now[k], cost = 1000;
+    for (k = 0; at && k < DRN_N; k++) {          /* where each voice could go, and what that costs it by itself */
+        int now = drn_note(k), from = dru.note[k] - 12;
         if (!dru.note[k] || k == low)
             continue;
-        for (x = now[k] - 7; x <= now[k] + 7; x++) {
-            int c = (x > now[k] ? x - now[k] : now[k] - x) * 2, far = x - dru.note[k];
-            if (x < bass + 3 || x > 96 || !((set >> ((x + 120 - home) % 12)) & 1u))
+        for (x = from > bass + 3 ? from : bass + 3; x <= dru.note[k] + 19 && x < 116 && num[n] < 20; x++) {
+            int d = x > now ? x - now : now - x, far = x - dru.note[k], on = (x + 120 - home - at) % 12;
+            if (!((set >> ((x + 120 - home) % 12)) & 1u))
                 continue;
-            c += (far < 0 ? -far : far) / 2;
-            if (x < 45 && (x + 120 - home - at) % 12 != 0 && (x + 120 - home - at) % 12 != 7)
-                c += 10;
-            for (j = 0; j < DRN_N; j++)
-                if (done[j]) {
-                    int d = x > now[j] ? x - now[j] : now[j] - x;
-                    c += d == 0 ? 16 : d == 1 || d == 13 ? 24 : d % 12 == 0 ? 5 : 0;
-                }
-            if (c < cost)
-                cost = c, best = x;
+            cost[n][num[n]] = (int16_t)(d * 2 + (d > 7 ? (d - 7) * 8 : 0) + (far < 0 ? -far : far) / 2 +
+                                        (x < 45 && on && on != 7 ? 10 : 0) + (drn_apart(x, bass) < 300 ? drn_apart(x, bass) : 0));
+            cand[n][num[n]++] = (int8_t)x;
         }
-        now[k] = best;
-        done[k] = 1;
-        dru.jo[k] = (int8_t)clampi(best - dru.note[k], -24, 24);
+        vo[n++] = (int8_t)k;
     }
+    for (a = 0; a < (num[0] ? num[0] : 1); a++)  /* all of them together: the cheapest way */
+        for (b = 0; b < (num[1] ? num[1] : 1); b++)
+            for (c = 0; c < (num[2] ? num[2] : 1); c++) {
+                int s = (num[0] ? cost[0][a] : 0) + (num[1] ? cost[1][b] : 0) + (num[2] ? cost[2][c] : 0);
+                uint32_t has = (num[0] ? 1u << (cand[0][a] + 120 - home) % 12 : 0u) | (num[1] ? 1u << (cand[1][b] + 120 - home) % 12 : 0u) |
+                               (num[2] ? 1u << (cand[2][c] + 120 - home) % 12 : 0u);
+                s += col && !(has & col) ? 8 : 0;
+                s += num[0] && num[1] ? drn_apart(cand[0][a], cand[1][b]) : 0;
+                s += num[0] && num[2] ? drn_apart(cand[0][a], cand[2][c]) : 0;
+                s += num[1] && num[2] ? drn_apart(cand[1][b], cand[2][c]) : 0;
+                if (s < best)
+                    best = s, pick[0] = (int8_t)a, pick[1] = (int8_t)b, pick[2] = (int8_t)c;
+            }
+    for (k = 0; k < DRN_N; k++)
+        dru.off[k] = dru.jo[k] = 0;
+    dru.at = (uint8_t)at;
+    dru.serial++;
+    if (!at)
+        return;
+    dru.jo[low] = (int8_t)(bass - home);
+    for (k = 0; k < n; k++)
+        if (num[k])
+            dru.jo[vo[k]] = (int8_t)(cand[k][pick[k]] - dru.note[vo[k]]);
 }
 /* where JOURNEY goes next, in semitones over home: only to roots with their own perfect fifth in the scale, the fourth,
  * the relative third and sixth, the fifth and the flat seventh before the rest; rather a third away from where it is
