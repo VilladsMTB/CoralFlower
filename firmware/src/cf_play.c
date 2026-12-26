@@ -144,8 +144,66 @@ static void cfp_midi(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)   /* (t
     cfp_midi_now(st, ch, d1, d2);
 #endif
 }
+/* SUSTAIN (Custom Edition: KNOB 1 in Keys): a key let go rings on as with a piano's pedal down. Its note-off waits, up
+ * to six seconds (On) or just under one (Half); then the sound's own release. So it works for every engine and over
+ * MIDI, and the sound itself is not changed. The oldest goes when the list is full. Polyphonic sounds only: a mono
+ * one goes back to the note under it (voice.c). cfc.cfg.keys is 1 | SUSTAIN << 1 */
+#define CFP_PED 8u
+static struct { uint8_t n, note[CFP_PED]; uint16_t at[CFP_PED]; } cfp_ped;
+static void cfp_off(uint32_t part, uint32_t note);
+static uint32_t cfp_ped_ms(void)
+{
+    static const uint16_t MS[3] = {0, 900, 6000};
+    return cfc.cfg.keys && !cfp_cfg.arp_on && trk[cfp_cp].p[P_VOICE] == V_POLY ? MS[(cfc.cfg.keys >> 1) % 3u] : 0u;
+}
+static void cfp_ped_drop(uint32_t i)                 /* the i-th one lets go */
+{
+    uint32_t note = cfp_ped.note[i];
+    cfp_ped.n--;
+    for (; i < cfp_ped.n; i++) {
+        cfp_ped.note[i] = cfp_ped.note[i + 1u];
+        cfp_ped.at[i] = cfp_ped.at[i + 1u];
+    }
+    cfp_off(cfp_cp, note);
+}
+static int cfp_ped_find(uint32_t part, uint32_t note)   /* where the pedal holds it, -1 */
+{
+    uint32_t i;
+    for (i = 0; part == cfp_cp && i < cfp_ped.n; i++)
+        if (cfp_ped.note[i] == note)
+            return (int)i;
+    return -1;
+}
+static void cfp_ped_take(uint32_t part, uint32_t note)  /* struck again: it lets go first */
+{
+    int i = cfp_ped_find(part, note);
+    if (i >= 0)
+        cfp_ped_drop((uint32_t)i);
+}
+static void cfp_ped_tick(void)                       /* once a block; all of them when the pedal comes up */
+{
+    uint32_t ms;
+    if (!cfp_ped.n)
+        return;
+    ms = cfp_ped_ms();
+    while (cfp_ped.n && (!ms || (uint16_t)((uint16_t)cf_now_ms - cfp_ped.at[0]) >= ms))
+        cfp_ped_drop(0);
+}
+static void cfp_let(uint32_t part, uint32_t note)    /* a key let go: the pedal keeps its note, or it stops */
+{
+    if (part != cfp_cp || !cfp_ped_ms()) {
+        cfp_off(part, note);
+        return;
+    }
+    cfp_ped_take(part, note);
+    if (cfp_ped.n >= CFP_PED)
+        cfp_ped_drop(0);
+    cfp_ped.note[cfp_ped.n] = (uint8_t)note;
+    cfp_ped.at[cfp_ped.n++] = (uint16_t)cf_now_ms;
+}
 static void cfp_on(uint32_t part, uint32_t note, uint32_t vel)
 {
+    cfp_ped_take(part, note);
     trk_note_on(&trk[part], note, vel);
     cfp_midi(0x90u, cfp_ch(part), note, vel);
 }
@@ -158,6 +216,7 @@ static void cfp_off(uint32_t part, uint32_t note)
 }
 static void cfp_on_from(uint32_t part, uint32_t note, uint32_t vel, uint32_t from, uint32_t ticks)
 {
+    cfp_ped_take(part, note);
     trk_note_on_from(&trk[part], note, vel, from, ticks);
     cfp_midi(0x90u, cfp_ch(part), note, vel);
 }
@@ -235,7 +294,7 @@ static void cfp_change(uint32_t part, uint8_t *old, uint8_t *pn, const uint8_t *
             adds |= !has(old, n, nw[i]);
         for (i = 0; i < n; i++)
             if (!has(nw, m, old[i])) {
-                cfp_off(part, old[i]);
+                cfp_let(part, old[i]);
                 if (old[i] == cfp.sfrom && cf_now_ms - cfp.sms < cfp_glide_ms())
                     cfp_fade_note(part, old[i]);     /* (the note a slide is leaving: its tail at the old pitch hid the
                                                       * slide; one of two held notes let go later rings out) */
@@ -258,7 +317,7 @@ static void cfp_change(uint32_t part, uint8_t *old, uint8_t *pn, const uint8_t *
             np = n;
         }
         for (i = 0; i < n; i++)
-            cfp_off(part, old[i]);
+            m ? cfp_off(part, old[i]) : cfp_let(part, old[i]);
         if ((bass && m) || (mode == 4 && m && ticks))   /* the old notes just let go: they too (Chord: gliding) */
             cfp_fade_released(part);
         if (m && (mode == 3 || mode == 4) && np && ticks) {   /* Always, Chord: the new notes come out of the last chord's */
@@ -349,7 +408,7 @@ static void cfp_change(uint32_t part, uint8_t *old, uint8_t *pn, const uint8_t *
     } else {                                         /* re-voiced under a held root: the shared tones hold */
         for (i = 0; i < n; i++)
             if (!has(nw, m, old[i]))
-                cfp_off(part, old[i]);
+                cfp_let(part, old[i]);
         if (bass && m)
             cfp_bass_mono();
         for (i = 0; i < m; i++)
@@ -426,6 +485,8 @@ static int cfp_bass_alone(uint8_t out[2])
 static int cfp_holds(uint32_t part, uint32_t note)
 {
     uint32_t i;
+    if (cfp_ped_find(part, note) >= 0)               /* (SUSTAIN keeps it) */
+        return 1;
     if (part != cfp_cp) {
         if (part != 1u)
             return 0;
@@ -487,7 +548,8 @@ static void cfp_sync(int how)
      * notes in voice.c's stack, which moving them went round: notes stuck (a review, 2026-10-19); it glides itself */
     int mv = trk[cfp_cp].p[P_VOICE] == V_POLY;
     int mode = sglide && mv ? 6 : strike && cfp.n && m && !o->single && mv ? 4 : glide && !o->single && mv ? notes :
-               always && !o->single && mv ? 3 : how == 0 ? 0 : 1;
+               always && !o->single && mv ? 3 :
+               how == 0 && !cfc.cfg.keys ? 0 : 1;    /* (Keys: a new key strikes its own note, the held ones sound on) */
     int bmode = strike && cfp.nb && mb ? 4 : glide && cfp.nb && mb ? notes : always && !cfp.nb && mb && cfp.nlb ? 3 :
                 how == 0 ? 0 : 1;
     if (how == 2)                                    /* HOLD presses use Chord's attack/glide, even at the same pitch */
@@ -562,6 +624,8 @@ static void cfp_config(void)                         /* CFE_CONFIG: the UI's set
                                                      * sound there goes */
         moved = 1;
         cfa_stop();
+        while (cfp_ped.n)
+            cfp_ped_drop(0);
         for (i = 0; i < cfp.n; i++)
             cfp_off(cfp_cp, cfp.note[i]);
         for (i = 0; i < cfp.nb; i++)
@@ -596,6 +660,8 @@ static void cfp_panic(void)
 {
     uint32_t i;
     cfa_stop();
+    while (cfp_ped.n)
+        cfp_ped_drop(0);
     memset(&cfp_bio, 0, sizeof cfp_bio);
     cf_chord_reset(&cfc);
     cf_chord_config(&cfc, &cfc.cfg);

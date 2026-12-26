@@ -99,7 +99,7 @@ static void cfs_sanitize(cf_set_t *s)
     if (s->chord.tonic > 11u) s->chord.tonic = d.chord.tonic;
     if (s->chord.scale >= CF_NSCALES) s->chord.scale = d.chord.scale;
     if (s->chord.octave < -3 || s->chord.octave > 3) s->chord.octave = 0;
-    s->chord.keys = s->chord.keys == 1u;          /* (padding in 8.1's record: 0) */
+    if (!(s->chord.keys & 1u) || s->chord.keys > 5u) s->chord.keys = 0;   /* (1 | SUSTAIN << 1; padding in 8.1's record: 0) */
     for (i = 0; i < NELEM(s->chord.top); i++)
         if (s->chord.top[i].type >= CF_NTYPES || s->chord.top[i].inv < CF_INV_AUTO || s->chord.top[i].inv > 3)
             s->chord.top[i] = d.chord.top[i];
@@ -131,7 +131,9 @@ static void cfs_sanitize(cf_set_t *s)
     if (s->metro_level > 100u) s->metro_level = d.metro_level;
     if (s->beats < 1u || s->beats > 12u) s->beats = d.beats;
     if (s->bpm < 30u || s->bpm > 300u) s->bpm = d.bpm;
-    if (s->accent >= (uint8_t)CF_NTHEMES) s->accent = d.accent;
+    if ((s->accent & 15u) >= (uint32_t)CF_NCOLORS || (s->accent >> 4) >= (uint32_t)CF_NTHEMES) s->accent = d.accent;
+    if (s->accent == CF_COL_LIME) s->accent = CF_COL_OWN;   /* (8.1's default, Original in Lime: it looks the same, and a
+                                                             * theme picked later comes in its own colour) */
     if (s->ch_chord > 15u) s->ch_chord = d.ch_chord;
     if (s->ch_bass > 15u) s->ch_bass = d.ch_bass;
     if (s->ch_layer > 15u) s->ch_layer = d.ch_layer;

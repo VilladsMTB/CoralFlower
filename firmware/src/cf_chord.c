@@ -403,7 +403,7 @@ void cf_chord_config(cf_chord_t *c, const cf_chord_cfg_t *cfg)
     if (shift)
         for (int i = 0; i < c->prev_n; i++)
             c->prev[i] = (uint8_t)cfc_clampi(c->prev[i] + shift, 0, 127);
-    if (cfg->algo != c->cfg.algo || cfg->keys != c->cfg.keys) {
+    if (cfg->algo != c->cfg.algo || !cfg->keys != !c->cfg.keys) {   /* (SUSTAIN turned in Keys: nothing lets go) */
         c->held = c->gesture = 0;
         if (cfg->algo != c->cfg.algo)
             c->locked = 0;                        /* (Keys and back: the latched chord type is still there) */

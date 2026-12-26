@@ -254,21 +254,26 @@ static void cv_backdrop_thumb(int x, int y, int w, int h, uint32_t bd, int coral
 }
 static void view_display(int x0)
 {
-    int i, n = CF_NTHEMES, sw = 11, gap = 3, at = 0, tw = n * sw + (n - 1) * gap, x = x0 + (216 - tw) / 2, y = VIEW_Y + 4;
-    for (i = 0; i < n; i++) {
-        int on = i == cs.accent % CF_NTHEMES, xx = x + i * (sw + gap);
-        uint8_t c = C_SWATCH(i);
-        if (on) {
-            fb_rect(xx - 2, y - 2, sw + 4, sw + 4, C_ACC(1));
-            fb_rect(xx - 1, y - 1, sw + 2, sw + 2, FL_BG);
-            fb_rect(xx, y, sw, sw, C_ACC(1));
-            fb_rect(xx, y, sw, 3, C_ACC(0));
-        } else {
-            fb_rect(xx, y + 2, sw, sw - 4, c);
-        }
+    int i, at = 0, y = VIEW_Y;
+    for (i = 0; i < CF_NTHEMES; i++) {           /* THEME: each one's sky, flower and leaf; the one taken framed */
+        int w = 24, h = 13, x = x0 + 9 + i * (w + 5), cx = x + w / 2;
+        fb_rect(x, y, w, h, C_TILE(i, 0));
+        fb_rect(cx, y + 6, 1, h - 6, C_TILE(i, 2));
+        fb_rect(cx + 1, y + 9, 3, 1, C_TILE(i, 2));
+        fb_rect(cx - 2, y + 2, 5, 5, C_TILE(i, 1));
+        if (i == CF_THEME_OF(cs.accent))
+            fb_frame(x - 2, y - 2, w + 4, h + 4, C_ACC(1));
     }
-    y += sw + 21;
-    while (at < FL_NBD - 1 && CF_BD_ORDER[at] != cs.backdrop % FL_NBD)
+    y += 21;
+    for (i = 0; i < CF_NCOLORS; i++) {           /* COLOR: the theme's own first, then the rest */
+        int c = (i + CF_COL_OWN) % CF_NCOLORS, sw = 13, x = x0 + 9 + i * (sw + 7) + (i ? 5 : 0);
+        if (c == CF_COLOR_OF(cs.accent)) {
+            fb_rect(x - 2, y - 2, sw + 4, 11, C_ACC(1));
+            fb_rect(x - 1, y - 1, sw + 2, 9, FL_BG);
+        }
+        fb_rect(x, y, sw, 7, C_SWATCH(c));
+    }
+    y += 15;    while (at < FL_NBD - 1 && CF_BD_ORDER[at] != cs.backdrop % FL_NBD)
         at++;
     for (i = -1; i <= 1; i++) {                  /* the one taken in the middle, its neighbours on the knob beside it */
         int w = 52, xx = x0 + 108 - w / 2 + i * (w + 16);

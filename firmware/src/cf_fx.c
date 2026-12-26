@@ -169,35 +169,68 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
     return h;
 }
 
-/* BLOOM (Custom Edition, the ALGORITHM knob): one hand on the whole sound. Right it opens: more room, a longer tail,
- * more echo (the delay, if it is on). Left it closes: a low pass comes down over it, to 400 Hz. In the middle the
- * chain is as the player set it. It works on the copy the audio side gets: the settings are never touched, and a
- * power-on starts in the middle */
+/* One hand on the whole sound (Custom Edition, the ALGORITHM knob; GLO > Layout > ALGO picks which):
+ *   BLOOM  right it opens: a huge room, a long tail, echoes, a wide chorus. Left it closes: a low pass comes down over
+ *          it, to 300 Hz, and the room goes with it
+ *   TIDE   movement, the phaser and the chorus: right slow and deep, left a fast flutter
+ *   ECHO   the delay: right long, with many repeats, left short and tight
+ * In the middle the chain is as the player set it. It works on the copy the audio side gets: the settings are never
+ * touched, and a power-on starts in the middle */
 #define CFX_BLOOM_MAX 12
+enum { CFX_H_BLOOM, CFX_H_TIDE, CFX_H_ECHO, CFX_H_N };
 static int8_t cfx_bloom;                          /* -12 .. 12 */
-static uint8_t cfx_toward(uint8_t v, int to, int m) { return v >= to ? v : (uint8_t)(v + (to - v) * m / CFX_BLOOM_MAX); }
+static uint8_t cfx_hand;                          /* CFX_H_* */
+static uint8_t cfx_to(uint8_t v, int to, int m) { return (uint8_t)(v + (to - v) * m / CFX_BLOOM_MAX); }
+static uint8_t cfx_toward(uint8_t v, int to, int m) { return v >= to ? v : cfx_to(v, to, m); }   /* (only up) */
+static uint8_t *cfx_wake(cf_fx_t *s, uint32_t e)  /* the effect on; one that was off comes in from nothing */
+{
+    if (!((s->on >> e) & 1u))
+        s->v[e][2] = 0;
+    s->on |= (uint8_t)(1u << e);
+    return s->v[e];
+}
 static void cfx_bloomed(cf_fx_t *s)
 {
-    int m = cfx_bloom;
-    if (m > 0) {
-        uint8_t *rv = s->v[CFX_REVERB], *dl = s->v[CFX_DELAY];
-        if (!((s->on >> CFX_REVERB) & 1u))
-            rv[2] = 0;
-        s->on |= 1u << CFX_REVERB;
-        rv[1] = cfx_toward(rv[1], 85, m);
-        rv[2] = cfx_toward(rv[2], 60, m);
-        dl[1] = cfx_toward(dl[1], 58, m);
-        dl[2] = cfx_toward(dl[2], 32, m);
-    } else if (m < 0) {
-        uint8_t *f = s->v[CFX_FILTER];
+    int m = cfx_bloom, a = m < 0 ? -m : m;
+    uint8_t *f = s->v[CFX_FILTER], *v;
+    if (!m)
+        return;
+    if (cfx_hand == CFX_H_TIDE) {
+        v = cfx_wake(s, CFX_PHASER);
+        v[0] = cfx_to(v[0], m > 0 ? 24 : 78, a);
+        v[1] = cfx_toward(v[1], m > 0 ? 100 : 60, a);
+        v[2] = cfx_toward(v[2], 100, a);
+        v = cfx_wake(s, CFX_CHORUS);
+        v[0] = cfx_to(v[0], m > 0 ? 16 : 72, a);
+        v[1] = cfx_toward(v[1], m > 0 ? 90 : 55, a);
+        v[2] = cfx_toward(v[2], 90, a);
+    } else if (cfx_hand == CFX_H_ECHO) {
+        v = cfx_wake(s, CFX_DELAY);
+        v[0] = m < 0 ? 14 : v[0] < 60 ? 60 : v[0];    /* (the time at once: it would bend the pitch on its way) */
+        v[1] = cfx_toward(v[1], m > 0 ? 80 : 50, a);
+        v[2] = cfx_toward(v[2], m > 0 ? 65 : 60, a);
+    } else if (m > 0) {
+        v = cfx_wake(s, CFX_REVERB);
+        v[1] = cfx_toward(v[1], 96, m);
+        v[2] = cfx_toward(v[2], 85, m);
+        v = cfx_wake(s, CFX_DELAY);
+        v[1] = cfx_toward(v[1], 68, m);
+        v[2] = cfx_toward(v[2], 45, m);
+        v = cfx_wake(s, CFX_CHORUS);
+        v[1] = cfx_toward(v[1], 60, m);
+        v[2] = cfx_toward(v[2], 60, m);
+        if (!f[0])
+            f[1] = cfx_toward(f[1], 99, m);
+    } else {
         if (!((s->on >> CFX_FILTER) & 1u) || f[0])   /* (a high or band pass gives way to it) */
             f[0] = 0, f[1] = 99, f[2] = 10;
         s->on |= 1u << CFX_FILTER;
-        f[1] = (uint8_t)(f[1] * (100 + 6 * m) / 100);
-        f[2] = cfx_toward(f[2], 34, -m);
+        f[1] = (uint8_t)(f[1] * (200 - 13 * a) / 200);
+        f[2] = cfx_toward(f[2], 48, a);
+        s->v[CFX_REVERB][2] = cfx_to(s->v[CFX_REVERB][2], 0, a);
+        s->v[CFX_DELAY][2] = cfx_to(s->v[CFX_DELAY][2], 0, a);
     }
 }
-
 /* the UI's chain -> the ISR's (after any change, and at power-on) */
 static void cf_fx_apply(const cf_fx_t *s)
 {

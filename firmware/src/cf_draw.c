@@ -180,8 +180,8 @@ static void draw_keycap(int key)
     case KC_BTN: fill = cf_panel(2); ink = FL_INK; ink2 = FL_INK2; break;
     case KC_OFF: fill = cf_panel(1); ink = FL_INK3; ink2 = FL_INK3; break;
     case KC_SCALE: fill = cf_panel(1); ink = C_SEC(1); ink2 = FL_INK; break;   /* the tonic: its letter coloured */
-    case KC_WHITE: fill = FL_INK; ink = c.bot[0] ? C_ACC(2) : FL_BG3; ink2 = C_ACC(2); break;   /* (Keys) */
-    case KC_BLACK: fill = cf_panel(1); ink = FL_INK2; ink2 = FL_INK2; break;
+    case KC_WHITE: fill = C_KEYW(flo.species == FL_SP_CORAL); ink = c.bot[0] ? C_ACC(2) : cf_panel(0); ink2 = C_ACC(2); break;   /* (Keys) */
+    case KC_BLACK: fill = C_KEYB; ink = FL_INK; ink2 = FL_INK; break;
     default: fill = cf_panel(1); ink = FL_INK2; ink2 = FL_INK3; break;
     }
     fb_rbox(x, y, w, h, 1, fill);

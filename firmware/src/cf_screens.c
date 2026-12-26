@@ -469,44 +469,56 @@ static void draw_pop_algo(void)
         key_box(k, &kx, &ky, &kw, &kh);
         kx = x + 15 + kx * 3 / 4;
         ky = y + 30 + (ky - Y_KEYS) * 3 / 4;
-        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, cs.chord.keys ? (cf_key_is_upper(k) ? cf_panel(2) : FL_INK) :
+        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, cs.chord.keys ? (cf_key_is_upper(k) ? C_KEYB : C_KEYW(flo.species == FL_SP_CORAL)) :
                 role == CF_ROLE_BUTTON ? C_ACC(1) : FL_BG3);
     }
     draw_chip_text(x + 8, y + h - 18, cs.chord.keys ? "every key its own note" :
                    cs.chord.algo & 1 ? "hold [HOLD]: Lock off" : "hold [HOLD]: Lock on", FL_INK2);
 }
 
-/* BLOOM: a flower from a bud to wide open, and where the knob is between closed and open */
+/* ALGORITHM's popup: BLOOM a flower from a bud to wide open, TIDE two waves crossing, ECHO a sound and its repeats;
+ * under it where the knob is on either side of the middle */
 static void draw_pop_bloom(void)
 {
-    int x = 40, y = Y_VIEW + 36, w = 160, h = 80, m = cfx_bloom, cx = x + w / 2, cy = y + 38, i, a, r = 7 + (m + CFX_BLOOM_MAX) / 3;
-    char b[12];
+    static const char *const NAME[CFX_H_N] = {"BLOOM", "TIDE", "ECHO"};
+    static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"short", "long"}};
+    int x = 40, y = Y_VIEW + 36, w = 160, h = 80, m = cfx_bloom, a = m < 0 ? -m : m, cx = x + w / 2, cy = y + 38, i, j;
     draw_panel(x, y, w, h);
-    fb_text(&CF_FONT_UI, x + 8, y + 5, "BLOOM", C_ACC(0), 1);
-    if (m)
-        b[0] = m > 0 ? '+' : '-', kint(b + 1, m > 0 ? m : -m, 0);
-    else
-        str_cpy(b, "0", sizeof b);
-    fb_text_r(&CF_FONT_UI, x + w - 8, y + 5, b, FL_INK, 1);
-    fb_rect(cx - 1, cy + 4, 2, 17, FL_C(FL_R_LIME, 1));
-    fb_rect(cx + 1, cy + 13, 5, 2, FL_C(FL_R_LIME, 1));
-    for (i = 0; i < 7; i++) {                    /* seven petals, spread by the knob: together at the top when closed */
-        int spread = 26 + (m + CFX_BLOOM_MAX) * 5;
-        a = 768 + (i - 3) * spread;
-        for (a -= 10; a <= 768 + (i - 3) * spread + 10; a += 5) {
-            int px = cx + (int)((fcos_ui(a) * r) >> 14), py = cy + (int)((fsin_ui(a) * r) >> 14);
-            fb_line(cx, cy, px, py, FL_C(FL_R_ROSE, i & 1 ? 1 : 0));
+    fb_text(&CF_FONT_UI, x + 8, y + 5, NAME[cfx_hand % CFX_H_N], C_ACC(0), 1);
+    fb_text_r(&CF_FONT_UI, x + w - 8, y + 5, m ? SIDE[cfx_hand % CFX_H_N][m > 0] : "as it is", m ? FL_INK : FL_INK2, 1);
+    if (cfx_hand == CFX_H_TIDE) {
+        for (i = 0; i < 132; i++) {
+            int step = m < 0 ? 40 : 15;
+            uint32_t t = cu.now / (m < 0 ? 3u : 8u);
+            for (j = 0; j < 2; j++) {
+                int p = (int)(((uint32_t)(i * step + j * 400) + (j ? 1024u - t % 1024u : t)) & 1023u);
+                fb_rect(x + 14 + i, cy + (int)((fsin_ui(p) * (2 + a)) >> 14), 1, 2, FL_C(j ? FL_R_ORCHID : FL_R_SEA, 1));
+            }
         }
-        fb_rect(cx - 1 + (int)((fcos_ui(768 + (i - 3) * spread) * r) >> 14),
-                cy - 1 + (int)((fsin_ui(768 + (i - 3) * spread) * r) >> 14), 3, 3, FL_C(FL_R_ROSE, 1));
+    } else if (cfx_hand == CFX_H_ECHO) {
+        int gap = m < 0 ? 9 : 17;
+        for (i = 0; i < 8 && i <= (a + 1) / 2 + 1; i++) {   /* (each one lower and paler) */
+            int bh = 28 - i * (m < 0 ? 5 : 3);
+            if (bh > 0)
+                fb_rbox(x + 16 + i * gap, cy + 2 - bh / 2, 5, bh, 1, FL_C(FL_R_SEA, i < 2 ? 0 : i < 5 ? 1 : 2));
+        }
+    } else {                                     /* seven petals, together at the top when it is closed */
+        int spread = 20 + (m + CFX_BLOOM_MAX) * 5, r = 8 + (m + CFX_BLOOM_MAX) * 2 / 5;
+        fb_rect(cx - 1, cy + 4, 2, 17, FL_C(FL_R_LIME, 1));
+        fb_rect(cx + 1, cy + 13, 5, 2, FL_C(FL_R_LIME, 1));
+        for (i = 0; i < 7; i++)
+            for (j = -8; j <= 8; j++) {          /* (a petal: rays, longest in its middle) */
+                int t = 768 + (i - 3) * spread + j * 6, rr = r * (100 - j * j) / 100;
+                fb_line(cx, cy, cx + (int)((fcos_ui(t) * rr) >> 14), cy + (int)((fsin_ui(t) * rr) >> 14),
+                        FL_C(FL_R_ROSE, i & 1 ? 1 : 0));
+            }
+        fb_rbox(cx - 3, cy - 3, 6, 6, 1, FL_C(FL_R_FIRE, 0));
     }
-    fb_rect(cx - 2, cy - 2, 4, 4, FL_C(FL_R_FIRE, 0));
     fb_rect(x + 14, y + h - 14, w - 28, 3, FL_BG3);
     if (m)
-        fb_rect(m > 0 ? cx : cx + m * 66 / CFX_BLOOM_MAX, y + h - 14, (m > 0 ? m : -m) * 66 / CFX_BLOOM_MAX, 3, C_ACC(1));
+        fb_rect(m > 0 ? cx : cx - a * 66 / CFX_BLOOM_MAX, y + h - 14, a * 66 / CFX_BLOOM_MAX, 3, C_ACC(1));
     fb_rect(cx - 1, y + h - 17, 2, 9, FL_INK);
 }
-
 static void draw_popup(void)
 {
     switch (cu.pop) {

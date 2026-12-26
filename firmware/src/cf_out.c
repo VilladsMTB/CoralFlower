@@ -956,6 +956,7 @@ static void cf_audio_block(uint32_t n)
         cf_ms_rem -= FS;
         cf_now_ms++;
     }
+    cfp_ped_tick();                              /* (SUSTAIN's notes whose time is up: cf_play.c) */
     if (cf_clock_external()) {
         sqp_pre_watch();
         cf_clock_tick(n);

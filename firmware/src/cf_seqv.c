@@ -798,11 +798,11 @@ static void draw_sq_help(void)
     /* (no PRESETS line, no SEL-held eraser: "тут лишнее SEL + hold, и лишнее PRESETS", the owner, 2026-10-20; the
      * gestures stay) */
     static const char *const NO[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[ARP] arpeggio  [ALGO] bloom", "hold [EDIT], turn [SELECT]: move",
+                                     "[ARP] arpeggio  [ALGO] ", "hold [EDIT], turn [SELECT]: move",
                                      "hold [OCT+], turn [SELECT]:", "   copy the bar there",
                                      "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};
     static const char *const BA[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[ALGO] bloom", "hold [EDIT], turn [SELECT]: move",
+                                     "[ALGO] ", "hold [EDIT], turn [SELECT]: move",
                                      "hold [OCT+], turn [SELECT]:", "   copy the bar there",
                                      "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};   /* (no ARP) */
     /* (0.7, the Designer's sheet: no eraser line, as the owner said on 2026-10-20, "Стереть убрать"; the SEL-held
@@ -820,8 +820,11 @@ static void draw_sq_help(void)
     while (l[n])
         n++;
     draw_panel(10, Y_VIEW + 4, 220, 10 + n * 14);   /* (up to 9 lines, 14 px apart) */
-    for (i = 0; i < n; i++)
-        draw_chip_text(18, Y_VIEW + 9 + i * 14, l[i], FL_INK);
+    for (i = 0; i < n; i++) {
+        int x = 18 + draw_chip_text(18, Y_VIEW + 9 + i * 14, l[i], FL_INK);
+        if ((l == NO || l == BA) && i == 3)      /* (what the knob is set to: GLO > Layout > ALGO) */
+            fb_text(&CF_FONT_UI, x, Y_VIEW + 9 + i * 14, UI_HAND[ui_hand()], FL_INK, 1);
+    }
 }
 
 static void draw_seq(void)
