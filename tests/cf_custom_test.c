@@ -174,34 +174,211 @@ static void keys_mode(void)
 static void bloom(void)
 {
     cf_fx_t was = cs.fx;
-    int i;
+    int i, e, bad = 0;
     CHECK(!memcmp(&cfx_set, &cs.fx, sizeof was), "BLOOM in the middle: the player's own effects");
     web_keys(1u << 11);
     turn(EMU_E_ALGO, 6);
     turn(EMU_E_ALGO, 20);
-    CHECK(cfx_bloom == CFX_BLOOM_MAX && cu.pop == POP_BLOOM, "right to the end");
+    CHECK(cfx_amt[0] == CFX_BLOOM_MAX && !cfx_amt[1] && !cfx_amt[2] && cu.pop == POP_BLOOM, "right to the end");
     CHECK(cfx_set.v[CFX_REVERB][2] == 85 && (cfx_set.on >> CFX_CHORUS & 1u) && (cfx_set.on >> CFX_REVERB & 1u), "open: a big room");
     web_step(400);
     shot("24-bloom-open");
     turn(EMU_E_ALGO, -20);
-    CHECK(cfx_bloom == 0 && !memcmp(&cfx_set, &cs.fx, sizeof was), "a fast turn back rests in the middle");
+    CHECK(cfx_amt[0] == 0 && !memcmp(&cfx_set, &cs.fx, sizeof was), "a fast turn back rests in the middle");
     turn(EMU_E_ALGO, -20);
-    CHECK(cfx_bloom == -CFX_BLOOM_MAX && cfx_set.v[CFX_FILTER][1] < 30 && (cfx_set.on & 1u), "left: closed");
+    CHECK(cfx_amt[0] == -CFX_BLOOM_MAX && cfx_set.v[CFX_FILTER][1] < 30 && (cfx_set.on & 1u), "left: closed");
     web_step(400);
     shot("25-bloom-closed");
     web_keys(0);
     turn(EMU_E_ALGO, 20);
     CHECK(!memcmp(&was, &cs.fx, sizeof was), "the settings were never touched");
-    for (i = -CFX_BLOOM_MAX; i <= CFX_BLOOM_MAX; i++) {
-        cfx_bloom = (int8_t)i;
+    for (i = 0; i < 25 * 25 * 25; i++) {         /* every place of the three together */
+        cfx_amt[0] = (int8_t)(i % 25 - 12);
+        cfx_amt[1] = (int8_t)(i / 25 % 25 - 12);
+        cfx_amt[2] = (int8_t)(i / 625 - 12);
         cf_fx_apply(&cs.fx);
-        CHECK(cfx_set.v[CFX_FILTER][1] <= 99 && cfx_set.v[CFX_REVERB][1] <= 100 && cfx_set.v[CFX_DELAY][1] <= 100, "values in range");
+        for (e = 0; e < CFX_N; e++)
+            bad += cfx_set.v[e][0] > 100 || cfx_set.v[e][1] > 100 || cfx_set.v[e][2] > 100;
+        bad += cfx_set.v[CFX_FILTER][1] > 99;
     }
-    cfx_bloom = 0;
+    CHECK(!bad, "values in range");
+    memset(cfx_amt, 0, sizeof cfx_amt);
     cf_fx_apply(&cs.fx);
-    web_step(1600);
+    web_step(2800);
 }
 
+static double level(int ms, double *top)         /* what comes out: its RMS, 1.0 full scale, and its peak */
+{
+    double sum = 0;
+    unsigned n = 0, i, c;
+    *top = 0;
+    while (ms--) {
+        web_step(1);
+        while (web_avail() >= 128) {
+            web_render(128);
+            for (i = 0; i < 128; i++)
+                for (c = 0; c < 2; c++, n++) {
+                    double v = c ? web_out_r()[i] : web_out_l()[i];
+                    sum += v * v;
+                    v = v < 0 ? -v : v;
+                    *top = v > *top ? v : *top;
+                }
+        }
+    }
+    return n ? sum / n : 0;                      /* (the square of it: compared, never shown) */
+}
+static void together(void)                       /* the panel: ALGORITHM turns, OCT- and OCT+ pick which, All is all three */
+{
+    cf_fx_t was = cs.fx;
+    cf_chord_cfg_t c = cs.chord;
+    double top, dry, wet;
+    int i;
+    web_keys(1u << 11);
+    level(400, &top);
+    dry = level(1500, &top);
+    turn(EMU_E_ALGO, 4);
+    button(EMU_B_OCTUP);
+    turn(EMU_E_ALGO, 7);
+    button(EMU_B_OCTUP);
+    turn(EMU_E_ALGO, -5);
+    CHECK(ui_hand() == CFX_H_ECHO && cfx_amt[0] == 4 && cfx_amt[1] == 7 && cfx_amt[2] == -5, "one after another, all kept");
+    CHECK((cfx_set.on >> CFX_REVERB & 1u) && (cfx_set.on >> CFX_PHASER & 1u) && cfx_set.v[CFX_DELAY][0] == 14, "all three are heard");
+    web_step(300);
+    shot("28-fx-together");
+    button(EMU_B_OCTUP);
+    turn(EMU_E_ALGO, 3);
+    CHECK(ui_hand() == UH_ALL && cfx_amt[0] == 7 && cfx_amt[1] == 10 && cfx_amt[2] == -2, "All moves all three");
+    turn(EMU_E_ALGO, 20);
+    CHECK(cfx_amt[0] == 12 && cfx_amt[1] == 12 && !cfx_amt[2], "each stops at its end or in its middle");
+    turn(EMU_E_ALGO, 20);
+    web_step(300);
+    shot("29-fx-all");
+    CHECK(!memcmp(&c, &cs.chord, sizeof c), "no octave and no key was moved");
+    level(1500, &top);
+    wet = level(2500, &top);
+    printf("ALL right: peak %.3f, power %.2f of the dry sound (%.5f)\n", top, dry > 0 ? wet / dry : 0, dry);
+    CHECK(dry > 0 && wet > dry / 16 && wet < dry * 9 && top < 1.0, "loud enough, never clipped");
+    CHECK(cu.pop == POP_NONE && cfx_amt[1] == 12, "the panel closes, the sound stays");
+    turn(EMU_E_K2, 1);
+    CHECK(cs.chord.tonic != c.tonic && cfx_amt[1] == 12, "the knobs are HOME's");
+    turn(EMU_E_K2, -1);
+    button(EMU_B_OCTUP);
+    CHECK(cs.chord.octave == 1 && ui_hand() == UH_ALL, "no panel: the octave");
+    button(EMU_B_OCTDN);
+    web_step(1000);
+    turn(EMU_E_ALGO, -30);
+    turn(EMU_E_ALGO, -30);
+    CHECK(cfx_amt[0] == -12 && cfx_amt[1] == -12 && cfx_amt[2] == -12, "all left");
+    web_step(300);
+    shot("29-fx-all-left");
+    turn(EMU_E_ALGO, 30);
+    for (i = 0; i < CFX_H_N; i++)
+        CHECK(!cfx_amt[i], "and all back to the middle");
+    CHECK(!memcmp(&cfx_set, &was, sizeof was) && !memcmp(&cs.fx, &was, sizeof was), "as it was set");
+    button(EMU_B_OCTUP);
+    CHECK(ui_hand() == CFX_H_BLOOM && !cs.chord.octave, "round to Bloom");
+    web_keys(0);
+    web_step(2800);
+}
+
+static void hold_home(void)
+{
+    web_buttons(1u << EMU_B_HOME);
+    web_step(900);
+    web_buttons(0);
+    web_step(60);
+}
+static void drone(void)                          /* HOME held: the drone */
+{
+    int keys = cs.chord.keys, i, bad = 0, moved = 0, sparks, snd = cs.snd[0];
+    double top, loud, chord;
+    web_step(3000);
+    level(500, &top);
+    web_keys(1u << 11);
+    level(400, &top);
+    chord = level(1500, &top);
+    web_keys(0);
+    web_step(3000);
+    level(1000, &top);
+    hold_home();
+    CHECK(cu.scr == SCR_DRONE && cs.chord.keys == keys, "HOME held: the drone, not Keys");
+    shot("85-drone-off");
+    CHECK(level(500, &top) < 1e-7, "silent until it starts");
+    button(EMU_B_PLAY);
+    CHECK(dru.on && drn_count() == 3 && !cf_sn.sq_on, "PLAY: a harmony over HOME's KEY");
+    level(6000, &top);
+    loud = level(4000, &top);
+    printf("DRONE: peak %.3f, power %.5f, a chord's %.5f\n", top, loud, chord);
+    CHECK(loud > chord / 30 && loud < chord * 6 && top < 0.95, "about as loud as a chord");
+    shot("86-drone-velvet");
+    turn(EMU_E_SELECT, 1);
+    CHECK(dru.mood == 1 && drn_count() == 4, "SELECT: another harmony");
+    for (i = 1; i < DRN_NTYPE; i++) {
+        char name[32];
+        turn(EMU_E_PRESETS, 1);
+        turn(EMU_E_K1, 6);
+        web_step(2500);
+        CHECK(dru.type == i && !dru.morph, "PRESETS: another sound");
+        level(2000, &top);
+        CHECK(top > 0.005 && top < 0.95, "heard, never clipped");
+        snprintf(name, sizeof name, "87-drone-%s", DRN_TYPE[i].name);
+        shot(name);
+    }
+    CHECK(cs.snd[0] == snd, "the chord's sound stays");
+    turn(EMU_E_K3, 20);
+    turn(EMU_E_K2, 20);
+    sparks = dru.nsp;
+    for (i = 0; i < 400; i++) {
+        int k;
+        web_step(100);
+        for (k = 0; k < DRN_N; k++) {
+            moved |= dru.off[k];
+            bad += dru.off[k] && k == drn_lowest();
+        }
+    }
+    CHECK((uint8_t)(dru.nsp - sparks) >= 4 && moved && !bad, "WANDER: sparks fall, a note moves, the lowest stays");
+    shot("88-drone-wander");
+    press(4, 100);
+    CHECK(drn_has(4) && drn_count() == 4 && !cf_sn.n, "a key joins a full harmony, the chords are quiet");
+    press(4, 100);
+    CHECK(!drn_has(4) && drn_count() == 3, "again: it leaves");
+    button(EMU_B_OCTUP);
+    CHECK(dru.oct == 1 && !cs.chord.octave, "OCT is the drone's here");
+    button(EMU_B_OCTDN);
+    turn(EMU_E_ALGO, 12);
+    button(EMU_B_OCTUP);
+    turn(EMU_E_ALGO, 12);
+    level(4000, &top);
+    CHECK(top < 1.0, "BLOOM and TIDE on it");
+    button(EMU_B_HOME);
+    CHECK(cu.scr == SCR_HOME && dru.on, "HOME: it rings on");
+    web_keys(1u << 11);
+    level(1500, &top);
+    CHECK(cf_sn.n > 0 && top < 1.0, "a chord over it");
+    shot("89-drone-under-home");
+    web_keys(0);
+    turn(EMU_E_ALGO, -20);
+    button(EMU_B_OCTDN);
+    turn(EMU_E_ALGO, -20);
+    CHECK(!cfx_amt[0] && !cfx_amt[1] && ui_hand() == CFX_H_BLOOM, "the effects back");
+    hold_home();
+    button(EMU_B_PLAY);
+    CHECK(!dru.on, "PLAY again: it goes out");
+    web_step(3000);
+    level(9000, &top);
+    CHECK(level(1000, &top) < 1e-7, "all the way");
+    press(0, 100);
+    press(7, 100);
+    CHECK(dru.on && drn_count() > 0, "a key starts it");
+    web_buttons(1u << EMU_B_OCTDN | 1u << EMU_B_OCTUP);
+    web_step(100);
+    web_buttons(0);
+    web_step(100);
+    CHECK(!dru.on, "OCT- and OCT+ together stop everything");
+    button(EMU_B_HOME);
+    web_step(4000);
+    CHECK(cu.scr == SCR_HOME && cs.chord.keys == keys && !cs.chord.octave, "HOME as it was");
+}
 static void algo_choices(void)                   /* GLO > Layout > ALGO: what ALGORITHM does */
 {
     cf_fx_t was = cs.fx;
@@ -212,11 +389,11 @@ static void algo_choices(void)                   /* GLO > Layout > ALGO: what AL
     turn(EMU_E_SELECT, GLO_LAYOUT - GLO_DISPLAY);
     for (i = CFX_H_TIDE; i <= CFX_H_ECHO; i++) {
         turn(EMU_E_K3, 1);
-        CHECK(ui_hand() == i && !cfx_bloom, "ALGO: the next one, from its middle");
+        CHECK(ui_hand() == i && !cfx_amt[i], "ALGO: the next one, from its middle");
         for (s = 1; s >= -1; s -= 2) {
             web_keys(1u << 11);
             turn(EMU_E_ALGO, 20 * s);
-            CHECK(cfx_hand == i && cfx_bloom == s * CFX_BLOOM_MAX && memcmp(&cfx_set, &cs.fx, sizeof was), "it does something");
+            CHECK(cfx_amt[i] == s * CFX_BLOOM_MAX && memcmp(&cfx_set, &cs.fx, sizeof was), "it does something");
             web_step(300);
             snprintf(name, sizeof name, "2%d-%s-%s", 5 + i, UI_HAND[i], s > 0 ? "right" : "left");
             button(EMU_B_HOME);
@@ -226,9 +403,13 @@ static void algo_choices(void)                   /* GLO > Layout > ALGO: what AL
             web_keys(0);
             turn(EMU_E_ALGO, -20 * s);
         }
-        CHECK(!cfx_bloom && !memcmp(&cfx_set, &was, sizeof was), "back in the middle: as it was");
+        CHECK(!cfx_amt[i] && !memcmp(&cfx_set, &was, sizeof was), "back in the middle: as it was");
     }
     turn(EMU_E_K3, 1);
+    turn(EMU_E_ALGO, 3);
+    CHECK(ui_hand() == UH_ALL && cfx_amt[0] == 3 && cfx_amt[2] == 3, "ALGO: All");
+    turn(EMU_E_K3, 1);
+    CHECK(!cfx_amt[CFX_H_ECHO] && !memcmp(&cfx_set, &was, sizeof was), "no panel for Theme: the sound as it is set");
     turn(EMU_E_ALGO, 1);
     CHECK(ui_hand() == UH_THEME && CF_THEME_OF(cs.accent) == 1 && CF_COLOR_OF(cs.accent) == CF_COLOR_OF(a), "Theme: the theme alone");
     turn(EMU_E_ALGO, -1);
@@ -403,7 +584,7 @@ static void looks(void)
             }
         }
     }
-    CHECK(CF_NTHEMES == 7 && fb_lut[C_WARN(1)] && fb_lut[C_KEYB] && fb_lut[C_TILE(CF_NTHEMES - 1, 2)], "the panel's table has every colour");
+    CHECK(CF_NTHEMES == 7 && fb_lut[C_WARN(1)] && fb_lut[C_KEYB(1)] && fb_lut[C_TILE(CF_NTHEMES - 1, 2)], "the panel's table has every colour");
 }
 
 /* a report on 8.1 (its issue 19): the SEQUENCER stops answering while the drums' sound is changed again and again */
@@ -444,6 +625,8 @@ int main(int argc, char **argv)
     CHECK(cu.scr == SCR_HOME, "HOME after the splash");
     keys_mode();
     bloom();
+    together();
+    drone();
     algo_choices();
     records();
     lock_on_hold();
