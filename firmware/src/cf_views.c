@@ -1543,6 +1543,7 @@ static void view_find(int x0)
         fb_text_halo(&CF_FONT_UI, x0 + 6, VIEW_Y + 62, b, FL_INK2, FL_BG, 1);
     }
 }
+static void draw_title(const char *t, const char *note);   /* (cf_screens.c) */
 static void draw_find_title(void)
 {
     static const char *const IV[12] = {"Octave", "Minor 2nd", "Major 2nd", "Minor 3rd", "Major 3rd", "Fourth", "Tritone",
