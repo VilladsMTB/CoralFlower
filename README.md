@@ -28,10 +28,23 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
   pick which one ALGORITHM turns: Bloom, Tide (slow or fast movement), Echo (long or short) or All. Each stays where
   you leave it, so they sound together.
 - **ALGORITHM can be something else** in GLO > Layout > ALGO: Theme, Color, Backdrop or Tempo.
-- **Drone:** hold HOME on the main screen. PLAY starts and stops it; a key adds a note or takes it away, up to four.
-  SELECT picks a harmony over the lowest note, PRESETS one of four sounds. TONE is dark to bright, MOTION how much it
-  breathes, WANDER how often it changes a note or lets a spark fall by itself. Press HOME and it rings on, so you can
-  play over it. OCT- and OCT+ move it by octaves; both together stop everything. It is not kept over a power-off.- **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Layout.
+- **Drone:** hold HOME on the main screen for a player that keeps itself going. PLAY starts and stops it; a key adds a
+  note or takes it away, up to four. PRESETS turns through ten scenes, a sound and a picture together; REC rolls the
+  dice; GLO shows the help. SELECT turns the knobs' pages:
+  - *Play:* TONE, MOTION (how it breathes), WANDER (how often it changes a note or drops a spark), LEVEL.
+  - *Chords:* CHORD, SOUND (six), JOURNEY (it travels to other chords by itself), PULSE (it beats with the tempo).
+  - *Sound:* WIDE, SUB (an octave below), WIND, SPARKS.
+  - *Picture:* LOOK (Rings, Tunnel, Kaleido, Lava, Ridges, Galaxy, Petals or Auto), COLOR, SPEED, VIEW.
+
+  Leave it alone for seven seconds and the picture fills the screen; touch anything and the keys are back (VIEW turns
+  that off). Press HOME and it rings on, so you can play over it. OCT- and OCT+ move it by octaves; both together stop
+  everything. It is as you left it after a power-off, but silent.
+- **M and m7 held together** make a dominant seventh (G7), which had no button.
+- **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Layout.
+- **Small things put right:** a note held while EDIT opened no longer hangs; a pattern's chords stay the same when the
+  keys are in Keys; panels no longer follow you to the next page; HOME pressed twice is still HOME; looking at a page
+  of ENV no longer changes the bass; REC on HOME records chords onto a beat that is playing; a high-pass filter turned
+  right up no longer silences everything; MUTE goes on to the right and off to the left.
 - **Land or water** (the Top and Side layouts) is chosen in GLO > Layout.
 - **Six new themes** in GLO > Display that recolour the plants, the sky and the water: Midnight, Vapor, Aurora,
   Sunset, Sakura and Gold. COLOR is its own knob: the theme's own colour, or any of the nine from 8.1.
