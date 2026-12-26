@@ -1130,6 +1130,8 @@ static uint32_t cu_home_ms;                      /* when it went down, 0: it is 
 static void cf_home_poll(void)
 {
     uint32_t b = fm1_in.buttons;
+    if (!(((b >> panel.btn[B_OCTDN]) | (b >> panel.btn[B_OCTUP])) & 1u))
+        cu_hand_was = 0xFF;                      /* (both up: what was picked stays picked) */
     if (!cu_home_ms)
         return;
     if (cu.scr != SCR_HOME || ((b >> panel.btn[B_OCTDN]) & 1u) || ((b >> panel.btn[B_OCTUP]) & 1u)) {
@@ -1547,7 +1549,7 @@ static void ui_button(uint32_t b)
         }
         cs.chord.octave = (int8_t)clampi(cs.chord.octave + (b == B_OCTUP ? 1 : -1), -3, 3);
         cf_send_config();
-        cf_pop(POP_OCTAVE, 1200);
+        cf_pop(POP_OCTAVE, 900);
         break;
     default: break;
     }
