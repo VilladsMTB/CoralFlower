@@ -1542,6 +1542,8 @@ static void ui_button(uint32_t b)
                                                   * after this; it left the octave at +1) */
             squ.ocpy = 0;
             dm_copy_cancel();                    /* (.. nor the rhythm page's) */
+            if (sqk.on || cf_sn.dm_on || cf_sn.sq_on || cf_sn.running)
+                sq_home_play();                  /* (what runs stops too, as with PLAY: a take is kept) */
             cf_post(CFE_PANIC, 0, 0, 0);
             cf_send_config();
             cf_message("All stopped");

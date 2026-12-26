@@ -843,13 +843,18 @@ static void drn_help(void)                       /* GLO, as on the SEQUENCER */
 {
     static const char *const L[] = {"[PLAY] start, stop", "keys: a note in or out", "[PRESETS] scenes",
                                     "[SELECT] more knobs", "[ALGO] Bloom, Tide, Echo", "[REC] surprise me",
-                                    "[HOME] it rings on, play over it", "[OCT-] with [OCT+]: all stops", "[GLO] close", 0};
+                                    "[HOME] play over it", "[OCT-] with [OCT+]: all stops", "[GLO] close", 0};
     int i, n = 0;
     while (L[n])
         n++;
     draw_panel(10, Y_VIEW + 3, 220, 8 + n * 14);
     for (i = 0; i < n; i++)
         draw_chip_text(18, Y_VIEW + 7 + i * 14, L[i], FL_INK);
+}
+static void drn_label(int x, int y, const char *t, uint8_t c)    /* on a dark tag: over the bright pictures too */
+{
+    fb_rbox(x - 4, y - 2, fb_text_w(&CF_FONT_UI, t, 1) + 7, 14, 2, FL_BG);
+    fb_text(&CF_FONT_UI, x, y, t, c, 1);
 }
 static void draw_drone(void)
 {
@@ -873,16 +878,16 @@ static void draw_drone(void)
             }
         }
     if (b[0])
-        fb_text_halo(&CF_FONT_UI, 6, Y_VIEW + 4, b, FL_INK, FL_BG, 1);
+        drn_label(6, Y_VIEW + 4, b, FL_INK);
     {
         const char *t = DRN_PAGE[dru.page];
-        fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, t, 1), Y_VIEW + 4, t, FL_INK2, FL_BG, 1);
+        drn_label(234 - fb_text_w(&CF_FONT_UI, t, 1), Y_VIEW + 4, t, FL_INK2);
     }
     if (dru.oct) {
         str_cpy(b, "OCT +0", 8);
         b[4] = dru.oct < 0 ? '-' : '+';
         b[5] = (char)('0' + (dru.oct < 0 ? -dru.oct : dru.oct));
-        fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, b, 1), Y_VIEW + 18, b, C_ACC(1), FL_BG, 1);
+        drn_label(234 - fb_text_w(&CF_FONT_UI, b, 1), Y_VIEW + 19, b, C_ACC(1));
     }
     if (!dru.on)
         draw_chip_text_c(Y_VIEW + H_VIEW - 18, "[PLAY] or a key starts it", FL_INK2);
