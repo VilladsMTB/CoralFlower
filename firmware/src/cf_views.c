@@ -180,9 +180,9 @@ static void draw_piano(int x, int y, int lo, int octs, int wk, int h, uint8_t (*
 /* ------------------------------------------------- GLOBAL > Display --- */
 /* COLOR: every theme a swatch, this one raised and framed; BACKDROP: the three behind the plant, small, this one
  * framed. Each knob's choices in a row, the one taken marked */
-static void cv_backdrop_thumb(int x, int y, int w, int h, uint32_t bd, int on)
+static void cv_backdrop_thumb(int x, int y, int w, int h, uint32_t bd, int coral, int on)
 {
-    int coral = flo.species == FL_SP_CORAL, i;
+    int i;
     uint8_t base = coral ? FL_S0 : FL_L0;
     fb_rect(x, y, w, h, FL_BG);
     if (bd != FL_BD_NONE)
@@ -209,6 +209,42 @@ static void cv_backdrop_thumb(int x, int y, int w, int h, uint32_t bd, int on)
             if (px > x && px < x + w - 1 && py > y)
                 fb_pset(px, py, FL_INK3);
         }
+    } else if (bd != FL_BD_NONE) {                             /* Custom Edition's: its small things, moving */
+        for (i = 0; i < 6; i++) {
+            uint32_t t = cu.now / 60u + (uint32_t)i * 37u;
+            int px = x + 3 + i * (w - 8) / 6, py = y + 2 + (int)(t % (uint32_t)(h - 6)), up = y + h - 4 - (int)(t / 2u % (uint32_t)(h - 6));
+            if (bd == FL_BD_RAIN) {
+                if (coral)
+                    fb_frame(px, up, 3, 3, FL_C(FL_R_SAGE, 1));
+                else
+                    fb_rect(px, py, 1, 4, FL_C(FL_R_SAGE, 1));
+            } else if (bd == FL_BD_GLOW) {
+                int lit = (t / 6u + (uint32_t)i) % 3u != 0u;
+                py = y + 5 + (i * 11) % (h - 11);
+                if (!coral)
+                    fb_rect(px + 2, py, 2, 2, FL_C(FL_R_FIRE, lit ? 0 : 2));
+                else if (i % 2 == 0) {
+                    fb_rbox(px, py, 8, 5, 1, FL_C(FL_R_ORCHID, lit ? 1 : 2));
+                    fb_rect(px + 1, py + 5, 1, 4, FL_C(FL_R_ORCHID, 2));
+                    fb_rect(px + 4, py + 5, 1, 5, FL_C(FL_R_ORCHID, 2));
+                    fb_rect(px + 6, py + 5, 1, 3, FL_C(FL_R_ORCHID, 2));
+                }
+            } else if (bd == FL_BD_DRIFT) {
+                if (coral)
+                    fb_rect(x + 2 + (int)((t / 2u + (uint32_t)i * 9u) % (uint32_t)(w - 5)), y + 4 + (i * 7) % (h - 8), 2, 1, FL_C(FL_R_JADE, 1));
+                else
+                    fb_rect(px + (int)(t / 8u & 1u), y + 2 + (int)(t / 3u % (uint32_t)(h - 5)), 3, 2, FL_C(FL_R_ROSE, i & 1 ? 0 : 1));
+            } else if (coral) {
+                int fx = x + 5 + (int)((cu.now / 90u + (uint32_t)i * 7u) % (uint32_t)(w - 8));
+                fb_rect(fx, y + 6 + (i * 5) % (h - 11), 3, 2, FL_C(FL_R_PEACH, 1));
+                fb_pset(fx - 1, y + 6 + (i * 5) % (h - 11), FL_C(FL_R_PEACH, 2));
+            } else {
+                int d = (int)(cu.now / 40u % 60u) - i;
+                fb_pset(px, y + 3 + (i * 7) % (h - 8), FL_INK3);
+                if (d >= 0 && d * 2 / 5 < h - 5 && d < w - 10)
+                    fb_rect(x + 5 + d, y + 3 + d * 2 / 5, 1, 1, i < 2 ? FL_INK : FL_INK2);
+            }
+        }
     }
     if (on) {
         fb_frame(x - 2, y - 2, w + 4, h + 4, C_ACC(1));
@@ -218,11 +254,10 @@ static void cv_backdrop_thumb(int x, int y, int w, int h, uint32_t bd, int on)
 }
 static void view_display(int x0)
 {
-    static const char *const BD[FL_NBD] = {"Scene", "Ripples", "None"};
-    int i, n = CF_NTHEMES, sw = 14, gap = 6, tw = n * sw + (n - 1) * gap, x = x0 + (216 - tw) / 2, y = VIEW_Y + 4;
+    int i, n = CF_NTHEMES, sw = 11, gap = 3, at = 0, tw = n * sw + (n - 1) * gap, x = x0 + (216 - tw) / 2, y = VIEW_Y + 4;
     for (i = 0; i < n; i++) {
         int on = i == cs.accent % CF_NTHEMES, xx = x + i * (sw + gap);
-        uint8_t c = FL_C(CF_THEMES[i].ramp, 1);
+        uint8_t c = C_SWATCH(i);
         if (on) {
             fb_rect(xx - 2, y - 2, sw + 4, sw + 4, C_ACC(1));
             fb_rect(xx - 1, y - 1, sw + 2, sw + 2, FL_BG);
@@ -232,12 +267,51 @@ static void view_display(int x0)
             fb_rect(xx, y + 2, sw, sw - 4, c);
         }
     }
-    y += sw + 18;
-    for (i = 0; i < FL_NBD; i++) {
-        int w = 52, xx = x0 + 108 - (3 * w + 2 * 16) / 2 + i * (w + 16), on = (uint32_t)i == cs.backdrop % FL_NBD;
-        cv_backdrop_thumb(xx, y, w, 28, (uint32_t)i, on);
-        fb_text_c(&CF_FONT_UI, xx + w / 2, y + 32, BD[i], on ? FL_INK : FL_INK3, 1);
+    y += sw + 21;
+    while (at < FL_NBD - 1 && CF_BD_ORDER[at] != cs.backdrop % FL_NBD)
+        at++;
+    for (i = -1; i <= 1; i++) {                  /* the one taken in the middle, its neighbours on the knob beside it */
+        int w = 52, xx = x0 + 108 - w / 2 + i * (w + 16);
+        uint32_t bd = CF_BD_ORDER[(at + i + FL_NBD) % FL_NBD];
+        cv_backdrop_thumb(xx, y, w, 28, bd, flo.species == FL_SP_CORAL, !i);
+        fb_text_c(&CF_FONT_UI, xx + w / 2, y + 32, CF_BD_NAME[bd], i ? FL_INK3 : FL_INK, 1);
     }
+    draw_chevron(x0 + 2, y + 10, 0, FL_INK2);
+    draw_chevron(x0 + 209, y + 10, 1, FL_INK2);
+}
+
+/* -------------------------------------------------- GLOBAL > Layout --- */
+/* WORLD: the land and the water side by side, each with where its keys have the chord buttons (they are two layouts,
+ * not only two pictures); the one played framed. LOCK: said under them, with its short way from anywhere */
+static void view_layout(int x0)
+{
+    int s, k;
+    for (s = 0; s < 2; s++) {
+        int x = x0 + 6 + s * 108, y = VIEW_Y, w = 96, on = (cs.chord.algo >= CF_ALG_SIDE) == s, cx = x + w / 2;
+        cf_chord_cfg_t g = cs.chord;
+        g.algo = (uint8_t)(s ? CF_ALG_SIDE : CF_ALG_TOP);
+        g.keys = 0;
+        cv_backdrop_thumb(x, y, w, 30, cs.backdrop % FL_NBD, s, on);
+        if (!s) {                                /* the flower */
+            fb_rect(cx, y + 14, 2, 16, FL_C(FL_R_LIME, 1));
+            fb_rect(cx + 2, y + 21, 4, 2, FL_C(FL_R_LIME, 1));
+            fb_rbox(cx - 4, y + 5, 10, 10, 2, FL_C(FL_R_ROSE, 1));
+            fb_rect(cx - 1, y + 8, 4, 4, FL_C(FL_R_FIRE, 0));
+        } else {                                 /* the coral */
+            fb_rect(cx - 1, y + 12, 3, 18, FL_C(FL_R_ORCHID, 1));
+            fb_rect(cx - 8, y + 18, 8, 2, FL_C(FL_R_ORCHID, 1));
+            fb_rect(cx - 8, y + 9, 2, 10, FL_C(FL_R_ORCHID, 1));
+            fb_rect(cx + 2, y + 15, 7, 2, FL_C(FL_R_ORCHID, 1));
+            fb_rect(cx + 8, y + 6, 2, 10, FL_C(FL_R_ORCHID, 1));
+        }
+        fb_text_c(&CF_FONT_UI, cx, y + 33, s ? "Water: Side" : "Land: Top", on ? FL_INK : FL_INK3, 1);
+        for (k = 0; k < CF_NKEYS; k++) {         /* its keyboard: the chord buttons in the accent */
+            int kx, ky, kw, kh, btn = cf_key_role_cfg(&g, k, 0) == CF_ROLE_BUTTON;
+            key_box(k, &kx, &ky, &kw, &kh);
+            fb_rect(x + kx * 2 / 5, y + 47 + (ky - Y_KEYS) * 2 / 5, 5, kh * 2 / 5, btn ? C_ACC(on ? 0 : 2) : on ? FL_INK3 : FL_BG3);
+        }
+    }
+    draw_chip_text_c(VIEW_Y + 68, cs.chord.algo & 1u ? "Lock is on, hold [HOLD]: off" : "Lock is off, hold [HOLD]: on", FL_INK2);
 }
 
 /* ------------------------------------------------- GLOBAL > OTG / Bluetooth --- */
@@ -391,7 +465,7 @@ static void view_usb(int x0)
     } else if (cf_bt_action == CFBT_FORGET) {
         kfmt(line, sizeof line, "clears BLE pairing only");
         hint = "hold [SAVE] 2 seconds";
-        text_ink = FL_C(FL_R_FIRE, 1);
+        text_ink = C_WARN(1);
     } else if (cf_bt_action == CFBT_UNLINK && cf_bt_can_run()) {
         kfmt(line, sizeof line, "ends the BLE connection"); hint = "hold [SAVE] to unlink";
     } else if (passkey != CF_BLE_NO_PASSKEY) {
@@ -575,7 +649,7 @@ static void view_reset(int x0)
         {"..#.#..", ".#####.", "##...##", ".#...#.", "##...##", ".#####.", "..#.#.."},   /* a gear: the settings */
     };
     static const char *const NM[3] = {"sounds", "patterns", "settings"};
-    uint8_t warn = FL_C(FL_R_FIRE, 1), ink = cfr.arm || cfr.fin || cfr.go ? warn : FL_INK2;
+    uint8_t warn = C_WARN(1), ink = cfr.arm || cfr.fin || cfr.go ? warn : FL_INK2;
     int i, j, k;
     for (k = 0; k < 3; k++) {
         int cx = x0 + 44 + k * 64, y = VIEW_Y - 4;   /* (64 apart, centred in the view) */
@@ -1573,7 +1647,7 @@ static void view_save(int x0)
 {
     uint32_t part = cf_save_part(), idx = cf_snd_save_index(part, cu.save_new), n = cf_snd_count(part), k, nfree = 0;
     int replace = !cu.save_new && cf_snd[part].kind != PK_INIT, del = cu.save_del;
-    uint8_t warn = FL_C(FL_R_FIRE, 1);
+    uint8_t warn = C_WARN(1);
     char b[32];
     if (del) {                                    /* ACTION Delete: what goes, what comes back */
         uint32_t i0 = cf_snd_pos(part);

@@ -18,7 +18,7 @@
 typedef struct { char name[12]; char val[14]; int16_t bar; uint8_t dis, sel; } cf_knob_t;   /* bar 0..255, -1 none */
 typedef struct { char top[8]; char bot[8]; uint8_t style, btn, icon; } cf_keycap_t;   /* btn: a chord button's cap;
                                                                                    * icon: a drum's picture (1 + lane) */
-enum { KC_ROOT, KC_BTN, KC_ON, KC_DOWN, KC_OFF, KC_SOUNDING, KC_SCALE };
+enum { KC_ROOT, KC_BTN, KC_ON, KC_DOWN, KC_OFF, KC_SOUNDING, KC_SCALE, KC_WHITE, KC_BLACK };
 
 static void ui_knob_info(int k, cf_knob_t *o);           /* cf_ui.c */
 static void ui_keycap(int key, cf_keycap_t *o);           /* cf_ui.c */
@@ -35,7 +35,7 @@ static uint32_t cf_batt(void)                    /* 4 charging (USB), else 0..3 
 static void draw_battery(int x, int y)
 {
     uint32_t b = cf_batt(), i, n;
-    uint8_t c = b == 0u ? FL_C(FL_R_ROSE, 1) : b == 4u ? FL_C(FL_R_LIME, 1) : FL_INK2;
+    uint8_t c = b == 0u ? C_WARN(1) : b == 4u ? FL_C(FL_R_LIME, 1) : FL_INK2;
     fb_rframe(x, y, 18, 10, c);
     fb_rect(x + 18, y + 3, 2, 4, c);
     n = b == 4u ? (cu.now / 450u) % 4u : b;      /* charging: the cells fill one by one */
@@ -180,6 +180,8 @@ static void draw_keycap(int key)
     case KC_BTN: fill = cf_panel(2); ink = FL_INK; ink2 = FL_INK2; break;
     case KC_OFF: fill = cf_panel(1); ink = FL_INK3; ink2 = FL_INK3; break;
     case KC_SCALE: fill = cf_panel(1); ink = C_SEC(1); ink2 = FL_INK; break;   /* the tonic: its letter coloured */
+    case KC_WHITE: fill = FL_INK; ink = c.bot[0] ? C_ACC(2) : FL_BG3; ink2 = C_ACC(2); break;   /* (Keys) */
+    case KC_BLACK: fill = cf_panel(1); ink = FL_INK2; ink2 = FL_INK2; break;
     default: fill = cf_panel(1); ink = FL_INK2; ink2 = FL_INK3; break;
     }
     fb_rbox(x, y, w, h, 1, fill);

@@ -243,7 +243,7 @@ static void draw_sel(void)
     draw_plant(Y_VIEW);
     fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     if (cf_is_off(&cs.chord, cu.sel_btn)) {
-        draw_title("HOLD", "Holds notes after you let go");
+        draw_title("HOLD", "Keeps notes. Held 1 s: Lock");
     } else {                                     /* the button as its key shows it; its chord in words */
         cf_form_label(f, lab);
         str_cpy(b, cf_type_name(f->type), sizeof b);
@@ -341,14 +341,14 @@ static void draw_edit(void)
 
 static void draw_generic(void)
 {
-    static const char *const PG_GLO[GLO_NPAGE] = {"Display", "MIDI", "OTG & BLE", "Channels", "Play", "Reset", "BIOTRON"};
+    static const char *const PG_GLO[GLO_NPAGE] = {"Display", "MIDI", "OTG & BLE", "Channels", "Play", "Layout", "Reset", "BIOTRON"};
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
     fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     switch (cu.scr) {
     case SCR_GLO: {
         static const char *const H[2] = {"SELECT", "page"};
-        static void (*const V[GLO_NPAGE])(int) = {view_display, view_midi, view_usb, view_midi, view_play, view_reset, view_biotron}; /* (MIDI and
+        static void (*const V[GLO_NPAGE])(int) = {view_display, view_midi, view_usb, view_midi, view_play, view_layout, view_reset, view_biotron}; /* (MIDI and
                                                                                                * Channels: one picture) */
         uint32_t p = cu.page[SCR_GLO] % GLO_NPAGE;
         draw_head(PG_GLO[p]);
@@ -461,17 +461,50 @@ static void draw_pop_algo(void)
 {
     int x = 14, y = Y_VIEW + 36, w = 212, h = 80, k;
     draw_panel(x, y, w, h);
-    fb_text(&CF_FONT_UI, x + 8, y + 5, "CHORD ALGORITHM", C_ACC(0), 1);
-    fb_text_r(&CF_FONT_UI, x + w - 8, y + 5, ALG_NAME[cs.chord.algo], FL_INK, 1);
-    /* the keyboard in small: chord buttons in the accent, roots in grey */
+    fb_text(&CF_FONT_UI, x + 8, y + 5, "THE KEYS PLAY", C_ACC(0), 1);
+    fb_text_r(&CF_FONT_UI, x + w - 8, y + 5, cs.chord.keys ? "Keys" : "Chords", FL_INK, 1);
+    /* the keyboard in small: chord buttons in the accent, roots in grey; Keys: a piano */
     for (k = 0; k < CF_NKEYS; k++) {
         int kx, ky, kw, kh, role = cf_key_role_cfg(&cs.chord, k, 0);
         key_box(k, &kx, &ky, &kw, &kh);
         kx = x + 15 + kx * 3 / 4;
         ky = y + 30 + (ky - Y_KEYS) * 3 / 4;
-        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, role == CF_ROLE_BUTTON ? C_ACC(1) : FL_BG3);
+        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, cs.chord.keys ? (cf_key_is_upper(k) ? cf_panel(2) : FL_INK) :
+                role == CF_ROLE_BUTTON ? C_ACC(1) : FL_BG3);
     }
-    fb_text(&CF_FONT_UI, x + 8, y + h - 18, cs.chord.algo & 1 ? "buttons latch" : "hold the buttons", FL_INK2, 1);
+    draw_chip_text(x + 8, y + h - 18, cs.chord.keys ? "every key its own note" :
+                   cs.chord.algo & 1 ? "hold [HOLD]: Lock off" : "hold [HOLD]: Lock on", FL_INK2);
+}
+
+/* BLOOM: a flower from a bud to wide open, and where the knob is between closed and open */
+static void draw_pop_bloom(void)
+{
+    int x = 40, y = Y_VIEW + 36, w = 160, h = 80, m = cfx_bloom, cx = x + w / 2, cy = y + 38, i, a, r = 7 + (m + CFX_BLOOM_MAX) / 3;
+    char b[12];
+    draw_panel(x, y, w, h);
+    fb_text(&CF_FONT_UI, x + 8, y + 5, "BLOOM", C_ACC(0), 1);
+    if (m)
+        b[0] = m > 0 ? '+' : '-', kint(b + 1, m > 0 ? m : -m, 0);
+    else
+        str_cpy(b, "0", sizeof b);
+    fb_text_r(&CF_FONT_UI, x + w - 8, y + 5, b, FL_INK, 1);
+    fb_rect(cx - 1, cy + 4, 2, 17, FL_C(FL_R_LIME, 1));
+    fb_rect(cx + 1, cy + 13, 5, 2, FL_C(FL_R_LIME, 1));
+    for (i = 0; i < 7; i++) {                    /* seven petals, spread by the knob: together at the top when closed */
+        int spread = 26 + (m + CFX_BLOOM_MAX) * 5;
+        a = 768 + (i - 3) * spread;
+        for (a -= 10; a <= 768 + (i - 3) * spread + 10; a += 5) {
+            int px = cx + (int)((fcos_ui(a) * r) >> 14), py = cy + (int)((fsin_ui(a) * r) >> 14);
+            fb_line(cx, cy, px, py, FL_C(FL_R_ROSE, i & 1 ? 1 : 0));
+        }
+        fb_rect(cx - 1 + (int)((fcos_ui(768 + (i - 3) * spread) * r) >> 14),
+                cy - 1 + (int)((fsin_ui(768 + (i - 3) * spread) * r) >> 14), 3, 3, FL_C(FL_R_ROSE, 1));
+    }
+    fb_rect(cx - 2, cy - 2, 4, 4, FL_C(FL_R_FIRE, 0));
+    fb_rect(x + 14, y + h - 14, w - 28, 3, FL_BG3);
+    if (m)
+        fb_rect(m > 0 ? cx : cx + m * 66 / CFX_BLOOM_MAX, y + h - 14, (m > 0 ? m : -m) * 66 / CFX_BLOOM_MAX, 3, C_ACC(1));
+    fb_rect(cx - 1, y + h - 17, 2, 9, FL_INK);
 }
 
 static void draw_popup(void)
@@ -481,6 +514,7 @@ static void draw_popup(void)
     case POP_SOUND_BASS: draw_pop_sound(CF_PART_BASS); break;
     case POP_SOUND_LAYER: draw_pop_sound(CF_PART_LAYER); break;
     case POP_ALGO: draw_pop_algo(); break;
+    case POP_BLOOM: draw_pop_bloom(); break;
     case POP_OCTAVE: {
         char b[12];
         draw_panel(60, Y_VIEW + 52, 120, 44);
@@ -555,8 +589,8 @@ static void cf_ui_draw(void)
     }
     if (cu.scr == SCR_HOME) {
         /* the layout's name, and a padlock for the Lock ones */
-        const char *an = cs.chord.algo >= CF_ALG_SIDE ? "Side" : "Top";
-        int lk = cs.chord.algo == CF_ALG_TOP_LOCK || cs.chord.algo == CF_ALG_SIDE_LOCK, xr = lk ? 195 : 206;
+        const char *an = cs.chord.keys ? "Keys" : cs.chord.algo >= CF_ALG_SIDE ? "Side" : "Top";
+        int lk = !cs.chord.keys && (cs.chord.algo & 1u), xr = lk ? 195 : 206;
         draw_topbar("", 0);
         fb_text_r(&CF_FONT_UI, xr, Y_TOP + 1, an, FL_INK3, 1);
         if (lk)

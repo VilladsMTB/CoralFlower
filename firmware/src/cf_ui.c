@@ -23,6 +23,8 @@ static void cf_message(const char *s);
 #endif
 #endif
 static void cf_pop(uint32_t kind, uint32_t ms);
+static void ui_open(uint32_t scr);
+static void ui_layout(uint32_t algo);
 static int cf_editing_part(void);
 static void cf_edited(uint32_t part);
 static void cf_glide_migrate(void);
@@ -48,9 +50,17 @@ enum { BIO_TITLE_MS = 145, BIO_DEPTH_MS = 420 };
 static int ui_arp_on(void) { return bio.key_session ? !!(bio.arp_auto & BIO_AUTO_ON) : cu.arp_on; }
 static unsigned ui_arp_mode(void) { return bio.arp_auto & BIO_AUTO_MODE ? CF_ARP_BIOTRON : cs.arp.mode; }
 static int ui_arp_style(void) { return bio.arp_auto & BIO_AUTO_TIDE ? GARDEN_TIDE : bio_style(); }
-static uint8_t ui_quantize(void) { return bio.arp_auto & BIO_AUTO_FULL ? CF_Q_FULL : cs.chord.quantize; }
+static uint8_t ui_quantize(void) { return cs.chord.keys ? CF_Q_OFF : bio.arp_auto & BIO_AUTO_FULL ? CF_Q_FULL : cs.chord.quantize; }
 static int bio_arp(void) { return bio_pref.unlocked && ui_arp_mode() == CF_ARP_BIOTRON; }
 
+/* GLO > OTG & BLE > USB is kept (Custom Edition; 8.1 starts in Auto every time, which lets go of a computer now and
+ * then to look for a keyboard). Two bits of cs.seq_hint, 0 Computer: what a record of 8.1's reads as */
+static const uint8_t CF_USB_KEPT[4] = {CF_USB_COMPUTER, CF_USB_AUTO, CF_USB_KEYBOARD, CF_USB_COMPUTER};
+static void cf_usb_keep(uint32_t mode)
+{
+    uint32_t v = mode == CF_USB_AUTO ? 1u : mode == CF_USB_KEYBOARD ? 2u : 0u;
+    cs.seq_hint = (uint8_t)((cs.seq_hint & 0x3Fu) | v << 6);
+}
 static uint8_t sq_live_part(void);              /* (cf_sequi.c) */
 static uint8_t sq_live_bass(void);              /* (cf_sequi.c) */
 static uint8_t sq_keys_arp(void);               /* (cf_sequi.c: the keys' ARP, a track's own while it is open) */
@@ -185,7 +195,6 @@ static void cf_bt_poll(void)
 
 /* --------------------------------------------------------------- knobs --- */
 static const char *const Q_NAME[3] = {"Off", "Basic", "Full"};
-static const char *const ALG_NAME[CF_NALGS] = {"Top", "Top Lock", "Side", "Side Lock"};
 
 static void kfmt(char *b, uint32_t n, const char *s) { str_cpy(b, s, n); }
 static void kint(char *b, int v, const char *unit)
@@ -317,6 +326,23 @@ static void ui_knob_info(int k, cf_knob_t *o)
     o->bar = -1;
     switch (cu.scr) {
     case SCR_HOME:
+        if (cs.chord.keys && k < 3) {            /* Keys: no KEY and SCALE to set; what a player reaches for instead */
+            if (k == 0) {
+                kfmt(o->name, 12, "OCTAVE");
+                kint(o->val, cs.chord.octave, 0);
+                if (cs.chord.octave > 0)
+                    o->val[0] = '+', kint(o->val + 1, cs.chord.octave, 0);
+            } else if (k == 1) {
+                kfmt(o->name, 12, "VELOCITY");
+                kint(o->val, cs.vel, 0);
+                o->bar = (int16_t)(cs.vel * 255 / 127);
+            } else {
+                kfmt(o->name, 12, "RELEASE");
+                cf_env_fmt(o->val, 3, cf_env_val(CF_PART_CHORD, 3));
+                o->bar = (int16_t)(cf_env_get(CF_PART_CHORD, 3) * 255 / 99);
+            }
+            break;
+        }
         switch (k) {
         case 0: kfmt(o->name, 12, "QUANTIZE"); kfmt(o->val, 14, Q_NAME[ui_quantize()]); break;
         case 1:
@@ -505,9 +531,8 @@ static void ui_knob_info(int k, cf_knob_t *o)
         case GLO_DISPLAY: /* Display */
             if (k == 0) { kfmt(o->name, 12, "COLOR"); kfmt(o->val, 14, CF_THEMES[cs.accent % CF_NTHEMES].name); }
             if (k == 1) {
-                static const char *const BD[FL_NBD] = {"Scene", "Ripples", "None"};
                 kfmt(o->name, 12, "BACKDROP");
-                kfmt(o->val, 14, BD[cs.backdrop % FL_NBD]);
+                kfmt(o->val, 14, CF_BD_NAME[cs.backdrop % FL_NBD]);
             }
             if (k == 2) { kfmt(o->name, 12, "BOOT SND"); kfmt(o->val, 14, cs.boot_sound ? "On" : "Off"); }
             break;
@@ -538,6 +563,10 @@ static void ui_knob_info(int k, cf_knob_t *o)
             if (k == 1) { kfmt(o->name, 12, "BASS CH"); kint(o->val, cs.ch_bass + 1, 0); }
             if (k == 2) { kfmt(o->name, 12, "LAYER CH"); kint(o->val, cs.ch_layer + 1, 0); }
             if (k == 3) { kfmt(o->name, 12, "DRUMS CH"); kint(o->val, cs.ch_drums + 1, 0); }
+            break;
+        case GLO_LAYOUT: /* where the chord buttons are, and with it the scene: the land or the water */
+            if (k == 0) { kfmt(o->name, 12, "WORLD"); kfmt(o->val, 14, cs.chord.algo >= CF_ALG_SIDE ? "Water" : "Land"); }
+            if (k == 1) { kfmt(o->name, 12, "LOCK"); kfmt(o->val, 14, cs.chord.algo & 1u ? "On" : "Off"); }
             break;
         case GLO_RESET: /* Reset: K4 the first step */
             if (k == 3) {
@@ -579,7 +608,18 @@ static void ui_knob_turn(int k, int d)
     cu.knob_last = (uint8_t)k;
     switch (cu.scr) {
     case SCR_HOME:
-        if (k == 0) {
+        if (cs.chord.keys && k == 0)
+            cs.chord.octave = (int8_t)clampi(cs.chord.octave + (d > 0 ? 1 : -1), -3, 3);
+        else if (cs.chord.keys && k == 1)
+            cs.vel = (uint8_t)clampi(cs.vel + d * 4, 1, 127);
+        else if (cs.chord.keys && k == 2) {      /* (as on ENV: linked, the bass takes it too) */
+            cf_env_step(CF_PART_CHORD, 3, d);
+            cf_edited(0u);
+            if (cs.env_link) {
+                cf_env_set_val(CF_PART_BASS, 3, cf_env_val(CF_PART_CHORD, 3));
+                cf_edited(1u);
+            }
+        } else if (k == 0) {
             int q = clampi(ui_quantize() + d, CF_Q_OFF, CF_Q_FULL);
             if (q != ui_quantize()) {
                 bio.arp_auto &= ~BIO_AUTO_FULL;
@@ -767,6 +807,7 @@ static void ui_knob_turn(int k, int d)
                 int pos = cf_usb_host_mode() == CF_USB_COMPUTER ? 0 : (int)cf_usb_host_mode() + 1;
                 pos = clampi(pos + (d > 0 ? 1 : -1), 0, 2);
                 cf_usb_host_set(pos ? (uint32_t)(pos - 1) : CF_USB_COMPUTER);
+                cf_usb_keep(cf_usb_host_mode());
             }
             else if (k == 1) {
                 if (!cf_ble_set((uint32_t)clampi((int)cf_ble_mode() + (d > 0 ? 1 : -1), 0, 2)))
@@ -782,7 +823,12 @@ static void ui_knob_turn(int k, int d)
             if (k == 0)
                 cs.accent = (uint8_t)wrapi(cs.accent + d, CF_NTHEMES);
             if (k == 1)
-                cs.backdrop = (uint8_t)wrapi(cs.backdrop + d, FL_NBD);
+            {
+                int at = 0;
+                while (at < FL_NBD - 1 && CF_BD_ORDER[at] != cs.backdrop)
+                    at++;
+                cs.backdrop = CF_BD_ORDER[wrapi(at + d, FL_NBD)];
+            }
             if (k == 2) {
                 cs.boot_sound = (uint8_t)(d > 0);
                 if (cs.boot_sound)
@@ -813,6 +859,12 @@ static void ui_knob_turn(int k, int d)
             if (k == 3)
                 cs.ch_drums = (uint8_t)clampi(cs.ch_drums + d, 0, 15);
             cf_send_config();
+            break;
+        case GLO_LAYOUT:
+            if (k == 0)
+                ui_layout((d > 0 ? CF_ALG_SIDE : CF_ALG_TOP) | (cs.chord.algo & 1u));
+            if (k == 1)
+                ui_layout((cs.chord.algo & ~1u) | (d > 0 ? 1u : 0u));
             break;
         case GLO_RESET:                                  /* Reset: K4 arms it (the steps after: SAVE) */
             if (k == 3 && !cfr.go) {
@@ -874,7 +926,7 @@ static void ui_say(const char *a, const char *b)
 static uint32_t screen_pages(uint32_t scr)
 {
     if (scr == SCR_GLO)
-        return bio_pref.unlocked ? GLO_NPAGE : GLO_BIOTRON;                        /* Display, MIDI, OTG & BLE, Channels, Play, Reset (cf_state.h) */
+        return bio_pref.unlocked ? GLO_NPAGE : GLO_BIOTRON;                        /* Display, MIDI, OTG & BLE, Channels, Play, Layout, Reset (cf_state.h) */
     if (scr == SCR_ENV)
         return 3u;                               /* chord + bass, chord, bass */
     if (scr == SCR_ARP)
@@ -1003,7 +1055,42 @@ static void ui_presets(int d)                    /* PRESETS: the chord sound (a 
     ui_snd_heard(CF_PART_CHORD);
     cf_pop(POP_SOUND_CHORD, 1200);
 }
-static void ui_algo(int d)                       /* ALGORITHM: the chord algorithm (FX: moves the effect) */
+/* the chord buttons' layout: Top (the land) or Side (the water), each with Lock or without. GLO > Layout; HOLD's key
+ * held turns Lock (cf_lock_poll) */
+static void ui_layout(uint32_t algo)
+{
+    if (algo >= CF_NALGS || algo == cs.chord.algo)
+        return;
+    cs.chord.algo = (uint8_t)algo;
+    cu.sel_btn = algo >= CF_ALG_SIDE ? 0u : sel_first();
+    cf_send_config();
+}
+static void ui_keys(int on)                      /* the keys play chords, or are plain Keys: HOME pressed on HOME */
+{
+    cs.chord.keys = (uint8_t)(on != 0);
+    cu_spell_update();
+    cf_send_config();
+    cf_pop(POP_ALGO, 1400);
+}
+/* HOME tapped on HOME: Keys or chords, as it comes up. Not while an octave button is down with it, nor after a long
+ * press: OCT-, OCT+ and HOME held are the way into update mode (cf_shim.c) */
+static uint32_t cu_home_ms;                      /* when it went down, 0: it is not */
+static void cf_home_poll(void)
+{
+    uint32_t b = fm1_in.buttons;
+    if (!cu_home_ms)
+        return;
+    if (cu.scr != SCR_HOME || ((b >> panel.btn[B_OCTDN]) & 1u) || ((b >> panel.btn[B_OCTUP]) & 1u) ||
+        cu.now - cu_home_ms > 800u) {
+        cu_home_ms = 0;
+        return;
+    }
+    if ((b >> panel.btn[B_HOME]) & 1u)
+        return;
+    cu_home_ms = 0;
+    ui_keys(!cs.chord.keys);
+}
+static void ui_algo(int d)                       /* ALGORITHM: BLOOM (FX: moves the effect) */
 {
     if (bio.guide || bio.intro) return;
     CFU_ENCODER(1u, d);
@@ -1016,17 +1103,16 @@ static void ui_algo(int d)                       /* ALGORITHM: the chord algorit
         sq_pick(d);
         return;
     }
-    {   /* ALGORITHM turns through the Lock variants first (the owner's order): Top Lock, Top, Side Lock, Side. The
-         * stored ids stay CF_ALG_*: only the knob's order is this one. */
-        static const uint8_t ORDER[CF_NALGS] = {CF_ALG_TOP_LOCK, CF_ALG_TOP, CF_ALG_SIDE_LOCK, CF_ALG_SIDE};
-        int at = 0;
-        while (at < CF_NALGS - 1 && ORDER[at] != cs.chord.algo)
-            at++;
-        cs.chord.algo = ORDER[clampi(at + d, 0, CF_NALGS - 1)];
+    /* Custom Edition: BLOOM. (It turned through Top, Side and their Locks: they are set once, on GLO > Layout, and the
+     * knob is free for the sound under the hand.) It rests in the middle: a fast turn does not run through it */
+    {
+        int was = cfx_bloom, now = clampi(was + d, -CFX_BLOOM_MAX, CFX_BLOOM_MAX);
+        if ((was < 0 && now > 0) || (was > 0 && now < 0))
+            now = 0;
+        cfx_bloom = (int8_t)now;
+        cf_fx_apply(&cs.fx);
     }
-    cu.sel_btn = cs.chord.algo >= CF_ALG_SIDE ? 0u : sel_first();
-    cf_send_config();
-    cf_pop(POP_ALGO, 1400);
+    cf_pop(POP_BLOOM, 1400);
 }
 
 /* --------------------------------------------------------------- buttons --- */
@@ -1262,13 +1348,18 @@ static void ui_button(uint32_t b)
     }
     switch (b) {
     case B_HOME:
-        if (cu.scr == SCR_HOME && cf_bio_link) {
+        if (cu.scr == SCR_HOME && cf_bio_link && !cs.chord.keys) {   /* (from Keys: the chords first) */
             bio_role(bio_next_mode());
-        } else ui_open(SCR_HOME);
+        } else if (cu.scr == SCR_HOME)
+            cu_home_ms = cu.now ? cu.now : 1u;   /* (Keys, when it is let go: cf_home_poll) */
+        else
+            ui_open(SCR_HOME);
         break;
     case B_SCL:                                  /* (the drum machine: SEL takes the rhythm's own KIT and SWING back) */
         if (cu.scr == SCR_DRUM)
             dm_sel();
+        else if (cs.chord.keys)
+            cf_message("No chord buttons in Keys:\npress [HOME] for chords");
         else
             ui_open(SCR_SEL);
         break;
@@ -1543,6 +1634,25 @@ static void ui_snd_heard(uint32_t part)
     cfk_drop(0, part);
     cfk_take(part, 0);
 }
+/* HOLD's key held a second, alone: Lock on or off (Custom Edition). The press itself tapped HOLD; the new layout
+ * starts with HOLD off and nothing held (cf_chord_config), so nothing is left hanging */
+#define CF_LOCK_MS 900u
+static uint8_t cu_lock_key;                      /* the key + 1, 0 none */
+static uint32_t cu_lock_ms;
+static void cf_lock_poll(void)
+{
+    if (!cu_lock_key)
+        return;
+    if (cu.pkeys != 1u << (cu_lock_key - 1u) || cs.chord.keys || bio.guide || bio.intro) {   /* (let go, or another key with it: played) */
+        cu_lock_key = 0;
+        return;
+    }
+    if (cu.now - cu_lock_ms < CF_LOCK_MS)
+        return;
+    cu_lock_key = 0;
+    ui_layout(cs.chord.algo ^ 1u);
+    cf_message(cs.chord.algo & 1u ? "Lock on:\nchord buttons latch" : "Lock off:\nhold the chord buttons");
+}
 static void ui_note_key(int key, int down) { ui_note_key_aged(key, down, -1); }
 static void ui_note_key_aged(int key, int down, int age_ms)   /* age_ms: -1 the scan's (CF_KEY_T0) */
 {
@@ -1566,9 +1676,14 @@ static void ui_note_key_aged(int key, int down, int age_ms)   /* age_ms: -1 the 
         }
         return;
     }
-    if (down && cu.scr == SCR_SEL && cf_key_role_cfg(&cs.chord, key, &idx) == CF_ROLE_BUTTON &&
-        !cf_is_off(&cs.chord, idx))
-        cu.sel_btn = (uint8_t)idx;
+    if (down && cf_key_role_cfg(&cs.chord, key, &idx) == CF_ROLE_BUTTON) {
+        if (cf_is_off(&cs.chord, idx)) {
+            cu_lock_key = (uint8_t)(key + 1);    /* (HOLD: a tap holds, held on it turns Lock: cf_lock_poll) */
+            cu_lock_ms = cu.now;
+        } else if (cu.scr == SCR_SEL) {
+            cu.sel_btn = (uint8_t)idx;
+        }
+    }
     {                                            /* (a key down goes with its age: how long ago the scan saw it closed,
                                                   * hal/fm1_input.h note_t0. A frame may draw for tens of ms before the
                                                   * keys are read: a take puts the chord where it was played, not where
@@ -1839,6 +1954,8 @@ static void cf_ui_input(void)
     CFU_MARK(CFU_NOTES);
     cf_ui_pump();
     CFU_MARK(CFU_SEQUENCE);
+    cf_lock_poll();
+    cf_home_poll();
     cf_save_poll();
     cf_reset_poll();
     cf_bt_poll();
@@ -1907,6 +2024,20 @@ static void ui_keycap(int key, cf_keycap_t *o)
         } else {
             o->style = KC_OFF;
         }
+        return;
+    }
+    if (cs.chord.keys) {                         /* Keys: a piano, each C with its octave */
+        int n = cf_key_root_note(&cfc_shadow, key), on = down, i;
+        char nm[4];
+        if (n < 0)                               /* (the layout just changed: the shadow follows at once) */
+            return;
+        cf_pc_name(n % 12, &cu_spell, nm);
+        str_cpy(o->top, nm, 8);
+        if (n % 12 == 0 && n >= 12)
+            kint(o->bot, n / 12 - 1, 0);
+        for (i = 0; i < cf_sn.n; i++)
+            on |= cf_sn.note[i] == n;
+        o->style = on ? KC_ON : cf_key_is_upper(key) ? KC_BLACK : KC_WHITE;
         return;
     }
     if (role == CF_ROLE_BUTTON) {
@@ -2145,7 +2276,9 @@ static void cf_leds(void)
                 cf_led(faint, (uint32_t)id, 1);
         } else if (role == CF_ROLE_ROOT) {
             int pc = cf_key_root_note(&cfc_shadow, (int)k) % 12;
-            if (out->sounding && pc == out->root_pc)
+            if (cs.chord.keys)                   /* (Keys: the Cs, to find the way by) */
+                cf_led(dim, (uint32_t)id, cs.lights && pc == 0);
+            else if (out->sounding && pc == out->root_pc)
                 cf_led(mid, (uint32_t)id, 1);
             else if (cs.lights && ui_quantize() != CF_Q_OFF && pc == cs.chord.tonic)
                 cf_led(dim, (uint32_t)id, 1);
@@ -2266,7 +2399,11 @@ static void cf_feed_plant(uint32_t dt)
         bio.level = (uint8_t)((bio.level * 3 + target + (target > bio.level ? 3 : 0)) / 4);
         lvl += (uint32_t)bio.level * 160;
     } else bio.level = 0;
-    flora_set_level(&flo, (uint16_t)(lvl > 32767u ? 65535u : lvl * 2u));
+    {                                            /* (BLOOM opens the flower, or folds it, with the sound) */
+        int32_t v = lvl > 32767u ? 65535 : (int32_t)lvl * 2;
+        v = cfx_bloom >= 0 ? v + cfx_bloom * 2600 : v * (CFX_BLOOM_MAX + 2 + cfx_bloom) / (CFX_BLOOM_MAX + 2);
+        flora_set_level(&flo, (uint16_t)(v > 65535 ? 65535 : v));
+    }
     flora_tick(&flo, dt);
 }
 
@@ -2339,6 +2476,8 @@ static void cf_ui_init(void)
     if (cs.env_link)
         cf_env_follow();
     cf_click_sound = cs.click;
+    if (!cr_safe)
+        cf_usb_host_set(CF_USB_KEPT[cs.seq_hint >> 6]);
     cf_send_config();
     cf_send_metro();
     if (!flo.nseg)

@@ -243,6 +243,7 @@ static int sq_resolve_now(cf_chord_t *c, const sq_ev_t *e, const cf_chord_cfg_t 
     if (e->rootkey >= CF_NKEYS)
         return 0;
     cfg.algo = (uint8_t)(e->algo_oct & 3u);
+    cfg.keys = 0;                                /* (a step from the chord layouts, whatever the keys are now) */
     cfg.octave = (int8_t)(((e->algo_oct >> 2) & 7u) - 3);
     /* Follow still tracks KEY and SCALE. Plugging in a controller must
      * not revoice older steps. Only the new take remembers auto Full. */

@@ -55,7 +55,7 @@ static void bio_keyboard(int map,int mode,int y,int t)
 static void bio_home_status(void)
 {
     if(!cf_bio_link || bio.intro || bio.switched ||
-       cu.pop==POP_ALGO || cu.pop==POP_SOUND_CHORD || cu.pop==POP_SOUND_LAYER ||
+       cu.pop==POP_ALGO || cu.pop==POP_BLOOM || cu.pop==POP_SOUND_CHORD || cu.pop==POP_SOUND_LAYER ||
        cu.pop==POP_SOUND_BASS) return;
     int y=Y_VIEW+H_VIEW-19;
     int mode=bio_pref.mode;

@@ -20,7 +20,7 @@ enum {
     SCR_N
 };
 /* GLOBAL's pages in their order (0.7.2-rc51, the owner: OTG & BLE before Channels) */
-enum { GLO_DISPLAY, GLO_MIDI, GLO_OTG, GLO_CHANNELS, GLO_PLAY, GLO_RESET, GLO_BIOTRON, GLO_NPAGE };
+enum { GLO_DISPLAY, GLO_MIDI, GLO_OTG, GLO_CHANNELS, GLO_PLAY, GLO_LAYOUT, GLO_RESET, GLO_BIOTRON, GLO_NPAGE };
 static const char *const SCR_NAME[SCR_N] = {"HOME", "CHORD", "ENVELOPE", "BASS", "SOUND", "GLOBAL", "EFFECTS",
                                              "ARPEGGIO", "METRONOME", "SAVE", "SEQUENCER",
                                              "PATTERN", "RHYTHM MACHINE"};
@@ -34,8 +34,42 @@ static const cf_theme_t CF_THEMES[] = {
     {"Lime", FL_R_LIME, 0xB0E34Cu},            /* (the lime ramp's top turned greener: the UI's own) */
     {"Jade", FL_R_JADE, 0x5BB42Fu},            /* (the jade ramp starts yellow-green: the leaf green instead) */
     {"Sky", FL_R_SEA, 0}, {"Orchid", FL_R_ORCHID, 0}, {"Bone", FL_R_SAND, 0}, {"Mist", FL_R_SAGE, 0},
+    /* Custom Edition: whole looks (CF_LOOKS, in this order; new ones only at the end: the place is what is stored) */
+    {"Midnight", 0, 0}, {"Vapor", 0, 0}, {"Aurora", 0, 0}, {"Sunset", 0, 0}, {"Sakura", 0, 0}, {"Gold", 0, 0},
 };
 #define CF_NTHEMES ((int)(sizeof CF_THEMES / sizeof CF_THEMES[0]))
+#define CF_NPLAIN 9                              /* the first ones colour the interface alone */
+/* a look recolours the scene with the interface: the flowers and polyps (two ramps, so one's centre stands out from
+ * its petals), the leaves, the sky over the land and the water round the coral. Ramps light to dark; the sky and the
+ * water dark to light, as fl_back_rgb */
+typedef struct { uint32_t accent[4], flower[4], bloom[4], leaf[4], dusk[4], water[4]; } cf_look_t;
+static const cf_look_t CF_LOOKS[] = {
+    {{0x8C9CFFu, 0x636FCEu, 0x31358Eu, 0x151356u}, {0xE7EEFFu, 0xC9D8FFu, 0x6D7A9Du, 0x2F3A59u},     /* Midnight */
+     {0xC2C6FDu, 0x7F7CF5u, 0x4537AAu, 0x20006Au}, {0x9ED6D3u, 0x2F9D9Au, 0x005553u, 0x002A29u},
+     {0x040737u, 0x0F1A4Au, 0x233676u, 0x3F5BB0u}, {0x000F3Fu, 0x0C2A5Cu, 0x17467Fu, 0x2364A3u}},
+    {{0x2EE6E0u, 0x0CABA7u, 0x09615Eu, 0x003230u}, {0xFDC6E3u, 0xFF6EC7u, 0xA70F79u, 0x55003Bu},     /* Vapor */
+     {0xFFDEB9u, 0xFFB14Au, 0x986106u, 0x4C2C00u}, {0xBEBEFFu, 0x7A6CF0u, 0x4223A5u, 0x200062u},
+     {0x25004Cu, 0x3A1268u, 0x792C7Bu, 0xD0408Fu}, {0x0C004Cu, 0x1B1A6Eu, 0x4D2E8Fu, 0x813EB2u}},
+    {{0x4DF0A8u, 0x1AB478u, 0x006741u, 0x00351Fu}, {0xDBCDFEu, 0xB48CFFu, 0x6B40ACu, 0x38016Cu},     /* Aurora */
+     {0xFFEBC1u, 0xFFD166u, 0x9A7400u, 0x4C3800u}, {0xA1EAC5u, 0x2FC48Au, 0x026B48u, 0x003621u},
+     {0x040938u, 0x101C4Cu, 0x154F62u, 0x1F8F78u}, {0x001822u, 0x06303Cu, 0x0D5655u, 0x16806Fu}},
+    {{0xFF9A3Du, 0xC36E16u, 0x703B01u, 0x3E1A00u}, {0xFFE8B7u, 0xFFC845u, 0x95700Cu, 0x4A3500u},     /* Sunset */
+     {0xFFB8C2u, 0xF0567Au, 0x9C003Cu, 0x4F0019u}, {0xC7D39Du, 0x8A9A3Au, 0x485303u, 0x222800u},
+     {0x32002Au, 0x4A1440u, 0x863341u, 0xD9562Bu}, {0x210131u, 0x3A1A4Cu, 0x683250u, 0x9A4750u}},
+    {{0xFF8FB8u, 0xC95F88u, 0x831D4Cu, 0x4B0026u}, {0xFFE4ECu, 0xFFC2D6u, 0x9D677Au, 0x58283Bu},     /* Sakura */
+     {0xFEC1CBu, 0xF2708Fu, 0x9E214Au, 0x54001Fu}, {0xB7DDBEu, 0x6FAE7Cu, 0x236235u, 0x003310u},
+     {0x200828u, 0x331A3Cu, 0x622F56u, 0xA04A78u}, {0x080D2Fu, 0x1C2448u, 0x413764u, 0x684A80u}},
+    {{0xF0C04Au, 0xB78C09u, 0x694E00u, 0x372600u}, {0xFFEFC7u, 0xFFD977u, 0x9A790Fu, 0x4D3A00u},     /* Gold */
+     {0xF3BF98u, 0xC9772Fu, 0x783D00u, 0x3C1800u}, {0xCCC29Du, 0x8C7A3Cu, 0x4F3F00u, 0x271C00u},
+     {0x0F0803u, 0x1C140Cu, 0x3E2A12u, 0x6B4716u}, {0x030E0Bu, 0x12201Cu, 0x263827u, 0x3B5231u}},
+};
+_Static_assert(CF_NPLAIN + sizeof CF_LOOKS / sizeof CF_LOOKS[0] == sizeof CF_THEMES / sizeof CF_THEMES[0],
+               "a look for every theme after the plain ones");
+
+/* the backdrops (flora.h FL_BD_*) by name, and the order the knob takes them in: None last */
+static const char *const CF_BD_NAME[FL_NBD] = {"Scene", "Ripples", "None", "Rain", "Glow", "Drift", "Comet"};
+static const uint8_t CF_BD_ORDER[FL_NBD] = {FL_BD_SCENE, FL_BD_RIPPLES, FL_BD_RAIN, FL_BD_GLOW, FL_BD_DRIFT,
+                                            FL_BD_COMET, FL_BD_NONE};
 
 /* ------------------------------------------------------------ settings --- */
 /* everything the user sets and the unit keeps (cf_settings.c stores it) */
@@ -84,7 +118,8 @@ typedef struct {
     uint16_t snd_layer;          /* the LAYER's sound (part 2): its index in the chord sounds' row; 0xFFFF: the default */
     uint8_t ch_layer, ch_drums;  /* GLO > Channels: the sequencer's LAYER and DRUMS out on MIDI, 0..15 */
     uint8_t seq_hint;            /* the SEQUENCER's hints shown once (0.4, cf_sequi.c SQH_*): bit 0 after the first
-                                  * take from HOME, bit 1 HOME after it, bit 2 the first track opened by EDIT */
+                                  * take from HOME, bit 1 HOME after it, bit 2 the first track opened by EDIT; bits 6-7
+                                  * (Custom Edition): GLO > OTG & BLE > USB, cf_ui.c CF_USB_KEPT */
     uint8_t resume;              /* what PLAY on HOME plays after a power-on (0.4.2, the owner: "Как оставил";
                                   * cf_sequi.c sq_home_poll): CF_RESUME_ON | pattern 0..7, or CF_RESUME_ON |
                                   * CF_RESUME_SONG | the block the song's frame is on; 0 none. In what was the record's
@@ -176,7 +211,7 @@ typedef struct {
     uint8_t upd_left, upd_stub;  /* the update gesture's countdown (cf_shim.c cr_update_poll) */
     uint8_t edited[3];           /* a part's sound changed since it was loaded (SAVE keeps it): chord, bass, layer */
 } cf_ui_t;
-enum { POP_NONE, POP_SOUND_CHORD, POP_SOUND_BASS, POP_ALGO, POP_OCTAVE, POP_MSG, POP_SOUND_LAYER };
+enum { POP_NONE, POP_SOUND_CHORD, POP_SOUND_BASS, POP_ALGO, POP_OCTAVE, POP_MSG, POP_SOUND_LAYER, POP_BLOOM };
 static cf_ui_t cu;
 
 /* the plant */
@@ -191,7 +226,10 @@ static flc_t fl_cv = {fl_px, FLW, FLH};
  * apart, they share the one colour) */
 #define C_ACC(s) ((uint8_t)(48 + (s)))
 #define C_SEC(s) ((uint8_t)(52 + (s)))
-static uint32_t cf_pal[64];
+#define C_WARN(s) ((uint8_t)(64 + (s)))          /* .. warnings and REC: red in every theme (a look recolours FIRE) */
+#define C_SWATCH(i) ((uint8_t)(68 + (i)))        /* .. each theme's own colour, for GLO > Display's row */
+static uint32_t cf_pal[68 + sizeof CF_THEMES / sizeof CF_THEMES[0]];
+_Static_assert(sizeof cf_pal / sizeof cf_pal[0] <= FB_PAL, "the palette fits the panel's table");
 
 #ifndef CF_EMU
 /* The FM-1's panel lifts the dark tones and washes out soft colours: the palette, made on a monitor, came out pale and
@@ -242,19 +280,33 @@ static uint32_t cf_panel_fix(uint32_t c, int colour)
 
 static void cf_palette_build(void)
 {
-    uint32_t i;
+    static const uint8_t FLOWER[3] = {FL_R_PEACH, FL_R_ROSE, FL_R_SAND}, BLOOM[3] = {FL_R_FIRE, FL_R_ORCHID, FL_R_SEA};
+    uint32_t i, k, t = cs.accent % CF_NTHEMES;
+    const cf_theme_t *th = &CF_THEMES[t];
+    const cf_look_t *lk = t >= CF_NPLAIN ? &CF_LOOKS[t - CF_NPLAIN] : 0;
     for (i = 0; i < FL_PAL_SIZE; i++)
         cf_pal[i] = fl_pal_rgb[i];
-    for (i = 0; i < 4u; i++) {
-        const cf_theme_t *th = &CF_THEMES[cs.accent % CF_NTHEMES];
-        cf_pal[48 + i] = !i && th->light ? th->light : fl_pal_rgb[FL_C(th->ramp, i)];
-        cf_pal[52 + i] = cf_pal[48 + i];
-    }
     for (i = 0; i < 8u; i++)
         cf_pal[56 + i] = fl_back_rgb[i];
+    for (i = 0; i < 4u; i++) {
+        cf_pal[48 + i] = lk ? lk->accent[i] : !i && th->light ? th->light : fl_pal_rgb[FL_C(th->ramp, i)];
+        cf_pal[52 + i] = cf_pal[48 + i];
+        cf_pal[C_WARN(i)] = fl_pal_rgb[FL_C(FL_R_FIRE, i)];
+        if (!lk)
+            continue;
+        for (k = 0; k < 3u; k++) {
+            cf_pal[FL_C(FLOWER[k], i)] = lk->flower[i];
+            cf_pal[FL_C(BLOOM[k], i)] = lk->bloom[i];
+        }
+        cf_pal[FL_C(FL_R_LIME, i)] = cf_pal[FL_C(FL_R_JADE, i)] = lk->leaf[i];
+        cf_pal[FL_L0 + i] = lk->dusk[i];
+        cf_pal[FL_S0 + i] = lk->water[i];
+    }
+    for (i = 0; i < (uint32_t)CF_NTHEMES; i++)
+        cf_pal[C_SWATCH(i)] = i >= CF_NPLAIN ? CF_LOOKS[i - CF_NPLAIN].accent[0] : fl_pal_rgb[FL_C(CF_THEMES[i].ramp, 1)];
 #if !defined CF_EMU && !defined CF_PANEL_PLAIN
-    for (i = 0; i < 64u; i++)
+    for (i = 0; i < NELEM(cf_pal); i++)
         cf_pal[i] = cf_panel_fix(cf_pal[i], i >= FL_RAMP0);
 #endif
-    fb_palette(cf_pal, 64);
+    fb_palette(cf_pal, NELEM(cf_pal));
 }

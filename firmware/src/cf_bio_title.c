@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * CoralFlower × Biotron. The connection card shares its clock with the cue
- * (tools/gen_biotron_cue.cjs). Curves are Q10. No sprite framebuffer. */
+ * (Custom Edition plays the bells instead of the recording it was cut to). Curves are Q10. No sprite framebuffer. */
 static const uint32_t bio_inks[] = {
     0x000000,0x100b19,0x181020,0x291839,0x4a2441,0x915071,0x84402e,0xb43018,0xf67508,0xffc629,
     0xffe698,0xeeeee6,0xf7b1ac,0xe86879,0x20b673,0x186d41,0x186d6a,0x083839,0x5ab629,0xb4e24a,

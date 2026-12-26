@@ -59,6 +59,11 @@ int cf_key_role(int algo, int key, int *index)
 int cf_key_role_cfg(const cf_chord_cfg_t *cfg, int key, int *index)
 {
     int hold = CF_NUPPER - 1;
+    if (cfg->keys && key >= 0 && key < CF_NKEYS) {
+        if (index)
+            *index = key;
+        return CF_ROLE_ROOT;
+    }
     if (!cfc_is_top(cfg->algo) && cfg->top[hold].add != CF_OFF_ADD) {
         for (int i = 0; i < CF_TOP_NBTN; ++i)
             if (cfg->top[i].add == CF_OFF_ADD) { hold = i; break; }
@@ -74,13 +79,15 @@ int cf_key_root_note(const cf_chord_cfg_t *cfg, int key)
     if (key >= CF_KEY_EXT && key < CF_KEY_EXT + 128) {   /* a root from outside: where the FM-1's key of that name
                                                           * sounds (its octave too), snapped as a piano key */
         n = key - CF_KEY_EXT;
-        if (cfg->quantize != CF_Q_OFF)
+        if (cfg->quantize != CF_Q_OFF && !cfg->keys)
             n = cf_snap(cfg->scale, cfg->tonic, n, !IS_UPPER_PC[n % 12]);
         return cfc_clampi(n + 12 * (cfg->octave + CF_OCT_BASE), 0, 127);
     }
     if (cf_key_role_cfg(cfg, key, &idx) != CF_ROLE_ROOT)
         return -1;
-    if (cfc_is_top(cfg->algo)) {
+    if (cfg->keys) {
+        n = 53 + key;                         /* (Keys: its own pitch, whatever KEY and SCALE say) */
+    } else if (cfc_is_top(cfg->algo)) {
         /* the lower keys: the tonic on the fifth key, one semitone (Quantize Off) or one scale step a key */
         if (cfg->quantize == CF_Q_OFF) {
             n = 60 + (idx - 4);
@@ -147,6 +154,7 @@ void cf_chord_defaults(cf_chord_cfg_t *cfg)
     cfg->tonic = 0;
     cfg->scale = CF_SC_MAJOR;
     cfg->octave = 0;
+    cfg->keys = 0;
     for (i = 0; i < CF_TOP_NBTN; i++)
         cfg->top[i] = TOP[i];
     for (i = 0; i < CF_SIDE_NBTN; i++)
@@ -231,6 +239,8 @@ void cf_chord_reset(cf_chord_t *c)
 
 static uint16_t cfc_effective(const cf_chord_t *c)
 {
+    if (c->cfg.keys)
+        return 0;                             /* (Keys: single notes; the latch waits for the chords) */
     if (!cfc_is_lock(c->cfg.algo))
         return c->held;
     return c->held ? c->gesture : c->locked;
@@ -393,8 +403,10 @@ void cf_chord_config(cf_chord_t *c, const cf_chord_cfg_t *cfg)
     if (shift)
         for (int i = 0; i < c->prev_n; i++)
             c->prev[i] = (uint8_t)cfc_clampi(c->prev[i] + shift, 0, 127);
-    if (cfg->algo != c->cfg.algo) {
-        c->held = c->gesture = c->locked = 0;
+    if (cfg->algo != c->cfg.algo || cfg->keys != c->cfg.keys) {
+        c->held = c->gesture = 0;
+        if (cfg->algo != c->cfg.algo)
+            c->locked = 0;                        /* (Keys and back: the latched chord type is still there) */
         c->toggle = 0;
         c->nroots = 0;
         c->hold = 0;                              /* keys change roles, do not carry their notes over */

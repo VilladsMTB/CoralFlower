@@ -41,6 +41,8 @@ _Static_assert(sizeof(cf_set_t) == 188u, "settings: 0.4.1 takes a record of this
 _Static_assert(__builtin_offsetof(cf_set_t, notes_in) == 172u && __builtin_offsetof(cf_set_t, mark) == 174u &&
                __builtin_offsetof(cf_set_t, in_ch) == 175u,
                "settings: NOTES IN, the ARP's byte, 0.5's mark and IN CH sit where 0.4.x keeps the looper's four");
+_Static_assert(__builtin_offsetof(cf_chord_cfg_t, keys) == 5u && __builtin_offsetof(cf_chord_cfg_t, top) == 6u,
+               "settings: Keys sits in the padding, the forms where every release has them");
 _Static_assert(OBJ_PROJECT0 + 3u == ST_LOG_OBJ, "settings: the object that keeps the log");
 
 static cf_rec_t cf_rec;
@@ -97,6 +99,7 @@ static void cfs_sanitize(cf_set_t *s)
     if (s->chord.tonic > 11u) s->chord.tonic = d.chord.tonic;
     if (s->chord.scale >= CF_NSCALES) s->chord.scale = d.chord.scale;
     if (s->chord.octave < -3 || s->chord.octave > 3) s->chord.octave = 0;
+    s->chord.keys = s->chord.keys == 1u;          /* (padding in 8.1's record: 0) */
     for (i = 0; i < NELEM(s->chord.top); i++)
         if (s->chord.top[i].type >= CF_NTYPES || s->chord.top[i].inv < CF_INV_AUTO || s->chord.top[i].inv > 3)
             s->chord.top[i] = d.chord.top[i];

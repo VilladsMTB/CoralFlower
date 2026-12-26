@@ -169,11 +169,42 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
     return h;
 }
 
+/* BLOOM (Custom Edition, the ALGORITHM knob): one hand on the whole sound. Right it opens: more room, a longer tail,
+ * more echo (the delay, if it is on). Left it closes: a low pass comes down over it, to 400 Hz. In the middle the
+ * chain is as the player set it. It works on the copy the audio side gets: the settings are never touched, and a
+ * power-on starts in the middle */
+#define CFX_BLOOM_MAX 12
+static int8_t cfx_bloom;                          /* -12 .. 12 */
+static uint8_t cfx_toward(uint8_t v, int to, int m) { return v >= to ? v : (uint8_t)(v + (to - v) * m / CFX_BLOOM_MAX); }
+static void cfx_bloomed(cf_fx_t *s)
+{
+    int m = cfx_bloom;
+    if (m > 0) {
+        uint8_t *rv = s->v[CFX_REVERB], *dl = s->v[CFX_DELAY];
+        if (!((s->on >> CFX_REVERB) & 1u))
+            rv[2] = 0;
+        s->on |= 1u << CFX_REVERB;
+        rv[1] = cfx_toward(rv[1], 85, m);
+        rv[2] = cfx_toward(rv[2], 60, m);
+        dl[1] = cfx_toward(dl[1], 58, m);
+        dl[2] = cfx_toward(dl[2], 32, m);
+    } else if (m < 0) {
+        uint8_t *f = s->v[CFX_FILTER];
+        if (!((s->on >> CFX_FILTER) & 1u) || f[0])   /* (a high or band pass gives way to it) */
+            f[0] = 0, f[1] = 99, f[2] = 10;
+        s->on |= 1u << CFX_FILTER;
+        f[1] = (uint8_t)(f[1] * (100 + 6 * m) / 100);
+        f[2] = cfx_toward(f[2], 34, -m);
+    }
+}
+
 /* the UI's chain -> the ISR's (after any change, and at power-on) */
 static void cf_fx_apply(const cf_fx_t *s)
 {
+    cf_fx_t b = *s;
+    cfx_bloomed(&b);
     fm1_irq_off();
-    cfx_set = *s;
+    cfx_set = b;
     cfx_ready = 1;
     fm1_irq_on();
 }
@@ -566,46 +597,14 @@ static const cf_bell_t CF_BOOT[] = {
 #define CF_BOOT_N ((uint32_t)(sizeof CF_BOOT / sizeof CF_BOOT[0]))
 static const uint32_t CF_BOOT_INC[12] = {796254u, 843601u, 893765u, 946911u, 1003217u, 1062871u, 1126073u, 1193033u,
                                          1263974u, 1339134u, 1418763u, 1503127u};   /* MIDI note 0..11, per sample */
-/* The title is a short recording of the original score. No extra voices,
- * reverb, delay line or sample RAM. Interpolate the two IMA streams at
- * 3 and 6 samples per step. SAMPLE is compiled out on this target. */
-#include "cf_bio_cue.h"
+/* Custom Edition: a Biotron's connection rings the same bells. The recording 8.1 has for it took 53 KB of the
+ * application's space; the card keeps its length. */
 #define BIO_CUE_MS 5200u
-#define BIO_SILENCE (FS * 28u / 100u)
 #define BIO_FRAMES (FS * BIO_CUE_MS / 1000u)
-_Static_assert(sizeof bio_mid*6u == BIO_FRAMES-BIO_SILENCE &&
-               sizeof bio_side*12u == BIO_FRAMES-BIO_SILENCE, "connection cue sample rate");
-typedef struct {
-    int32_t pred, idx, a, b, c;
-    uint32_t pos;
-} cf_cue_t;
-
-static inline void cf_cue_step(cf_cue_t *v, const uint8_t *data)
-{
-    uint32_t i=v->pos++, code=(data[i>>1] >> (4*(i&1u))) & 15u;
-    int step=bio_step[v->idx], d=step>>3;
-    if (code&4u) d+=step;
-    if (code&2u) d+=step>>1;
-    if (code&1u) d+=step>>2;
-    v->a=v->b; v->b=v->c; v->c=v->pred;
-    v->pred=clamp(v->pred+((code&8u)?-d:d),-32768,32767);
-    v->idx=clamp(v->idx+bio_adj[code&7u],0,88);
-}
-static inline int32_t cf_cue_sample(const cf_cue_t *v, int phase)
-{
-    /* Cubic interpolation between b and c, Q10. */
-    static const int16_t w[6][4]={
-        {0,1024,0,0},{-59,960,135,-12},{-76,797,341,-38},
-        {-64,576,576,-64},{-38,341,797,-76},{-12,135,960,-59}
-    };
-    return (v->a*w[phase][0]+v->b*w[phase][1]+v->c*w[phase][2]+v->pred*w[phase][3])>>10;
-}
 enum { CF_BELL_BOOT=1, CF_BELL_CONNECT, CF_BELL_CANCEL };
 static volatile uint8_t cf_boot_go;              /* UI command, consumed by the audio thread */
 static struct {
     volatile uint8_t on, bio;                    /* the UI opens plant input after the last cue block */
-    uint8_t phase;
-    cf_cue_t mid, side;
     uint8_t yield;                               /* the audio is overloaded: it fades out at once (audio.c shed) */
     int32_t gain;                                /* .. its level on the way out, Q15 */
     uint32_t t;                                  /* samples since the start */
@@ -637,21 +636,8 @@ static void cf_boot_mix(int32_t *l, int32_t *r, uint32_t n)
             return;
         }
     }
-    if (cfb.bio) {
-        for (i=0; i<n && cfb.t<BIO_FRAMES; ++i,++cfb.t) {
-            if (cfb.t<BIO_SILENCE) continue;
-            unsigned p=cfb.phase;
-            if (!p) cf_cue_step(&cfb.side,bio_side);
-            if (!p || p==3u) cf_cue_step(&cfb.mid,bio_mid);
-            int m=cf_cue_sample(&cfb.mid,p<3u?2*p:2*p-6)>>2;
-            int s=cf_cue_sample(&cfb.side,p)>>3;
-            l[i]+=((m+s)*cfb.gain)>>15;
-            r[i]+=((m-s)*cfb.gain)>>15;
-            cfb.phase=p==5u?0:p+1;
-        }
-        if (cfb.t==BIO_FRAMES) cfb.on=0;
-        return;
-    }
+    if (cfb.bio && cfb.t + 8u * n >= BIO_FRAMES)
+        cfb.yield = 1;                           /* (the card's time is up: the last of the bells fades) */
     for (k=0; k<CF_BOOT_N; k++) {
         uint32_t t0 = CF_BOOT[k].ms * (FS / 1000u), inc, inc_a, inc_b, inc_m, a;
         int32_t amp = (CF_BOOT[k].vel * 36 * cfb.gain) >> 15, pan = CF_BOOT[k].pan, sub = k == 0u;
@@ -717,9 +703,7 @@ static int cf_boot_yield(void)
  * later and, a half after that, still cut a note of the chord (rc3, the emulator's CF_LOADMODEL) */
 static void cf_boot_note(void)
 {
-    /* Plant notes arrive as soon as USB enumerates. Only the expensive
-     * synthesized boot bells give way to a note. SHED_FIRST still stops both. */
-    if (cfb.on && !cfb.bio)
+    if (cfb.on)
         cfb.yield = 1;
 }
 

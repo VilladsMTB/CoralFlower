@@ -756,7 +756,7 @@ static void sq_write_poll(void)
             fm1_irq_off();                       /* (the keys that made it: the root key the chord model built it on,
                                                   * the last one down; several single notes at once: none, they play
                                                   * as written. The lowest held made a legato change the chord before) */
-            e.rootkey = (uint8_t)(o->single && o->n > 1u ? 0xFFu : cfc.nroots ? cfc.root_key[cfc.nroots - 1u] : 0xFFu);
+            e.rootkey = (uint8_t)(cs.chord.keys || (o->single && o->n > 1u) ? 0xFFu : cfc.nroots ? cfc.root_key[cfc.nroots - 1u] : 0xFFu);
             if (e.rootkey >= CF_NKEYS)
                 e.rootkey = 0xFF;                /* (a root from outside: as written, no key's light; 0.4.x reads it) */
             fm1_irq_on();
@@ -1391,7 +1391,7 @@ static void sq_rec_poll(void)
                 v.bass[1] = e.bass[1];
             }
             v.btns = e.btns;
-            v.rootkey = e.rkey;                  /* (the key the chord was built on, the ISR's: the lowest held when
+            v.rootkey = cs.chord.keys ? 0xFFu : e.rkey;   /* (Keys: as written; else the key the chord was built on, the ISR's: the lowest held when
                                                   * the UI got there wrote a legato change as the chord before) */
             (void)k;
             v.algo_oct = (uint8_t)((cs.chord.algo & 3u) | (uint32_t)(cs.chord.octave + 3) << 2);
@@ -1710,6 +1710,7 @@ static void sq_from_loop(void)
     p->scale = cs.chord.scale;
     if (d->algo < CF_NALGS)
         g.algo = d->algo;
+    g.keys = 0;
     /* A legacy loop predates Side HOLD. Its seven buttons were on the
      * left and the remaining piano, including the last black key, was playable. */
     if (!cfc_is_top(g.algo)) g.top[CF_NUPPER-1].add = CF_OFF_ADD;

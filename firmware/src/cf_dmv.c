@@ -12,8 +12,8 @@ static int dm_plaque_chip(int xr, const char *b, uint32_t kind)
 {
     int icon = kind != DMP_REC && kind != DMP_RECIN;
     int w = fb_text_w(&CF_FONT_UI, b, 1) + 12 + (icon ? 2 : 0), x = xr - w;
-    uint8_t box = kind == DMP_REC ? FL_C(FL_R_FIRE, 2) : kind == DMP_RECIN || kind == DMP_PALE ? FL_BG2 : cf_panel(2);
-    uint8_t dot = kind == DMP_REC ? FL_INK : kind == DMP_RECIN ? FL_C(FL_R_FIRE, 1) : kind == DMP_PALE ? FL_BG3 :
+    uint8_t box = kind == DMP_REC ? C_WARN(2) : kind == DMP_RECIN || kind == DMP_PALE ? FL_BG2 : cf_panel(2);
+    uint8_t dot = kind == DMP_REC ? FL_INK : kind == DMP_RECIN ? C_WARN(1) : kind == DMP_PALE ? FL_BG3 :
                   C_ACC(0);
     fb_rbox(x, Y_TOP + 2, w, 11, 2, box);
     if (icon)
@@ -116,7 +116,7 @@ static void view_drum(int x0)
     if (play && cf_sn.sq_bt) {                   /* (playing: where it is) */
         uint32_t pos = cf_sn.dm_bar * sd * 256u + cf_sn.dm_t * sd * 256u / cf_sn.sq_bt;
         int xc = gx + (int)(pos * (uint32_t)gw / (steps * 256u));
-        fb_rect(xc, yt - 2, 1, k * row + 2, FL_C(FL_R_FIRE, 1));
+        fb_rect(xc, yt - 2, 1, k * row + 2, C_WARN(1));
     }
 }
 static void draw_drum(void)

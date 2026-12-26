@@ -37,6 +37,8 @@ typedef struct {
     uint8_t tonic;              /* pitch class 0..11 (Key) */
     uint8_t scale;              /* CF_SC_* */
     int8_t octave;              /* OCT- / OCT+: -3..3 */
+    uint8_t keys;               /* 1: a plain chromatic keyboard, every key its own note, no chord buttons and no scale
+                                 * (Custom Edition; in what was the padding before top[], so the record keeps its size) */
     cf_form_t top[CF_TOP_NBTN]; /* the button whose form is Off (add CF_OFF_ADD) is HOLD since 0.5 (it was single notes,
                                  * which no button gives as well): never edited; the record keeps the Off form, so
                                  * 0.4.x reads it as before */

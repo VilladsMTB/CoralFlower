@@ -24,8 +24,10 @@ static void cf_splash_frame(uint32_t t)
             fb_text(&CF_FONT_UI, x, 180, ch, age > 3 ? FL_INK : age > 1 ? C_ACC(0) : C_ACC(2), 2);
         x += fb_text_w(&CF_FONT_UI, ch, 2);
     }
-    if (t > 900u)
-        fb_text_c(&CF_FONT_UI, 120, 212, FELUCCA_VERSION, FL_INK3, 1);
+    if (t > 900u) {
+        fb_text_c(&CF_FONT_UI, 120, 210, FELUCCA_VERSION, FL_INK3, 1);
+        fb_text_c(&CF_FONT_MICRO, 120, 227, "CUSTOM EDITION", C_ACC(1), 1);
+    }
 }
 
 /* main.c's splash (IRQs off): the first picture only, the scene before the seed sprouts; the UI's first frames grow it

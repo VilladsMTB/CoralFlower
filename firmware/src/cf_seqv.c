@@ -370,7 +370,7 @@ static void draw_sq_track(void)
             str_cpy(c, "REC bar ", sizeof c);
             kint(c + 8, (int)sq_trk_bar(p, squ.trk, cf_sn.sq_n) + 1, sqk.on ? " of 8" : 0);
         }
-        fb_text_r(&CF_FONT_UI, 232, Y_VIEW + 4, c, FL_C(FL_R_FIRE, 1), 1);
+        fb_text_r(&CF_FONT_UI, 232, Y_VIEW + 4, c, C_WARN(1), 1);
     } else {
         char d[24];
         fb_signs(c, d, sizeof d);
@@ -396,7 +396,7 @@ static void draw_sq_track(void)
         char d[2];
         d[0] = (char)('0' + (cf_sn.sq_cin + 95u) / 96u % 10u);
         d[1] = 0;
-        fb_text_halo(&CF_FONT_UI, 120 - fb_text_w(&CF_FONT_UI, d, 4) / 2, SQG_Y0 + 20, d, FL_C(FL_R_ROSE, 1), FL_BG, 4);
+        fb_text_halo(&CF_FONT_UI, 120 - fb_text_w(&CF_FONT_UI, d, 4) / 2, SQG_Y0 + 20, d, C_WARN(1), FL_BG, 4);
     }
     /* the cursor: a step's frame (DRUMS: the bar's) */
     {
@@ -586,10 +586,10 @@ static void draw_sq_tracks(void)
         if (sel && squ.sel_down && !squ.cpy && sq_track_has(p, r)) {   /* SEL held: the row fills as the seconds go
                                                   * (then it clears) */
             uint32_t t = cu.now - squ.sel_down;
-            fb_rect(7, y + 1, (int)(t >= SQ_CLEAR_MS ? 226u : t * 226u / SQ_CLEAR_MS), 16, FL_C(FL_R_FIRE, 3));
+            fb_rect(7, y + 1, (int)(t >= SQ_CLEAR_MS ? 226u : t * 226u / SQ_CLEAR_MS), 16, C_WARN(3));
         }
         if (sel)
-            fb_rframe(6, y, 228, 18, squ.sel_down && !squ.cpy && sq_track_has(p, r) ? FL_C(FL_R_FIRE, 1) : C_ACC(1));
+            fb_rframe(6, y, 228, 18, squ.sel_down && !squ.cpy && sq_track_has(p, r) ? C_WARN(1) : C_ACC(1));
         sq_track_icon(13, ym - 5, r, k);
         fb_text(&CF_FONT_UI, 30, ym - 6, SQ_TRK_NAME[r], mute ? FL_INK3 : sel ? FL_INK : FL_INK2, 1);
         if (sel)                                 /* (what opens it, on the row itself: the top bar has no room) */
@@ -614,7 +614,7 @@ static void draw_sq_tracks(void)
         /* SEL held on a track: what will happen, the seconds left to it, how to keep it (the owner, 2026-10-19: three
          * seconds, a countdown, "чтобы пользователь понимал что произойдёт") */
         uint32_t tm = cu.now - squ.sel_down, left = tm >= SQ_CLEAR_MS ? 0u : (SQ_CLEAR_MS - tm + 999u) / 1000u;
-        uint8_t warn = FL_C(FL_R_FIRE, 1);
+        uint8_t warn = C_WARN(1);
         char a[20], d[2];
         str_cpy(a, "Clear ", sizeof a);
         str_cpy(a + 6, SQ_TRK_NAME[squ.trk % SQ_NTRK], sizeof a - 6u);
@@ -798,11 +798,11 @@ static void draw_sq_help(void)
     /* (no PRESETS line, no SEL-held eraser: "тут лишнее SEL + hold, и лишнее PRESETS", the owner, 2026-10-20; the
      * gestures stay) */
     static const char *const NO[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[ARP] arpeggio", "hold [EDIT], turn [SELECT]: move",
+                                     "[ARP] arpeggio  [ALGO] bloom", "hold [EDIT], turn [SELECT]: move",
                                      "hold [OCT+], turn [SELECT]:", "   copy the bar there",
                                      "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};
     static const char *const BA[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "hold [EDIT], turn [SELECT]: move",
+                                     "[ALGO] bloom", "hold [EDIT], turn [SELECT]: move",
                                      "hold [OCT+], turn [SELECT]:", "   copy the bar there",
                                      "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};   /* (no ARP) */
     /* (0.7, the Designer's sheet: no eraser line, as the owner said on 2026-10-20, "Стереть убрать"; the SEL-held
