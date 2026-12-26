@@ -483,9 +483,9 @@ static void draw_pop_bloom(void)
 {
     static const char *const NAME[4] = {"BLOOM", "TIDE", "ECHO", "ALL"};
     static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"short", "long"}};
-    int y = Y_VIEW + 18, cy = y + 40, h, i, j;
+    int y = Y_VIEW + 26, cy = y + 40, h, i, j;
     draw_panel(2, y, 236, 108);
-    fb_rbox(4 + 60 * (ui_hand() & 3) - (ui_hand() & 3 ? 2 : 0), y + 2, 56, 88, 2, cf_panel(2));
+    fb_rbox(4 + 60 * (ui_hand() & 3), y + 2, 52, 88, 2, cf_panel(2));
     draw_chip_text_c(y + 92, "[OCT-] [OCT+] choose", FL_INK2);
     for (h = 0; h < 4; h++) {
         int cx = 30 + 60 * h, m = h < CFX_H_N ? cfx_amt[h] : 0, a = m < 0 ? -m : m;

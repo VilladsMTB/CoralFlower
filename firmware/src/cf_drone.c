@@ -295,12 +295,12 @@ static int drn_has(int key)
 static void draw_drone(void)
 {
     static const uint8_t RAMP[DRN_N] = {FL_R_ROSE, FL_R_SEA, FL_R_ORCHID, FL_R_FIRE};
-    int k, i, cx = 120, cy = Y_VIEW + 66;
+    int k, i, cx = 120, cy = Y_VIEW + 76;
     char b[20];
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
     for (k = 0; k < DRN_N; k++) {
-        int lv = dru.lvl[k], n = 44 + 16 * k, r0 = 17 + 11 * k + lv / 22, deep = 1 + dru.tone * 5 / 100 + dru.motion / 50;
+        int lv = dru.lvl[k], n = 44 + 16 * k, r0 = 16 + 10 * k + lv / 22, deep = 1 + dru.tone * 5 / 100 + dru.motion / 50;
         int lobes = 3 + (dru.note[k] + dru.off[k]) % 5, rot = (int)(dru.ph / (900u + 180u * (uint32_t)k) & 1023u);
         if (lv < 8)
             continue;
@@ -311,6 +311,8 @@ static void draw_drone(void)
             int r = r0 + ((fl_fsin((i * 1024 / n * lobes + (int)(dru.ph / 90u & 1023u)) & 1023) * deep) >> 14);
             int x = cx + ((fl_fcos(th & 1023) * r / 4 * 5) >> 14), y = cy + ((fl_fsin(th & 1023) * r) >> 14);
             int shade = lv > 190 ? 0 : lv > 90 ? 1 : 2;
+            if (y < Y_VIEW || y > Y_VIEW + H_VIEW - 2)
+                continue;
             fb_rect(x & ~1, y & ~1, 2, 2, FL_C(RAMP[k], shade + (i & 3 ? 1 : 0)));
         }
     }
@@ -320,10 +322,19 @@ static void draw_drone(void)
         if (!dru.sp[i].t || age > 2600u)
             continue;
         for (j = 3; j >= 0; j--) {               /* (its tail first) */
-            int r = 10 + (int)age / 26 - j * 5, w = j ? 2 : age < 1500u ? 4 : 2;
-            if (r > 8)
-                fb_rect((cx + ((fl_fcos(ang) * r / 4 * 5) >> 14)) & ~1, (cy + ((fl_fsin(ang) * r) >> 14)) & ~1, w, w,
-                        FL_C(FL_R_FIRE, clampi(j + (age > 1800u), 0, 3)));
+            int r = 10 + (int)age / 26 - j * 5, x, y;
+            if (r <= 8)
+                continue;
+            x = (cx + ((fl_fcos(ang) * r / 4 * 5) >> 14)) & ~1;
+            y = (cy + ((fl_fsin(ang) * r) >> 14)) & ~1;
+            if (x < 2 || x > 236 || y < Y_VIEW + 2 || y > Y_VIEW + H_VIEW - 6)
+                continue;
+            if (!j && age < 1700u) {             /* (a star, its middle white) */
+                fb_rect(x - 2, y, 6, 2, FL_C(FL_R_FIRE, 0));
+                fb_rect(x, y - 2, 2, 6, FL_C(FL_R_FIRE, 0));
+                fb_rect(x, y, 2, 2, FL_INK);
+            } else
+                fb_rect(x, y, 2, 2, FL_C(FL_R_FIRE, clampi(j + (age > 1800u), 0, 3)));
         }
     }
     b[0] = 0;
