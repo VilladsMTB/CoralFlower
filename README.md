@@ -14,6 +14,23 @@ buttons, because every instrument is played differently.
   <a href="https://github.com/FicusFicusov/CoralFlower/releases"><b>Releases</b></a>
 </p>
 
+## Custom Edition
+
+This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the same GPL-3.0). What is different:
+
+- **Keys:** press HOME on the main screen and the keys are a plain chromatic keyboard, with no scale and no chord
+  buttons; press it again for chords. In Keys, HOME's knobs are octave, velocity, release and glide. (With a Biotron
+  connected, HOME switches its role as before, once you are back in chords.)
+- **BLOOM** on ALGORITHM: right, the sound opens into a bigger room with more echo, and the flower with it; left, it
+  closes and darkens. In the middle your effects are as you set them.
+- **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Layout.
+- **Land or water** (the Top and Side layouts) is chosen in GLO > Layout.
+- **Six new themes** in GLO > Display that recolour the plants, the sky and the water too: Midnight, Vapor, Aurora,
+  Sunset, Sakura and Gold.
+- **Four new backdrops,** each with a land and a water version: Rain, Glow, Drift and Comet.
+- **The USB choice is remembered** (GLO > OTG & BLE). It starts in Computer instead of Auto.
+- The Biotron connection plays the start-up bells instead of its recording, which freed about 50 KB.
+
 Not sure yet? The browser version runs the same firmware with sound. Try it with your mouse or computer keyboard
 before you install anything.
 
