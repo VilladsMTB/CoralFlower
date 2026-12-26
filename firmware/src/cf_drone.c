@@ -644,6 +644,8 @@ static void drn_ways(uint32_t dt)
     if (there != dru.there && (there || cu.scr == SCR_HOME))
         dru.veil = 200;
     dru.there = there;
+    if (held)
+        cu.pop = POP_NONE;
     dru.veil = held ? (uint8_t)(held * 200 / 256) : drn_to(dru.veil, 0, dt, 450);
     if (cu.scr != SCR_HOME && !there)
         dru.show = 0;
@@ -970,7 +972,7 @@ static void drn_field(int look, int t, int kick)
         f[k] = dru.note[k] ? drn_note(k) % 5 : k;
     switch (look) {
     case DL_TUNNEL: {
-        int ox = (fl_fsin(t >> 1 & 1023) * 14) >> 14, oy = (fl_fcos((t * 3 >> 3) & 1023) * 9) >> 14;
+        int ox = (fl_fsin(t >> 1 & 1023) * 5) >> 14, oy = (fl_fcos((t * 3 >> 3) & 1023) * 4) >> 14;
         int tw = fl_fsin(t >> 2 & 1023) >> 6, arms = f[1] & 1 ? 8 : 4;
         for (y = 0; y < H; y++)
             for (x = 0; x < FLW; x++) {
@@ -1099,17 +1101,19 @@ static void drn_field(int look, int t, int kick)
 }
 static void drn_front(int up)                    /* the plant before it all, with a dark rim, its canvas from line up on */
 {
-    int x, y, pass, foot = clampi(flo.cy - 2, 1, FLH - 2);
+    int x, y, pass, foot = up < drf.h - FLH ? FLH - 2 : FLH - 1;   /* (raised, its stem goes on to the ground) */
     for (pass = 0; pass < 2; pass++)
-        for (y = 1; y < drf.h - up; y++) {
-            const uint8_t *p = fl_px + (y < foot ? y : foot) * FLW;   /* (raised, its stem goes on to the ground) */
-            int x0 = y < foot ? 1 : clampi(flo.cx - 4, 1, FLW - 2), x1 = y < foot ? FLW - 1 : clampi(flo.cx + 5, 2, FLW - 1);
-            for (x = x0; x < x1; x++) {
+        for (y = 1; y < foot; y++) {
+            const uint8_t *p = fl_px + y * FLW;
+            for (x = 1; x < FLW - 1; x++) {
                 if (p[x] == FL_BG ? pass || (p[x - 1] == FL_BG && p[x + 1] == FL_BG && p[x - FLW] == FL_BG && p[x + FLW] == FL_BG) : !pass)
                     continue;
                 drf_dot(x, y + up, p[x]);
             }
         }
+    for (y = foot + up; y < drf.h; y++)
+        for (x = -3; x <= 2; x++)
+            drf_dot(flo.cx + x, y, x < -2 || x > 1 ? FL_BG : FL_C(FL_R_JADE, x == -1 ? 1 : x > 0 ? 3 : 2));
 }
 /* where the flower sits: the crown's tip as flora.c places it. Followed a pixel a frame and only when it is more than two
  * off, so what is drawn round it stands still while the plant sways */
@@ -1229,11 +1233,11 @@ static void drn_orbit(int k, int t, drn_ring_t *g)   /* voice k's: further out t
 {
     int s = 32 + (drf.h - FLH) * 9 / 50, way = k & 1 ? -1 : 1, heat = drn_heat();   /* (1/32 pixels) */
     g->r = ((11 + 8 * k + dru.lvl[k] / 50 + heat / 64) * s / 32 + dru.kick / 50) * (128 + dru.show / 2) / 256;
-    g->deep = (2 + dru.v[DV_TONE] / 28 + dru.v[DV_MOTION] / 40 + k + heat / 50 + dru.kick / 80) * s / 32;
+    g->deep = (2 + dru.v[DV_TONE] / 28 + dru.v[DV_MOTION] / 40 + k + heat / 90 + dru.kick / 100) * s / 32;
     g->lobes = 3 + (drn_note(k) + 120) % 5;
     g->rot = way * (t / (4 + k));
     g->ph = t * 2;
-    drn_plane(g, 256 - (((30 + heat * 5 / 8) * (16384 + fl_fsin(t / 5 + k * 300))) >> 15), k * 256 + 128 + way * (t / (9 + k)));
+    drn_plane(g, 256 - (((30 + heat * 3 / 8) * (16384 + fl_fsin(t / 5 + k * 300))) >> 15), k * 256 + 128 + way * (t / (9 + k)));
 }
 static void drn_rings(int t)
 {
@@ -1244,7 +1248,7 @@ static void drn_rings(int t)
         if (lv < 8)
             continue;
         drn_orbit(k, t, &g);
-        for (i = 2; i >= 0; i--) {               /* (the trail first) */
+        for (i = drn_heat() > 110 ? 1 : 2; i >= 0; i--) {   /* (the trail first; shorter when much goes on) */
             drn_ring_t b = g;
             b.r -= i ? i * 2 - 1 : 0;
             b.rot -= way * i * 20;
