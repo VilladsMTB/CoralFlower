@@ -13,7 +13,7 @@ static void ble_disconnect(void)
 
 int main(int argc, char **argv)
 {
-    assert(argc >= 2); web_boot(); web_step(1600);
+    assert(argc >= 2); web_boot(); web_step(1600); start_in_auto();
     if (!strcmp(argv[1], "direct")) {
         cfp_cfg.notes_in = CF_NI_DIRECT;
         uint32_t ch = cfp_cfg.ch_chord;
@@ -65,7 +65,7 @@ int main(int argc, char **argv)
         assert(cf_usb_host_wanted() && cf_ble_mode() == CF_BLE_VISIBLE && !cf_ble_ready());
         turn(EMU_E_K2, 1); assert(cf_ble_mode() == CF_BLE_KEYBOARD);
         turn(EMU_E_K3, 1); turn(EMU_E_K4, -1);
-        assert(!cf_ble_ready() && !memcmp(&before, &cs, sizeof cs));
+        assert(!cf_ble_ready() && same_settings(&before));
         if (argc > 2) shot(argv[2]);
         if (argc > 3) {
             FILE *f = fopen(argv[3], "wb"); assert(f);

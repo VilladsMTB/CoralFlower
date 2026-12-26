@@ -78,7 +78,7 @@ static void live_arp(unsigned ms,const char *label) {
 }
 static void tempo(unsigned bpm) {
     tap(EMU_B_ARP); turn(EMU_E_SELECT,1-(int)cu.page[SCR_ARP]);
-    turn(EMU_E_K1,(int)bpm-(int)cs.bpm); tap(EMU_B_HOME);
+    turn(EMU_E_K1,(int)bpm-(int)cs.bpm); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }
     CHECK(cs.bpm==bpm&&cfm.bpm==bpm&&cfa_bpm()==bpm,"unlocked TEMPO knob controls transport and live ARP");
 }
 static void manual_continue(int idle_clock) {
@@ -114,9 +114,9 @@ int main(int argc,char **argv) {
         web_boot(); pump(2000);
         tap(EMU_B_GLO); turn(EMU_E_SELECT,1); turn(EMU_E_K1,1); turn(EMU_E_K2,1);
         CHECK(cs.clock_in==1&&cfp_cfg.clock_in&&cs.midi_out,"panel selects CLOCK In and MIDI Out");
-        tap(EMU_B_HOME); tempo(120); tap(EMU_B_SEQ); turn(EMU_E_SELECT,1); tap(EMU_B_SEQ);
+        { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tempo(120); tap(EMU_B_SEQ); turn(EMU_E_SELECT,1); tap(EMU_B_SEQ);
         CHECK(cu.scr==SCR_DRUM,"panel selects rhythm page");
-        tap(EMU_B_HOME); pump(1800);
+        { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } pump(1800);
         CHECK(cfs_saved==cfs_fnv(&cs,sizeof cs),"normal autosave completed");
         FILE *f=fopen(argv[2],"wb"); if (!f) return 3;
         CHECK(fwrite(web_flash(),1,WEB_FLASH_SIZE,f)==WEB_FLASH_SIZE,"full saved flash written"); fclose(f);
@@ -157,7 +157,7 @@ int main(int argc,char **argv) {
     CHECK(dmp.t<=1&&drum_ons>on,"first F8 sounds the Start downbeat");
     clocks(90); pump(1300); rt(0xfc); pump(4);
     stopped(600,"DAW Stop with continuing F8");
-    tap(EMU_B_ARP); turn(EMU_E_SELECT,-(int)cu.page[SCR_ARP]); turn(EMU_E_K1,1); tap(EMU_B_HOME);
+    tap(EMU_B_ARP); turn(EMU_E_SELECT,-(int)cu.page[SCR_ARP]); turn(EMU_E_K1,1); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }
     web_keys((1u<<7)|(1u<<11)|(1u<<14)); pump(40);
     CHECK(cfa_k.n>0,"actual C-major keys reach live ARP");
     live_arp(1200,"live ARP under DAW pause");

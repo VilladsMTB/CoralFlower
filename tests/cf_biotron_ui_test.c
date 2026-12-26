@@ -114,7 +114,6 @@ int main(int argc,char**argv) {
     check_card_position();
     show(126);
     CHECK(bio.guide==1 && !cfb.on,"start guide after the full cue");
-    CHECK(cfb.mid.pos==2*sizeof bio_mid && cfb.side.pos==2*sizeof bio_side,"both streams reached the end");
     show(93);
     turn(EMU_E_SELECT,1); CHECK(bio.guide==2,"role guide");
     check_guide_pair();

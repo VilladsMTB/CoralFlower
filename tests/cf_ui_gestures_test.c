@@ -222,7 +222,7 @@ static void undo_or_redo(void)
 
 static void open_rhythm_page(void)
 {
-    tap_button(EMU_B_HOME);
+    { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     tap_button(EMU_B_SEQ);
     turn_knob(EMU_E_SELECT, 1);
     tap_button(EMU_B_SEQ);
@@ -408,7 +408,7 @@ static void check_ten_patterns(void)
 
     /* On HOME the transport can resume a different selection from the last
      * editor page. Opening SEQ must follow it, including a song in progress. */
-    tap_button(EMU_B_HOME);
+    { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     for (unsigned song = 0; song < 2; song++) {
         squ.pat = 8;
         sqk.song = 0;
@@ -423,7 +423,7 @@ static void check_ten_patterns(void)
               "SEQ opens on the playing pattern or SONG");
         CHECK(song ? sqk.song : sqk.last == 9, "opening the editor preserves the next PLAY");
         tap_button(EMU_B_PLAY);
-        tap_button(EMU_B_HOME);
+        { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     }
 }
 

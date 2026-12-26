@@ -163,7 +163,7 @@ static void locate(void) {
     CHECK(sqp.slot==0 && sqp.t==0, "Start overrides previous SPP and resets to beginning");
 }
 static void rhythm(void) {
-    setup(); tap(EMU_B_HOME); tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
+    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
     CHECK(cu.scr==SCR_DRUM, "rhythm page selected through panel");
     rt(0xfa); drain();
     CHECK(dmp.on && dmp.t==0, "Start arms selected rhythm");
@@ -217,7 +217,7 @@ static void arpeggio(void) {
     CHECK(cfa_sq[0].idx==9 && cfa_sq[1].idx==9, "CHORDS/LAYER arps share quarter-beat boundaries");
     rt(0xfc); drain();
     CHECK(!cfa_sq[0].cur && !cfa_sq[1].cur, "Stop releases both track arps");
-    tap(EMU_B_HOME); cu.arp_on=1; cf_send_config(); web_step(20);
+    { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } cu.arp_on=1; cf_send_config(); web_step(20);
     web_keys(1u<<7); web_step(40);
     rt(0xfa); drain(); start=web_ms()+10;
     for(unsigned p=0;p<=48;p++) clock_at(start+(p*2000+36)/72);
@@ -291,7 +291,7 @@ static void switch_without_source(void) {
 }
 
 static void rhythm_to_recording(void) {
-    setup(); tap(EMU_B_HOME); tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
+    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
     rt(0xfa); drain();
     unsigned start=web_ms()+10;
     clock_at(start);
@@ -308,7 +308,7 @@ static void rhythm_to_recording(void) {
 }
 
 static void lost_rhythm_start(void) {
-    setup(); tap(EMU_B_HOME); tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
+    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
     rt(0xfa); drain(); unsigned start=web_ms()+10;
     for(unsigned p=0;p<=10;p++) clock_at(start+(p*500+12)/24);
     web_step(500);

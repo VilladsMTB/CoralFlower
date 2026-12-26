@@ -82,12 +82,26 @@ static void shot(const char *path)
     assert(!fclose(f));
 }
 
+/* Custom Edition keeps the USB choice in two bits of cs.seq_hint and starts in Computer: nothing else of the
+ * settings may move with it, and these scenarios begin where 8.1 did, in Auto */
+static int same_settings(const cf_set_t *was)
+{
+    cf_set_t a = *was, b = cs;
+    a.seq_hint &= 0x3Fu; b.seq_hint &= 0x3Fu;
+    return !memcmp(&a, &b, sizeof a);
+}
+static void start_in_auto(void)
+{
+    assert(cf_usb_host_mode() == CF_USB_COMPUTER && !cf_usb_host_wanted() && !(cs.seq_hint >> 6));
+    cf_usb_host_set(CF_USB_AUTO);
+}
+
 #ifndef CF_USB_HOST_TEST_MAIN
 #define CF_USB_HOST_TEST_MAIN main
 #endif
 int CF_USB_HOST_TEST_MAIN(int argc, char **argv)
 {
-    assert(argc >= 2); web_boot(); web_step(1600);
+    assert(argc >= 2); web_boot(); web_step(1600); start_in_auto();
     assert(cf_usb_host_mode() == CF_USB_AUTO && !cf_usb_host_wanted());
     if (!strcmp(argv[1], "ui")) {
         cf_set_t before = cs;
@@ -99,7 +113,7 @@ int CF_USB_HOST_TEST_MAIN(int argc, char **argv)
         usb.config = 0;
         assert(!strcmp(cf_usb_host_status(), "Looking for keyboard"));
         turn(EMU_E_K1, 1);
-        assert(cf_usb_host_mode() == CF_USB_KEYBOARD && cf_usb_host_wanted() && !memcmp(&before, &cs, sizeof cs));
+        assert(cf_usb_host_mode() == CF_USB_KEYBOARD && cf_usb_host_wanted() && same_settings(&before) && cs.seq_hint >> 6 == 2u);
         cf_knob_t info; ui_knob_info(0, &info);
         assert(!strcmp(info.name, "USB") && !strcmp(info.val, "Keyboard"));
         shot(argc > 2 ? argv[2] : NULL);
@@ -113,7 +127,7 @@ int CF_USB_HOST_TEST_MAIN(int argc, char **argv)
             assert(!fclose(f));
         }
         turn(EMU_E_K1, -1);
-        assert(!cf_usb_host_wanted() && !memcmp(&before, &cs, sizeof cs));
+        assert(!cf_usb_host_wanted() && same_settings(&before) && cs.seq_hint >> 6 == 1u);
         assert(cf_usb_host_mode() == CF_USB_AUTO);
         ui_knob_info(0, &info); assert(!strcmp(info.val, "Auto"));
         turn(EMU_E_K1, -1);
@@ -127,7 +141,7 @@ int CF_USB_HOST_TEST_MAIN(int argc, char **argv)
         assert(report[0] == 2 && report[198] == 3 && report[200] == CF_USB_COMPUTER && !report[201]);
         turn(EMU_E_K1, -1); assert(cf_usb_host_mode() == CF_USB_COMPUTER);
         turn(EMU_E_K1, 1); assert(cf_usb_host_mode() == CF_USB_AUTO);
-        assert(!memcmp(&before, &cs, sizeof cs));
+        assert(same_settings(&before));
         turn(EMU_E_SELECT, GLO_RESET - GLO_OTG);
         assert(cf_reset_page());
         puts("PASS USB UI: panel navigation, Computer < Auto < Keyboard, default Auto, settings and Reset preserved");

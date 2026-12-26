@@ -104,11 +104,11 @@ int main(int argc,char **argv)
     tap(EMU_B_SEQ);tap(EMU_B_SEQ);tap(EMU_B_EDIT);
     web_keys(1u<<7);pump(40);web_keys(0);pump(100);
     CHECK(sq_st.pat[0].nev==1,"panel creates an audible stored pattern before testing frozen transport");
-    tap(EMU_B_HOME);
-    if(rhythm){tap(EMU_B_SEQ);web_enc(EMU_E_SELECT,1);pump(40);tap(EMU_B_SEQ);tap(EMU_B_HOME);}
+    { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }
+    if(rhythm){tap(EMU_B_SEQ);web_enc(EMU_E_SELECT,1);pump(40);tap(EMU_B_SEQ);{ if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }}
     CHECK((cft_target&3u)==(rhythm?2u:1u),"panel selects requested pattern/rhythm PLAY target");
     tap(EMU_B_GLO);web_enc(EMU_E_SELECT,1);pump(40);web_enc(EMU_E_K2,1);pump(40);
-    tap(EMU_B_HOME);tap(EMU_B_ARP);web_enc(EMU_E_K1,1);pump(40);tap(EMU_B_HOME);
+    { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }tap(EMU_B_ARP);web_enc(EMU_E_K1,1);pump(40);{ if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }
     cs.bpm=120;cs.arp.rate=6;cs.arp.gate=50;cs.arp.swing=50;cs.bass_on=0;cs.midi_out=1;
     cf_send_config();cf_send_metro();pump(40);
     CHECK(cfa_k.on&&cs.clock_in==1&&cfp_cfg.clock_in,"panel enabled ARP and CLOCK In");
