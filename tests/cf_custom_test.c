@@ -572,6 +572,15 @@ static void stumbles(void)
     web_step(40);
     CHECK(ui_hand() == CFX_H_TIDE && !cs.chord.octave, "both OCT later: Tide stays");
     ui_hand_set(CFX_H_BLOOM);
+    button(EMU_B_PLAY);
+    web_step(500);
+    CHECK(cf_sn.running, "the beat runs");
+    web_buttons(1u << EMU_B_OCTDN | 1u << EMU_B_OCTUP);
+    web_step(40);
+    web_buttons(0);
+    web_step(200);
+    CHECK(!cf_sn.running && !cf_sn.sq_on && !cf_sn.dm_on, "both OCT: that stops too");
+    web_step(2500);
     web_step(3000);
     /* a high pass turned right up let nothing through */
     button(EMU_B_FX);
