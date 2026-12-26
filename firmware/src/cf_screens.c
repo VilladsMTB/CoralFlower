@@ -574,7 +574,8 @@ static void draw_pop_bloom(void)
             fb_rect(m > 0 ? cx : cx - a * 22 / CFX_BLOOM_MAX, y + 80, a * 22 / CFX_BLOOM_MAX, 3, C_ACC(1));
         fb_rect(cx - 1, y + 77, 2, 9, FL_INK);
     }
-}static void draw_popup(void)
+}
+static void draw_popup(void)
 {
     switch (cu.pop) {
     case POP_SOUND_CHORD: draw_pop_sound(CF_PART_CHORD); break;

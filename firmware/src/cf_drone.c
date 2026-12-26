@@ -76,7 +76,8 @@ static const struct { const char *name; uint8_t v[DV_N]; } DRN_SCENE[DRN_NSCENE]
     {"Dream",       {40, 65, 70, 0,   4, DT_CHOIR,      2, 1,   80, 40, 20, 80,  DL_AUTO,     0, 40, 0,  5, 20, 1, 100}},
 };
 #define DRN_NWAVE 8                              /* rings on their way out */
-#define DRN_MOTIF 6static struct {
+#define DRN_MOTIF 6
+static struct {
     uint8_t ready, on, page, scene, morph;
     uint8_t own, help, used;                     /* the notes are the player's; GLO's card is up; something was set */
     uint8_t v[DV_N];                             /* the knobs */
@@ -478,7 +479,8 @@ static void drn_trip(void)                       /* JOURNEY: all of them to anot
         }
     }
     dru.trip = cu.now + SEC[j] * 1000u;
-}static void drn_beat(void)                       /* PULSE: in time with the tempo, and with the beat while something runs */
+}
+static void drn_beat(void)                       /* PULSE: in time with the tempo, and with the beat while something runs */
 {
     static const uint8_t EIGHTHS[6] = {0, 0, 4, 2, 1, 0};
     uint32_t p = dru.v[DV_PULSE] % 6u, ms;
@@ -1268,7 +1270,8 @@ static void drn_garden(int t)
         drf_dot(x, y - 1, FL_INK);
         drf_dot(x, y, FL_BG);
     }
-}static void drn_stars(int cx, int cy, int y1)    /* the sparks: out through it all */
+}
+static void drn_stars(int cx, int cy, int y1)    /* the sparks: out through it all */
 {
     int i, j;
     for (i = 0; i < DRN_NSEEN; i++) {
