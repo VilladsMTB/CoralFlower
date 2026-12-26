@@ -40,14 +40,20 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
   - *Chords:* CHORD, SOUND (six), JOURNEY (it travels to other chords by itself: Slow, Medium, Fast; Follow goes along
     with the chords you play on HOME), PULSE (it beats with the tempo).
   - *Sound:* WIDE, SUB (an octave below), WIND, SPARKS (how loud it sings).
-  - *Picture:* LOOK (Rings, Tunnel, Kaleido, Lava, Ridges, Galaxy, Petals or Auto), COLOR, SPEED, VIEW.
+  - *Picture:* LOOK (Rings, Tunnel, Kaleido, Lava, Ridges, Galaxy, Petals or Auto), COLOR (Mood goes from cool to hot
+    with the music), SPEED, VIEW.
   - *Life:* BEAT (a soft drum tuned to the drone: Heart, Taiko, Frame, Dust or Ritual), BUSY (soft strokes between),
-    MELODY (single Sparks, Phrases or an Arp), GARDEN (how overgrown the picture gets while it rings).
+    MELODY (single Sparks, Phrases or an Arp), GARDEN (how overgrown the picture may get).
 
   What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often
   over a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
 
-  Leave it alone for seven seconds and the picture fills the screen; touch anything and the keys are back (VIEW turns
+  The flower is the middle of the picture: the notes' rings and their lights orbit it, passing behind it and in front.
+  The garden lives on the music: a quiet drone grows about half of it, in cool colours; strokes, melodies and what you
+  play bring more flowers, wind, petals and butterflies, and warmer colours. Each stroke sends a light up the vines, and
+  each new chord changes the flowers' colours from the ground up.
+
+  Leave it alone for seven seconds and the picture grows over the screen; touch anything and the keys are back (VIEW turns
   that off). Press HOME and it rings on, so you can play over it: the keys whose notes the drone holds have their
   letters in its flower's colour, and light up in it when you play them. OCT- and OCT+ move it by octaves; both together
   stop everything. It is as you left it after a power-off, but silent.
