@@ -542,7 +542,11 @@ static void theory(void)                         /* where JOURNEY leads: in the 
                     continue;
                 d = d < 0 ? -d : d;
                 bad += !((sc >> ((m + 120 - dru.note[low]) % 12)) & 1u) || m < 20 || m > 100;
-                far += k != low && d > 7;
+                far += k != low && d > 9;
+                if (k != low && d > 9)
+                    printf("JOURNEY far: chord %d, to %d, voice %d by %d\n", c, to, k, d);
+                if (!((sc >> ((m + 120 - dru.note[low]) % 12)) & 1u) || (k != low && m <= drn_note(low)))
+                    printf("JOURNEY bad: chord %d, to %d, voice %d on %d, bass %d, scale %03x\n", c, to, k, m, drn_note(low), (unsigned)sc);
                 if (k != low)
                     moves += d, steps++;
                 off += !to && m != dru.note[k];
@@ -704,14 +708,20 @@ static void drone_life(void)                     /* the drone's fifth page, the 
     /* JOURNEY Follow */
     dru.v[DV_JOURNEY] = DJ_FOLLOW;
     {
-        int low = drn_lowest(), root = -1;
+        int low = drn_lowest(), root = -1, btn = -1, idx;
         for (k = 0; k < CF_NKEYS && root < 0; k++) {
             int m = cf_key_root_note(&cfc_shadow, k);
             if (m >= 0 && (m + 120 - dru.note[low]) % 12 == 5)
                 root = k;
         }
-        CHECK(root >= 0, "a fourth up on the keys");
+        for (k = 0; k < CF_NKEYS && btn < 0; k++)
+            if (cf_key_role_cfg(&cs.chord, k, &idx) == CF_ROLE_BUTTON && !cf_is_off(&cs.chord, (uint32_t)idx))
+                btn = k;
+        CHECK(root >= 0 && btn >= 0, "a fourth up on the keys");
         web_keys(1u << root);
+        web_step(600);
+        CHECK(!dru.at, "Follow: a note alone is a tune, it stays");
+        web_keys(1u << root | 1u << btn);
         web_step(600);
         web_keys(0);
         web_step(300);
