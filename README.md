@@ -26,19 +26,31 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
   it; left, it closes and darkens. In the middle your effects are as you set them.
 - **Bloom, Tide and Echo together:** a turn of ALGORITHM shows them side by side. While they are up, OCT- and OCT+
   pick which one ALGORITHM turns: Bloom, Tide (slow or fast movement), Echo (long or short) or All. Each stays where
-  you leave it, so they sound together.
+  you leave it, so they sound together. Echo clicks to note values (1/32, 1/16T and 1/16 to the left; 1/8, 1/8 dotted
+  and 1/4 to the right) and follows the tempo; a mark in the panel shows which one it is on.
+- **Which chord is it?** Press SEL twice (once in Keys). The keys are a piano: press notes and the screen names the
+  chord they make, with each note's degree and the chord's other name if it has one. Press a note again to take it
+  out; SELECT clears. The other way round, the knobs ask for a chord (ROOT, TYPE, ADD, INV) and its keys light up. It
+  is only a help: your chord buttons stay as they are. In Keys, HOME names the chords you play too.
 - **ALGORITHM can be something else** in GLO > Layout > ALGO: Theme, Color, Backdrop or Tempo.
 - **Drone:** hold HOME on the main screen for a player that keeps itself going. PLAY starts and stops it; a key adds a
   note or takes it away, up to four. PRESETS turns through ten scenes, a sound and a picture together; REC rolls the
   dice; GLO shows the help. SELECT turns the knobs' pages:
-  - *Play:* TONE, MOTION (how it breathes), WANDER (how often it changes a note or drops a spark), LEVEL.
-  - *Chords:* CHORD, SOUND (six), JOURNEY (it travels to other chords by itself), PULSE (it beats with the tempo).
-  - *Sound:* WIDE, SUB (an octave below), WIND, SPARKS.
+  - *Play:* TONE, MOTION (how it breathes), WANDER (how often it changes a note or sings), LEVEL.
+  - *Chords:* CHORD, SOUND (six), JOURNEY (it travels to other chords by itself: Slow, Medium, Fast; Follow goes along
+    with the chords you play on HOME), PULSE (it beats with the tempo).
+  - *Sound:* WIDE, SUB (an octave below), WIND, SPARKS (how loud it sings).
   - *Picture:* LOOK (Rings, Tunnel, Kaleido, Lava, Ridges, Galaxy, Petals or Auto), COLOR, SPEED, VIEW.
+  - *Life:* BEAT (a soft drum tuned to the drone: Heart, Taiko, Frame, Dust or Ritual), BUSY (soft strokes between),
+    MELODY (single Sparks, Phrases or an Arp), GARDEN (how overgrown the picture gets while it rings).
+
+  What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often
+  over a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
 
   Leave it alone for seven seconds and the picture fills the screen; touch anything and the keys are back (VIEW turns
-  that off). Press HOME and it rings on, so you can play over it. OCT- and OCT+ move it by octaves; both together stop
-  everything. It is as you left it after a power-off, but silent.
+  that off). Press HOME and it rings on, so you can play over it: the keys whose notes the drone holds have their
+  letters in its flower's colour, and light up in it when you play them. OCT- and OCT+ move it by octaves; both together
+  stop everything. It is as you left it after a power-off, but silent.
 - **M and m7 held together** make a dominant seventh (G7), which had no button.
 - **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Layout.
 - **Small things put right:** a note held while EDIT opened no longer hangs; a pattern's chords stay the same when the
