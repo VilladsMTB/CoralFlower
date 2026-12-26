@@ -260,7 +260,7 @@ static int drn_steps(int m, int d, int (*ok)(int))   /* d steps from m through w
             m += s;
     return m;
 }
-/* a note over the harmony, at the audio side's tick t (now, or a little ahead so it falls on the beat) */
+/* a note over the harmony, at the audio side's tick at (now, or a little ahead so it falls on the beat) */
 static void drn_spark(int m, uint32_t at)
 {
     uint32_t s = dru.nsp % DRN_NSPARK, i = dru.nsp % DRN_NSEEN;
@@ -354,7 +354,7 @@ static int drn_apart(int a, int b)               /* what two voices so far from 
     int d = a > b ? a - b : b - a;
     return d < 2 ? 300 : d == 13 ? 24 : d % 12 == 0 ? 6 : 0;
 }
-/* the harmony to the chord on t semitones over home (third: 3 or 4, 0 the scale's), each voice the shortest way: a
+/* the harmony to the chord on at semitones over home (third: 3 or 4, 0 the scale's), each voice the shortest way: a
  * note both chords have stays, the others go a step or two, none doubled or rubbing, no thirds down in the mud. The
  * bass takes the root, or stays at home under a chord that has it: a pedal point, what a drone was from the start. The
  * chord has what the harmony has: fifths stay open, a third gets one, a colour a ninth and a seventh */
@@ -643,6 +643,8 @@ static void drn_tick(void)                       /* once a frame, on every scree
         drn.low = (uint8_t)low;
     drn.sub = dru.on ? dru.v[DV_LEVEL] * dru.v[DV_SUB] * 9 / 10 : 0;
     drn.wind = dru.on ? dru.v[DV_LEVEL] * dru.v[DV_WIND] * (70 + (fl_fsin((int32_t)(dru.ph / 1900u & 1023u)) >> 9)) / 100 : 0;
+    if (dru.on && dru.v[DV_WANDER] && (int32_t)(dru.next - cu.now) > (int32_t)((24000u - dru.v[DV_WANDER] * 210u) * 14u / 10u))
+        dru.next = cu.now + 1000u;               /* (WANDER went up, by hand, a scene or the dice: not the old wait) */
     if (!dru.on || (int32_t)(cu.now - dru.next) < 0)
         return;
     if (!dru.v[DV_WANDER]) {
@@ -819,6 +821,8 @@ static void drn_knob_turn(int k, int d)
             drn_start();
         } else if (i == DV_SOUND)
             dru.morph = 20;
+        else if (i == DV_MELODY)                 /* (heard at once) */
+            dru.mleft = 0, dru.next = cu.now + 400u;
         else if (i == DV_LOOK)
             dru.fade = 0;
         return;
