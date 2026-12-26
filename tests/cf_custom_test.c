@@ -155,6 +155,7 @@ static void keys_mode(void)
     button(EMU_B_GLO);
     button(EMU_B_HOME);
     CHECK(cu.scr == SCR_HOME && cs.chord.keys, "HOME from another screen only goes home");
+    web_step(700);
     button(EMU_B_HOME);
     CHECK(!cs.chord.keys && cs.chord.algo == CF_ALG_TOP_LOCK, "HOME again: chords, the layout as it was");
     web_buttons(1u << EMU_B_OCTDN | 1u << EMU_B_OCTUP);
@@ -416,7 +417,8 @@ static void drone(void)                          /* HOME held: the drone */
     page(1);
     turn(EMU_E_K1, 1);
     CHECK(!dru.own, "CHORD: a harmony picked");
-    turn(EMU_E_K3, 5);
+    for (i = 0; i < 5; i++)
+        turn(EMU_E_K3, 1);
     CHECK(dru.v[DV_JOURNEY] == 3, "JOURNEY: Fast");
     dru.v[DV_WANDER] = 100;
     dru.v[DV_SPARKS] = 100;
@@ -433,7 +435,8 @@ static void drone(void)                          /* HOME held: the drone */
         }
     }
     CHECK((uint8_t)(dru.nsp - sparks) >= 4 && moved && took && !bad, "sparks fall, notes move, the lit keys follow");
-    turn(EMU_E_K3, -5);
+    for (i = 0; i < 5; i++)
+        turn(EMU_E_K3, -1);
     web_step(200);
     CHECK(!dru.shift, "Stay: home again");
     dru.v[DV_WANDER] = 0;
@@ -556,6 +559,19 @@ static void stumbles(void)
     web_buttons(0);
     web_step(40);
     CHECK(ui_hand() == CFX_H_BLOOM && !cs.chord.octave, "both OCT: the choice stays");
+    /* an effect picked long ago is not taken back by them */
+    web_step(1500);
+    turn(EMU_E_ALGO, 1);
+    turn(EMU_E_ALGO, -1);
+    button(EMU_B_OCTUP);
+    CHECK(ui_hand() == CFX_H_TIDE, "OCT+ under the panel: Tide");
+    web_step(3000);
+    web_buttons(1u << EMU_B_OCTDN | 1u << EMU_B_OCTUP);
+    web_step(40);
+    web_buttons(0);
+    web_step(40);
+    CHECK(ui_hand() == CFX_H_TIDE && !cs.chord.octave, "both OCT later: Tide stays");
+    ui_hand_set(CFX_H_BLOOM);
     web_step(3000);
     /* a high pass turned right up let nothing through */
     button(EMU_B_FX);
