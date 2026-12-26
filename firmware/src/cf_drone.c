@@ -66,13 +66,13 @@ static uint32_t drn_inc(int m)
 }
 
 /* the two waves TONE goes between. A new sound comes in over some frames, a part of the way each */
-static int32_t drn_raw(const uint8_t *a, uint32_t i)
+static int32_t drn_raw(const uint8_t *a, uint32_t p)
 {
     int32_t v = 0;
     uint32_t h;
     for (h = 1; h <= DRN_NHARM; h++)
         if (a[h - 1u])
-            v += (osc_sine((i * h << 24) + (h * h * 397u << 20)) * a[h - 1u]) >> 8;
+            v += (osc_sine(p * h + (h * h * 397u << 20)) * a[h - 1u]) >> 8;
     return v;
 }
 static void drn_waves(void)
@@ -83,18 +83,20 @@ static void drn_waves(void)
         return;
     for (w = 0; w < 2u; w++) {
         const uint8_t *a = w ? t->bright : t->dark;
+        int16_t *to = w ? drn.bright : drn.dark;
+        uint32_t n = w ? 128u : 64u, sh = w ? 25u : 26u;
         int32_t top = 1;
-        for (i = 0; i < 256u; i++) {
-            int32_t v = drn_raw(a, i);
+        for (i = 0; i < n; i++) {
+            int32_t v = drn_raw(a, i << sh);
             v = v < 0 ? -v : v;
             top = v > top ? v : top;
         }
         top = top / 64 + 1;
-        for (i = 0; i < 256u; i++) {
-            int32_t v = drn_raw(a, i) * 187 / top;   /* (its peak just under 12000) */
-            drn.wt[w][i] = (int16_t)(drn.wt[w][i] + (v - drn.wt[w][i]) / (int32_t)dru.morph);
+        for (i = 0; i < n; i++) {
+            int32_t v = drn_raw(a, i << sh) * 187 / top;   /* (its peak just under 12000) */
+            to[i] = (int16_t)(to[i] + (v - to[i]) / (int32_t)dru.morph);
         }
-        drn.wt[w][256] = drn.wt[w][0];
+        to[n] = to[0];
     }
     dru.morph--;
 }

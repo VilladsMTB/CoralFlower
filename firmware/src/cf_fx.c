@@ -757,7 +757,7 @@ static void cf_boot_note(void)
 #define DRN_N 4
 #define DRN_NSPARK 4
 static struct {
-    int16_t wt[2][257];                          /* one cycle, dark and bright (cf_drone.c drn_waves) */
+    int16_t dark[65], bright[129];               /* one cycle (cf_drone.c drn_waves); the dark has 4 harmonics at most */
     struct {
         volatile int32_t inc[2], gain, bright;   /* asked for: the pitches, the level (Q15), the mix (0..256) */
         uint32_t p[2];
@@ -771,10 +771,10 @@ static struct {
         int32_t e, a;                            /* its level on the way down (Q15), its attack */
     } s[DRN_NSPARK];
 } drn __attribute__((section(".pool")));
-static inline int32_t drn_osc(const int16_t *w, uint32_t p)
+static inline int32_t drn_osc(const int16_t *w, uint32_t p, uint32_t s)   /* s: 26 the dark wave, 25 the bright */
 {
-    int32_t a = w[p >> 24], b = w[(p >> 24) + 1u];
-    return a + (((b - a) * (int32_t)(p >> 16 & 255u)) >> 8);
+    int32_t a = w[p >> s], b = w[(p >> s) + 1u];
+    return a + (((b - a) * (int32_t)(p >> (s - 8u) & 255u)) >> 8);
 }
 static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
 {
@@ -801,9 +801,9 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
         t = drn.v[k].t >> 8;
         g >>= 8;
         for (i = 0; i < n; i++) {
-            int32_t a = drn_osc(drn.wt[0], p0), b = drn_osc(drn.wt[0], p1);
-            a += ((drn_osc(drn.wt[1], p0) - a) * t) >> 8;
-            b += ((drn_osc(drn.wt[1], p1) - b) * t) >> 8;
+            int32_t a = drn_osc(drn.dark, p0, 26), b = drn_osc(drn.dark, p1, 26);
+            a += ((drn_osc(drn.bright, p0, 25) - a) * t) >> 8;
+            b += ((drn_osc(drn.bright, p1, 25) - b) * t) >> 8;
             l[i] += (((a * 5 + b * 3) >> 3) * g) >> 15;
             r[i] += (((a * 3 + b * 5) >> 3) * g) >> 15;
             p0 += (uint32_t)f0;
