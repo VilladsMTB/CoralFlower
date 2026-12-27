@@ -271,7 +271,20 @@ typedef struct {
     uint8_t stage[4];                            /* 0 off, 1 attack, 2 hold, 3 decay / sustain, 4 release */
     uint8_t live;
 } va_voice_t;
+#if defined(CF_CHORD_POLY) && CF_NTAIL
+/* the chords and the tail have CF_CHORD_POLY voices each, the bass and the LAYER CF_PART_POLY (voice.c caps them) */
+_Static_assert(VA_NPART == 3u && VA_NSLOT == 4u, "the voices' shares");
+static va_voice_t va_vs[2u * (CF_CHORD_POLY + CF_PART_POLY)] __attribute__((section(".pool")));
+static uint32_t va_vs_n(uint32_t tr) { return tr % VA_NPART ? CF_PART_POLY : CF_CHORD_POLY; }
+static va_voice_t *va_vs_of(uint32_t tr)
+{
+    return &va_vs[tr % VA_NPART ? 2u * CF_CHORD_POLY + (tr - 1u) * CF_PART_POLY : tr ? CF_CHORD_POLY : 0u];
+}
+#else
 static va_voice_t va_vs[VA_NSLOT][VA_POLY] __attribute__((section(".pool")));   /* (its cap: VA_POLY voices) */
+static uint32_t va_vs_n(uint32_t tr) { (void)tr; return VA_POLY; }
+static va_voice_t *va_vs_of(uint32_t tr) { return va_vs[tr]; }
+#endif
 
 static const uint8_t VA_MACRO[8] = {VA_CUT, VA_RES, VA_FENV, VA_DRIVE, VA_OMIX, VA_DETUNE, VA_ENV(0, VE_ATK),
                                     VA_ENV(0, VE_REL)};
@@ -510,6 +523,39 @@ static const uint8_t VAP_REESE[] = {OSC(0, SAW, 70, 0, -14), OSC(1, SAW, 70, 0, 
     FLT(LP, 50, 16, 10), VA_DRIVE, 30, ENV1(2, 90, 120, 50), LFO(0, 34, 0, 127, 0), LFO(1, 26, 1, 127, 0),
     M_(0, VS_LFO1, VD_CUT, 8), M_(1, VS_LFO1 + 1, VD_PIT1, 2), 0xFF};
 
+/* Custom Edition's. FELT PIANO: a triangle and a soft saw a few cents off, the hammer's felt a breath of brown noise, the
+ * octave gone in a tenth of a second, dull soon and long to die. KALIMBA: a tine, its overtone two octaves up a quick
+ * ping, the thumb. MUSIC BOX: an octave up, two combs beating, the pin's clang (OSC 3 x 4). HARMONIUM: thin reeds four
+ * wide, the bellows moving. SINGING BOWL: two sines 8 cents apart beat slowly; OSC 3 x 4 rings at 2.7 and 5 times the
+ * pitch, a bowl's own overtones (3.86 -+ 1.15). BAMBOO: a breathy flute, its vibrato coming late. BOOM BASS: a sine that
+ * falls into its note, driven so a small speaker has it too */
+static const uint8_t VAP_FELT[] = {OSC(0, TRI, 96, 0, 0), OSC(1, SAW, 36, 0, 4), OSC(2, SIN, 0, 12, 0),
+    O_(3, WAVE), VN_BROWN, MODE(3, NOISE), O_(3, LEVEL), 0, O_(3, KTRK), 0,
+    FLT(LP, 50, 0, 24), VA_FKTRK, 90, ENV1(12, 112, 0, 80), ENV2(0, 86, 0, 76), ENV3(0, 70, 0, 50),
+    E_(3, ATK), 0, E_(3, DEC), 56, E_(3, SUS), 0, E_(3, REL), 40, VA_VEL, 100,
+    M_(0, VS_VEL, VD_CUT, 18), M_(1, VS_ENV1 + 2, VD_LVL1 + 2, 26), M_(2, VS_ENV1 + 3, VD_LVL1 + 3, 40), 0xFF};
+static const uint8_t VAP_KALIMBA[] = {OSC(0, SIN, 104, 0, 0), OSC(1, SIN, 0, 24, 28),
+    O_(3, WAVE), VN_WHITE, MODE(3, NOISE), O_(3, LEVEL), 0, O_(3, KTRK), 0,
+    FLT(LP, 98, 0, 0), ENV1(0, 98, 0, 88), ENV3(0, 68, 0, 50), E_(3, ATK), 0, E_(3, DEC), 36, E_(3, SUS), 0,
+    E_(3, REL), 20, VA_VEL, 90, M_(0, VS_ENV1 + 2, VD_LVL1 + 1, 28), M_(1, VS_ENV1 + 3, VD_LVL1 + 3, 22), 0xFF};
+static const uint8_t VAP_MUSICBOX[] = {OSC(0, SIN, 80, 12, -3), OSC(1, SIN, 46, 12, 4), OSC(2, SIN, 0, 24, 34),
+    OSC(3, SIN, 0, 7, 10), VA_RING4, 1, FLT(LP, 120, 0, 0), ENV1(0, 104, 0, 100), ENV3(0, 72, 0, 60), VA_VEL, 80,
+    LFO(0, 40, 0, 127, 0), M_(0, VS_ENV1 + 2, VD_LVL1 + 3, 32), M_(1, VS_LFO1, VD_PAN, 12), 0xFF};
+static const uint8_t VAP_HARMONIUM[] = {OSC(0, PWM, 56, 0, -5), O_(0, SHAPE), 90, OSC(1, SAW, 46, 0, 6),
+    OSC(2, SAW, 30, 12, -4), OSC(3, SQR, 34, -12, 0), O_(3, SHAPE), 40, FLT(LP, 82, 8, 4), VA_FKTRK, 70, VA_FSPREAD, 30,
+    ENV1(58, 90, 120, 66), ENV2(66, 90, 100, 66), VA_VEL, 30, LFO(0, 38, 0, 127, 0), LFO(1, 82, 0, 40, 88),
+    M_(0, VS_LFO1, VD_CUT, 4), M_(1, VS_LFO1 + 1, VD_LVL1, 4), 0xFF};
+static const uint8_t VAP_BOWL[] = {OSC(0, SIN, 76, 0, -4), OSC(1, SIN, 60, 0, 4), OSC(2, SIN, 0, 23, 38),
+    OSC(3, SIN, 14, 2, 42), VA_RING4, 1, FLT(LP, 116, 0, 0), ENV1(34, 124, 0, 118), ENV3(10, 108, 0, 104), VA_VEL, 70,
+    LFO(0, 30, 0, 127, 0), M_(0, VS_ENV1 + 2, VD_LVL1 + 3, 22), M_(1, VS_LFO1, VD_PAN, 14), 0xFF};
+static const uint8_t VAP_BAMBOO[] = {OSC(0, SIN, 82, 0, 0), MODE(0, MORPH), O_(0, SHAPE), 14, OSC(1, SIN, 30, 12, 0),
+    O_(3, WAVE), VN_WHITE, MODE(3, NOISE), O_(3, LEVEL), 30, O_(3, KTRK), 0,
+    FLT(LP, 74, 20, 10), VA_FKTRK, 100, ENV1(52, 86, 112, 68), ENV2(44, 84, 70, 64), ENV3(0, 72, 0, 50), VA_VEL, 60,
+    LFO(0, 82, 0, 70, 98), M_(0, VS_LFO1, VD_PITCH, 2), M_(1, VS_LFO1, VD_LVL1, 5), M_(2, VS_ENV1 + 2, VD_LVL1 + 3, 14),
+    M_(3, VS_ENV1 + 2, VD_PITCH, -3), 0xFF};
+static const uint8_t VAP_BOOM[] = {OSC(0, SIN, 82, 0, 0), OSC(1, TRI, 24, 0, 0), FLT(LP, 78, 0, 0), VA_DRIVE, 58,
+    ENV1(0, 113, 30, 60), ENV3(0, 58, 0, 30), VA_VEL, 50, M_(0, VS_ENV1 + 2, VD_PITCH, 63), 0xFF};
+
 /* {CUT, RES, FENV, DRIVE, MIX, DTN, ATK, REL}: the macros as the patch has them (cr_va_test checks) */
 static const preset_t VA_PRESETS[] = {
     {"LUSH PAD", {70, 14, 10, 0, 64, 0, 86, 98}, {86, 90, 120, 98}, 0, 0, FX(0, 60, 20, 70), PAT(5)},
@@ -549,13 +595,21 @@ static const preset_t VA_PRESETS[] = {
     {"ACID BASS", {34, 96, 48, 40, 64, 0, 0, 36}, {0, 80, 90, 36}, 0, 1, FX(0, 0, 15, 10), PAT(1)},
     {"WOOD BASS", {50, 10, 30, 0, 64, 0, 0, 50}, {0, 88, 30, 50}, 0, 1, FX(0, 0, 10, 15), PAT(2)},
     {"REESE BASS", {50, 16, 10, 30, 64, 0, 2, 50}, {2, 90, 120, 50}, 0, 1, FX(0, 0, 10, 10), PAT(2)},
+    {"FELT PIANO", {50, 0, 24, 0, 64, 0, 12, 80}, {12, 112, 0, 80}, 0, 0, FX(0, 10, 10, 45), PAT(6)},
+    {"KALIMBA", {98, 0, 0, 0, 64, 0, 0, 88}, {0, 98, 0, 88}, 0, 0, FX(0, 15, 30, 45), PAT(13)},
+    {"MUSIC BOX", {120, 0, 0, 0, 64, 0, 0, 100}, {0, 104, 0, 100}, 0, 0, FX(0, 20, 25, 60), PAT(7)},
+    {"HARMONIUM", {82, 8, 4, 0, 64, 0, 58, 66}, {58, 90, 120, 66}, 0, 0, FX(0, 25, 0, 45), PAT(5)},
+    {"SINGING BOWL", {116, 0, 0, 0, 64, 0, 34, 118}, {34, 124, 0, 118}, 0, 0, FX(0, 15, 20, 80), PAT(7)},
+    {"BAMBOO", {74, 20, 10, 0, 64, 0, 52, 68}, {52, 86, 112, 68}, 0, 0, FX(0, 15, 30, 60), PAT(4)},
+    {"BOOM BASS", {78, 0, 0, 58, 64, 0, 0, 60}, {0, 113, 30, 60}, 0, 1, FX(0, 0, 0, 10), PAT(8)},
 };
 static const uint8_t *const VA_PRESET_EDITS[] = {VAP_LUSH, VAP_WARM, VAP_GLASS, VAP_SLOWSTR, VAP_ENSEMBLE, VAP_BRASS,
     VAP_SOFTBRASS, VAP_POLYKEYS, VAP_PWMKEYS, VAP_CLAV, VAP_SOFTLEAD, VAP_HOLLOW, VAP_BELLS, VAP_SWEEP, VAP_AAH,
     VAP_ORGAN, VAP_SUB, VAP_PUNCH, VAP_RUBBER, VAP_SYNCBASS, VAP_MORPHPAD, VAP_VINYLKEYS, VAP_WIDESTR, VAP_CLOUD,
     VAP_SHIMMER, VAP_BREATH, VAP_TAPESTR, VAP_AURORA, VAP_GLOWPLUCK, VAP_DREAMBELL, VAP_HAZE, VAP_STARKEYS, VAP_PWMPAD,
-    VAP_FATBASS, VAP_ACID, VAP_WOODBASS, VAP_REESE};
-_Static_assert(NELEM(VA_PRESETS) == NELEM(VA_PRESET_EDITS) && NELEM(VA_PRESETS) == 37, "a patch per VA preset");
+    VAP_FATBASS, VAP_ACID, VAP_WOODBASS, VAP_REESE, VAP_FELT, VAP_KALIMBA, VAP_MUSICBOX, VAP_HARMONIUM, VAP_BOWL,
+    VAP_BAMBOO, VAP_BOOM};
+_Static_assert(NELEM(VA_PRESETS) == NELEM(VA_PRESET_EDITS) && NELEM(VA_PRESETS) == 44, "a patch per VA preset");
 #define VA_NPRESETS ((uint32_t)NELEM(VA_PRESETS))
 #undef O_
 #undef E_
@@ -804,7 +858,7 @@ static void va_block(track_t *t)
 static va_voice_t *va_voice(track_t *t, voice_t *v)
 {
     uint32_t tr = va_tr(t), i = (uint32_t)(v - t->v);
-    return tr < VA_NSLOT && i < VA_POLY ? &va_vs[tr][i] : 0;
+    return tr < VA_NSLOT && i < va_vs_n(tr) ? &va_vs_of(tr)[i] : 0;
 }
 
 static void va_note_on(track_t *t, voice_t *v)

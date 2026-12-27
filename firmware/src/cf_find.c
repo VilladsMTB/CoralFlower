@@ -81,6 +81,8 @@ static void fnd_read(uint32_t pcs, int bass, fnd_t *o)   /* pitch classes and th
     if (o->other >= 0)
         o->omask = fnd_mask(pcs, o->other);
 }
+/* have the notes a chord's name: three or more, or a root and its fifth */
+static int fnd_chord(const fnd_t *o) { return o->n >= 3 || (o->mask == 0x81u && o->root == o->bass); }
 static void fnd_spell(int root, uint32_t mask, cf_spell_t *sp)   /* sharps or flats as in the root's own key */
 {
     cf_key_spell(root, (mask >> 3) & 1u ? CF_SC_MINOR : CF_SC_MAJOR, sp);
@@ -161,9 +163,9 @@ static void fnd_turn(int k, int d)               /* the knobs: a chord asked for
     if (o.root >= 0 && k == 0)
         root = wrapi(root + d, 12);
     else if (o.root >= 0 && k == 1)
-        f.type = (uint8_t)clampi(f.type + d, 1, CF_NTYPES - 1);
+        f.type = (uint8_t)(1 + wrapi(f.type - 1 + d, CF_NTYPES - 1));
     else if (o.root >= 0)
-        f.add = CF_ADDS[clampi((add < 0 ? 0 : add) + d, 0, CF_NADDS - 1)];
+        f.add = CF_ADDS[wrapi((add < 0 ? 0 : add) + d, CF_NADDS)];
     fnd.keys = 0;
     add = cf_mask_tones(cf_form_mask(&f), tone);
     for (i = 0; i < add; i++) {

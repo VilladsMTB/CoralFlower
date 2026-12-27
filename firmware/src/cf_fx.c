@@ -169,24 +169,41 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
     return h;
 }
 
-/* Three hands on the whole sound, together or alone (Custom Edition: the ALGORITHM knob turns the one GLO > Layout >
- * ALGO picks; their panel is up a moment after it, and OCT-, OCT+ pick another there, or all three at once):
+/* Four hands on the whole sound, together or alone (Custom Edition: the ALGORITHM knob turns the one GLO > Layout >
+ * ALGO picks; their panel is up a moment after it, and OCT-, OCT+ pick another there):
  *   BLOOM  right it opens: a huge room, a long tail, echoes, a wide chorus. Left it closes: a low pass comes down over
  *          it, to 300 Hz, and the room goes with it
- *   TIDE   movement, the phaser and the chorus: right slow and deep, left a fast flutter
+ *   BREATH all of it swells and ebbs as someone breathing (cf_breath.c has the clock): right deep and slow, left light
+ *          and fast
+ *   TIDE   movement, the phaser and the chorus, and a wave from one side to the other: right slow and deep, left a fast
+ *          flutter
  *   ECHO   the delay, in time with the tempo: right long, with many repeats, left short and tight; on its way it
  *          clicks from one note value to the next (cfx_echo_zone)
  * In the middle the chain is as the player set it. It works on the copy the audio side gets: the settings are never
- * touched, and a power-on starts in the middle */
+ * touched, and a power-on starts in the middle. What the knob asks for is gone to in small steps (cfx_ease), so none is
+ * heard */
 #define CFX_BLOOM_MAX 12
-enum { CFX_H_BLOOM, CFX_H_TIDE, CFX_H_ECHO, CFX_H_N };
+#define CFX_FINE 16                               /* .. so many of them to one of the knob's */
+#define CFX_FULL (CFX_BLOOM_MAX * CFX_FINE)
+enum { CFX_H_BLOOM, CFX_H_TIDE, CFX_H_ECHO, CFX_H_BREATH, CFX_H_N };   /* (the number is what is kept; cf_ui.c UI_ORDER) */
 static int8_t cfx_amt[CFX_H_N];                   /* each -12 .. 12, 0 its middle */
+static int16_t cfx_at[CFX_H_N];                   /* .. where it is on its way there, in 1/16 */
 static void cfx_turn(int h, int d)                /* it rests in the middle: a fast turn does not run through it */
 {
     int was = cfx_amt[h], now = was + d;
     if ((was < 0 && now > 0) || (was > 0 && now < 0))
         now = 0;
     cfx_amt[h] = (int8_t)(now < -CFX_BLOOM_MAX ? -CFX_BLOOM_MAX : now > CFX_BLOOM_MAX ? CFX_BLOOM_MAX : now);
+}
+static int cfx_ease(uint32_t dt)                  /* once a frame: 1 while one of them is on its way */
+{
+    int h, moved = 0;
+    for (h = 0; h < CFX_H_N; h++) {
+        int d = cfx_amt[h] * CFX_FINE - cfx_at[h], s = d * (int)(dt > 120u ? 120u : dt) / 120;
+        cfx_at[h] = (int16_t)(cfx_at[h] + (s ? s : d > 0 ? 1 : d < 0 ? -1 : 0));
+        moved |= d;
+    }
+    return moved != 0;
 }
 /* ECHO's note values from its left end to its right one, by their place in the delay's table (cr_fx.c XF_DIV). One too
  * long for the delay's line at a slow tempo is played at half (xf_delay_times), and named so */
@@ -207,7 +224,8 @@ static const char *cfx_echo_name(void)
            d == 9u ? "1/32." : d == 8u ? "1/16T" : "1/32";
 }
 static volatile uint8_t cfx_div;                  /* the delay follows the tempo: its division + 1, 0: free, in ms */
-static uint8_t cfx_to(uint8_t v, int to, int m) { return (uint8_t)(v + (to - v) * m / CFX_BLOOM_MAX); }
+static int16_t cfx_tide;                          /* TIDE as the ISR has it, in 1/16 */
+static uint8_t cfx_to(uint8_t v, int to, int m) { return (uint8_t)(v + (to - v) * m / CFX_FULL); }
 static uint8_t cfx_toward(uint8_t v, int to, int m) { return v >= to ? v : cfx_to(v, to, m); }   /* (only up) */
 static uint8_t *cfx_wake(cf_fx_t *s, uint32_t e)  /* the effect on; one that was off comes in from nothing */
 {
@@ -218,7 +236,7 @@ static uint8_t *cfx_wake(cf_fx_t *s, uint32_t e)  /* the effect on; one that was
 }
 static void cfx_bloomed(cf_fx_t *s)               /* BLOOM first: TIDE and ECHO add to the room it leaves */
 {
-    int m = cfx_amt[CFX_H_BLOOM], a = m < 0 ? -m : m;
+    int m = cfx_at[CFX_H_BLOOM], a = m < 0 ? -m : m;
     uint8_t *f = s->v[CFX_FILTER], *v;
     if (m > 0) {
         v = cfx_wake(s, CFX_REVERB);
@@ -236,12 +254,12 @@ static void cfx_bloomed(cf_fx_t *s)               /* BLOOM first: TIDE and ECHO 
         if (!((s->on >> CFX_FILTER) & 1u) || f[0])   /* (a high or band pass gives way to it) */
             f[0] = 0, f[1] = 99, f[2] = 10;
         s->on |= 1u << CFX_FILTER;
-        f[1] = (uint8_t)(f[1] * (200 - 13 * a) / 200);
+        f[1] = (uint8_t)(f[1] * (200 * CFX_FINE - 13 * a) / (200 * CFX_FINE));
         f[2] = cfx_toward(f[2], 48, a);
         s->v[CFX_REVERB][2] = cfx_to(s->v[CFX_REVERB][2], 0, a);
         s->v[CFX_DELAY][2] = cfx_to(s->v[CFX_DELAY][2], 0, a);
     }
-    m = cfx_amt[CFX_H_TIDE], a = m < 0 ? -m : m;
+    m = cfx_at[CFX_H_TIDE], a = m < 0 ? -m : m;
     if (m) {
         v = cfx_wake(s, CFX_PHASER);
         v[0] = cfx_to(v[0], m > 0 ? 24 : 78, a);
@@ -252,10 +270,9 @@ static void cfx_bloomed(cf_fx_t *s)               /* BLOOM first: TIDE and ECHO 
         v[1] = cfx_toward(v[1], m > 0 ? 90 : 55, a);
         v[2] = cfx_toward(v[2], 90, a);
     }
-    m = cfx_amt[CFX_H_ECHO], a = m < 0 ? -m : m;
+    m = cfx_at[CFX_H_ECHO], a = m < 0 ? -m : m;
     if (m) {
         v = cfx_wake(s, CFX_DELAY);
-
         v[1] = cfx_toward(v[1], m > 0 ? 80 : 50, a);
         v[2] = cfx_toward(v[2], m > 0 ? 65 : 60, a);
     }
@@ -269,6 +286,7 @@ static void cf_fx_apply(const cf_fx_t *s)
     fm1_irq_off();
     cfx_set = b;
     cfx_div = (uint8_t)(z < 0 ? 0 : CFX_ZONE_DIV[z] + 1);
+    cfx_tide = cfx_at[CFX_H_TIDE];
     cfx_ready = 1;
     fm1_irq_on();
 }
@@ -625,6 +643,7 @@ static void cfx_chorus(int32_t *l, int32_t *r, uint32_t n)
 static void cfx_phaser(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t c, i, s;
+    const int32_t back = 19660 + (cfx_tide < 0 ? -cfx_tide : cfx_tide) * 22;   /* (feedback 0.6; TIDE: to 0.73) */
     cfx.pph += cfx.pinc;
     for (c = 0; c < 2u; c++) {
         const int32_t *b = c ? r : l;
@@ -634,7 +653,7 @@ static void cfx_phaser(int32_t *l, int32_t *r, uint32_t n)
         k = q >> 8;
         a = CFX_PA[k] + (((CFX_PA[k + 1] - CFX_PA[k]) * (q & 255)) >> 8);
         for (i = 0; i < n; i++) {
-            int32_t u = b[i] + CFX_MUL(fb, 19660, 15);    /* (feedback 0.6) */
+            int32_t u = b[i] + CFX_MUL(fb, back, 15);
             for (s = 0; s < 6u; s++) {
                 int32_t y = cfx.px[c][s] + CFX_MUL(a, u - cfx.py[c][s], 15);
                 cfx.px[c][s] = u;
@@ -666,18 +685,24 @@ static const cf_bell_t CF_BOOT[] = {
     {1050, 98, 40, 12}, {1105, 93, 44, -12}, {1155, 90, 48, 9}, {1200, 83, 52, -9}, {1242, 76, 56, 4},
 };
 #define CF_BOOT_N ((uint32_t)(sizeof CF_BOOT / sizeof CF_BOOT[0]))
+/* the golden flower's (cf_night.c), over C, moved to the key it is called in: a spark comes down; where it lands a stem
+ * climbs; its petals open, one row after the other; they ring twice as long */
+static const cf_bell_t CF_GOLD[] = {
+    {3900, 36, 110, 0}, {1300, 91, 34, 12}, {2000, 88, 37, -12}, {2700, 86, 40, 9}, {3300, 83, 44, -9},
+    {3900, 60, 70, 0}, {4600, 64, 58, -7}, {5200, 67, 60, 7}, {5800, 71, 64, -9},
+    {6600, 72, 78, 13}, {7200, 74, 72, -13}, {7800, 79, 78, 11}, {8700, 83, 76, -15}, {9300, 84, 72, 15}, {9900, 88, 76, -11},
+    {10900, 90, 62, 16}, {11500, 91, 72, -16}, {12600, 48, 100, 0}, {12700, 96, 58, 6},
+};
+_Static_assert(sizeof CF_GOLD == sizeof CF_BOOT, "as many bells");
 static const uint32_t CF_BOOT_INC[12] = {796254u, 843601u, 893765u, 946911u, 1003217u, 1062871u, 1126073u, 1193033u,
                                          1263974u, 1339134u, 1418763u, 1503127u};   /* MIDI note 0..11, per sample */
-/* Custom Edition: a Biotron's connection rings the same bells. The recording 8.1 has for it took 53 KB of the
- * application's space; the card keeps its length. */
-#define BIO_CUE_MS 5200u
-#define BIO_FRAMES (FS * BIO_CUE_MS / 1000u)
-enum { CF_BELL_BOOT=1, CF_BELL_CONNECT, CF_BELL_CANCEL };
-static volatile uint8_t cf_boot_go;              /* UI command, consumed by the audio thread */
+static volatile uint8_t cf_boot_go;              /* the UI's word to the audio thread: ring; 11 .. 22 CF_GOLD, go - 16 up */
 static struct {
-    volatile uint8_t on, bio;                    /* the UI opens plant input after the last cue block */
+    uint8_t on;
     uint8_t yield;                               /* the audio is overloaded: it fades out at once (audio.c shed) */
+    int8_t up;
     int32_t gain;                                /* .. its level on the way out, Q15 */
+    const cf_bell_t *b;
     uint32_t t;                                  /* samples since the start */
     uint32_t pa[CF_BOOT_N], pb[CF_BOOT_N], pm[CF_BOOT_N];
     int32_t e[CF_BOOT_N], ei[CF_BOOT_N], bloom[CF_BOOT_N];   /* level, shimmer (Q30); the slide still to go (Q16) */
@@ -685,16 +710,13 @@ static struct {
 static void cf_boot_mix(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t i, k;
-    uint32_t live = 0;
-    if (cf_boot_go == CF_BELL_CANCEL) {
-        cf_boot_go = 0;
-        if (cfb.bio) cfb.yield = 1;
-    } else if (cf_boot_go == CF_BELL_CONNECT && cfb.on) cfb.yield = 1; /* fade the previous bell before reusing its state */
-    else if (cf_boot_go) {
-        uint8_t kind = cf_boot_go;
+    uint32_t live = 0, ring;
+    if (cf_boot_go) {
+        uint32_t go = cf_boot_go;
         cf_boot_go = 0;
         memset(&cfb, 0, sizeof cfb);
-        cfb.bio = kind == CF_BELL_CONNECT;
+        cfb.b = go > 1u ? CF_GOLD : CF_BOOT;
+        cfb.up = (int8_t)(go > 1u ? (int)go - 16 : 0);
         cfb.on = 1;
         cfb.gain = 32768;
     }
@@ -707,11 +729,12 @@ static void cf_boot_mix(int32_t *l, int32_t *r, uint32_t n)
             return;
         }
     }
-    if (cfb.bio && cfb.t + 8u * n >= BIO_FRAMES)
-        cfb.yield = 1;                           /* (the card's time is up: the last of the bells fades) */
-    for (k=0; k<CF_BOOT_N; k++) {
-        uint32_t t0 = CF_BOOT[k].ms * (FS / 1000u), inc, inc_a, inc_b, inc_m, a;
-        int32_t amp = (CF_BOOT[k].vel * 36 * cfb.gain) >> 15, pan = CF_BOOT[k].pan, sub = k == 0u;
+
+    ring = cfb.b == CF_GOLD ? 16u : 15u;
+    for (k = 0; k < CF_BOOT_N; k++) {
+        const cf_bell_t *b = &cfb.b[k];
+        uint32_t t0 = b->ms * (FS / 1000u), inc, inc_a, inc_b, inc_m, a, note = (uint32_t)(b->note + cfb.up);
+        int32_t amp = (b->vel * 36 * cfb.gain) >> 15, pan = b->pan, sub = k == 0u;
         if (cfb.t + n <= t0) {
             live = 1;                            /* (still to come) */
             continue;
@@ -727,7 +750,7 @@ static void cf_boot_mix(int32_t *l, int32_t *r, uint32_t n)
                                                       * one core: the first chords after power-on lost their notes to the
                                                       * overload guard, the owner, 2026-10-21) */
         live = 1;
-        inc = CF_BOOT_INC[CF_BOOT[k].note % 12u] << (CF_BOOT[k].note / 12u);
+        inc = CF_BOOT_INC[note % 12u] << (note / 12u);
         inc = (uint32_t)(((uint64_t)inc * (uint32_t)(65536 - cfb.bloom[k])) >> 16);
         inc_a = inc + (uint32_t)(((uint64_t)inc * 190u) >> 17);
         inc_b = inc - (uint32_t)(((uint64_t)inc * 190u) >> 17);
@@ -752,12 +775,12 @@ static void cf_boot_mix(int32_t *l, int32_t *r, uint32_t n)
             r[i] += y * (32 + pan) / 32;
             cfb.pa[k] += inc_a;
             cfb.pb[k] += inc_b;
-            cfb.e[k] -= cfb.e[k] >> 15;
+            cfb.e[k] -= cfb.e[k] >> ring;
             cfb.ei[k] -= cfb.ei[k] >> 12;
         }
     }
     cfb.t += n;
-    if (cfb.t > FS * 6u || !live)
+    if ((cfb.b == CF_BOOT && cfb.t > FS * 6u) || !live)
         cfb.on = 0;
 }
 /* audio.c's SHED_FIRST: the audio overloaded; the power-on sound, while it rings, goes before any voice. 1: it was it */
@@ -798,8 +821,8 @@ static struct {
     } s[DRN_NSPARK];                             /* (struck out of drb.q) */
     volatile uint32_t pinc;                      /* PULSE: its phase a block, how deep (0..256) */
     volatile int32_t pamt, sub, wind;            /* .. SUB and WIND: their levels (Q15) */
-    volatile uint32_t pp;                        /* (the UI sets it to 0 on a beat) */
-    int32_t pg, sg, wg, lp[2], bp[2];
+    volatile uint32_t pp;
+    int32_t pg, sg, wg, ws[4];
     uint32_t subp, wp, rng;
     volatile uint8_t low;                        /* the lowest voice: SUB sounds an octave under it */
 } drn __attribute__((section(".pool")));
@@ -931,18 +954,57 @@ static void drb_mix(int32_t *l, int32_t *r, uint32_t n)
     }
     drb.rng = x;
 }
+/* what moves the drone's level: PULSE, up at once and away until the next, and BREATH (cf_breath.c). PULSE's speed glides
+ * to the one asked for; there, it is drawn onto the beat, a little at every tick of the clock above, so a tempo or a
+ * note value turned is a slide and not a jump. AIR is the breath that is heard: noise through two bands, a mouth's */
+static struct {
+    volatile uint32_t every;                     /* PULSE: the clock's ticks from one to the next */
+    volatile int32_t less, air, af[2];           /* BREATH: what it takes away, Q16; AIR: its level, its bands (Q15) */
+    int32_t pa, q, b, ag, f[2], s[4];            /* now: PULSE's depth, the level it all makes (Q12), BREATH, AIR */
+    uint32_t inc, was;
+} drx;
+static int32_t cfw_to(int32_t v, int32_t to, int32_t n) { int32_t d = (to - v) / n; return d ? v + d : to; }
+static int32_t drn_level(void)
+{
+    uint32_t t = drx.every;
+    int32_t e = 255 - (int32_t)(drn.pp >> 24), d = (int32_t)(drn.pinc - drx.inc);
+    e = (e * e) >> 8;
+    drx.inc = drx.inc ? (uint32_t)cfw_to((int32_t)drx.inc, (int32_t)drn.pinc, 512) : drn.pinc;   /* (0.4 s) */
+    drn.pp += drx.inc;
+    if (drb.tick != drx.was && t && (uint32_t)(d < 0 ? -d : d) < drn.pinc >> 5)
+        drn.pp += (uint32_t)((int32_t)(drb.pos % t * (0xFFFFFFFFu / t) - drn.pp) / 8);
+    drx.was = drb.tick;
+    drx.pa = cfw_to(drx.pa, drn.pamt * 256, 128);
+    drn.pg += (65536 - (drx.pa >> 8) * (255 - e) - drn.pg) / 8;
+    drx.b = cfw_to(drx.b, drx.less, 64);         /* (46 ms: the UI's frames are not heard) */
+    return ((drn.pg >> 4) * ((65536 - drx.b) >> 4)) >> 12;
+}
+/* noise through two bands (f: where, q: how narrow), one on each side, there a softer one of the other's (mix) */
+static void drn_noise(int32_t *l, int32_t *r, uint32_t n, int32_t *s, const int32_t *f, int32_t g, int q, int mix)
+{
+    uint32_t x = drn.rng | 1u, i, k;
+    for (i = 0; i < n; i++) {
+        int32_t y[2];
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        for (k = 0; k < 2u; k++) {
+            int32_t in = (int16_t)(k ? x >> 16 : x) >> 1, *b = s + 2u * k;
+            b[0] += (f[k] * b[1]) >> 15;
+            b[1] += (f[k] * (in - b[0] - (b[1] >> q))) >> 15;
+            y[k] = (b[1] * g) >> 14;
+        }
+        l[i] += y[0] + (y[1] >> mix);
+        r[i] += y[1] + (y[0] >> mix);
+    }
+    drn.rng = x;
+}
 static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t k, i;
-    int32_t q0 = drn.pg >> 4, q1;
+    int32_t q0 = drx.q, q1;
     drb_clock(n);
-    {                                            /* PULSE: up at once, then away until the next */
-        int32_t e = 255 - (int32_t)(drn.pp >> 24);
-        e = (e * e) >> 8;
-        drn.pp += drn.pinc;
-        drn.pg += ((drn.pamt ? 65536 - drn.pamt * (255 - e) : 65536) - drn.pg) / 8;
-        q1 = drn.pg >> 4;
-    }
+    q1 = drx.q = drn_level();
     for (k = 0; k < DRN_N; k++) {
         int32_t want = drn.v[k].gain, g = drn.v[k].g, t, f0 = drn.v[k].inc[0], f1 = drn.v[k].inc[1];
         uint32_t p0 = drn.v[k].p[0], p1 = drn.v[k].p[1];
@@ -965,7 +1027,7 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
         f1 = drn.v[k].i[1];
         t = drn.v[k].t >> 8;
         g >>= 8;
-        gg = ((g * q0) >> 12) << 8;              /* (PULSE inside the block: no steps) */
+        gg = ((g * q0) >> 12) << 8;              /* (it moves inside the block: no steps) */
         dg = ((((g * q1) >> 12) << 8) - gg) / (int32_t)n;
         for (i = 0; i < n; i++, gg += dg) {
             int32_t a = drn_osc(drn.dark, p0, 26), b = drn_osc(drn.dark, p1, 26);
@@ -996,26 +1058,19 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
         drn.subp = p;
     }
     if (drn.wind || drn.wg) {                    /* noise through a band that wanders, each side its own */
-        uint32_t x = drn.rng | 1u;
-        int32_t f, g;
+        int32_t f[2];
         drn.wg += (drn.wind * 256 - drn.wg) >> 10;
         if (!drn.wind && drn.wg < 2048)
             drn.wg = 0;
-        g = drn.wg >> 8;
         drn.wp += 520000u;
-        f = 2600 + ((osc_sine(drn.wp) * 1700) >> 15);
-        for (i = 0; i < n; i++) {
-            x ^= x << 13;
-            x ^= x >> 17;
-            x ^= x << 5;
-            for (k = 0; k < 2u; k++) {
-                int32_t in = (int16_t)(k ? x >> 16 : x) >> 1;
-                drn.lp[k] += (f * drn.bp[k]) >> 15;
-                drn.bp[k] += (f * (in - drn.lp[k] - (drn.bp[k] >> 1))) >> 15;
-                (k ? r : l)[i] += (drn.bp[k] * g) >> 14;
-            }
-        }
-        drn.rng = x;
+        f[0] = f[1] = 2600 + ((osc_sine(drn.wp) * 1700) >> 15);
+        drn_noise(l, r, n, drn.ws, f, drn.wg >> 8, 1, 30);
+    }
+    if (drx.air || drx.ag) {
+        drx.ag = cfw_to(drx.ag, drx.air * 256, 64);
+        for (k = 0; k < 2u; k++)
+            drx.f[k] = drx.ag < 512 ? drx.af[k] : cfw_to(drx.f[k], drx.af[k], 64);
+        drn_noise(l, r, n, drx.s, drx.f, drx.ag >> 8, 2, 1);
     }
     for (k = 0; k < DRN_NSPARK; k++) {
         int32_t amp;
@@ -1044,12 +1099,55 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
     drb_mix(l, r, n);
 }
 
+/* what ALGORITHM moves by itself, over all that sounds. BREATH, before the effects: it swells and opens, falls and
+ * closes, as far as the UI's clock has it (cf_breath.c). TIDE, after them: a wave that goes from one side to the other,
+ * seven seconds long, or up to seven of them a second */
+static struct {
+    volatile int32_t less, shut;                 /* BREATH: what it takes from the level (Q16), from the highs (Q15) */
+    int32_t g, k, lp[2];                         /* .. now */
+    int32_t side[2];                             /* TIDE: what it takes from each side now (Q16) */
+    uint32_t ph;
+} cfw;
+static void cfw_breath(int32_t *l, int32_t *r, uint32_t n)
+{
+    int32_t g = 65536 - cfw.g, dg, k;
+    uint32_t i;
+    if (!(cfw.g | cfw.k | cfw.less | cfw.shut))
+        return;
+    cfw.g = cfw_to(cfw.g, cfw.less, 64);
+    cfw.k = cfw_to(cfw.k, cfw.shut, 64);
+    dg = (65536 - cfw.g - g) / (int32_t)n;
+    k = 32768 - cfw.k;
+    for (i = 0; i < n; i++, g += dg) {
+        cfw.lp[0] += CFX_MUL(l[i] - cfw.lp[0], k, 15);
+        cfw.lp[1] += CFX_MUL(r[i] - cfw.lp[1], k, 15);
+        l[i] = CFX_MUL(cfw.lp[0], g, 16);
+        r[i] = CFX_MUL(cfw.lp[1], g, 16);
+    }
+}
+static void cfw_tide(int32_t *l, int32_t *r, uint32_t n)
+{
+    const int32_t m = cfx_tide, a = m < 0 ? -m : m, deep = a * (m < 0 ? 100 : 136);   /* (to 0.59, to 0.8) */
+    uint32_t c, i;
+    if (!(a | cfw.side[0] | cfw.side[1]))
+        return;
+    cfw.ph += m > 0 ? 440000u : 9000000u + (uint32_t)a * 65000u;
+    for (c = 0; c < 2u; c++) {
+        int32_t *b = c ? r : l, g = 65536 - cfw.side[c], dg;
+        cfw.side[c] = cfw_to(cfw.side[c], (deep * ((32768 + osc_sine(cfw.ph + (c << 30))) >> 1)) >> 14, 8);
+        dg = (65536 - cfw.side[c] - g) / (int32_t)n;
+        for (i = 0; i < n; i++, g += dg)
+            b[i] = CFX_MUL(b[i], g, 16);
+    }
+}
+
 static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t i, h;
     if (!cfx_ready)
         return;
     drn_mix(l, r, n);
+    cfw_breath(l, r, n);
     h = cfx_fnv(&cfx_set, sizeof cfx_set) + cfx_div;
     if (h != cfx.hash || !cfx.fa1) {
         cfx.hash = h;
@@ -1072,6 +1170,7 @@ static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
         default: break;
         }
     }
+    cfw_tide(l, r, n);
 #if CF_VLOAD
     {
         uint32_t vl0 = VL_NOW();

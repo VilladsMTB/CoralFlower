@@ -79,7 +79,7 @@ static int cf_usb_host_controls_pending(void)
 static int cf_usb_host_busy(void)
 {
     /* Storage idle policy also uses this observation; discovery does not. */
-    return !cu.booted || sqp.on || dmp.on || cfm.running || cfc.out.sounding ||
+    return !cu.booted || sqp.on || cfm.running || cfc.out.sounding ||
            cr_mheld[0] || cr_mheld[1] || fm1_in.notes || mi_r != mi_w ||
            cf_xq_r != cf_xq_w || cf_evq_r != cf_evq_w || cf_usb_host_controls_pending();
 }
@@ -152,7 +152,7 @@ static const char *cf_usb_host_status(void)
     if (cf_usb_host_mode() == CF_USB_COMPUTER) return "Computer USB";
 #if CR_USB_HOST
     if (!uh.on) return usb.config ? "Computer connected" : "Looking for keyboard";
-    if (uh.run) return cf_bio_link ? "Biotron connected" : "Keyboard connected";
+    if (uh.run) return "Keyboard connected";
     switch (uh.msg) {
     case UH_MSG_LOW: return "Unsupported speed";
     case UH_MSG_NOMIDI: case UH_MSG_HUB_NOMIDI: return "No MIDI input";

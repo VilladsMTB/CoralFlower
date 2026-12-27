@@ -17,7 +17,7 @@
 #define TRK_GLIDE(t) ((t)->p[P_GLIDE])               /* a part's portamento (CoralFlower: the LAYER's alone; the chords'
                                                       * glide is its player's, cf_play.c) */
 #endif
-static uint16_t voice_rise;                            /* scoped to new live voices, never the track fader */
+
 static uint32_t vage;                                   /* voice ages: one clock for every part */
 static int32_t lfo_wave(track_t *t, uint32_t ph)
 {
@@ -126,8 +126,9 @@ static uint32_t vl_cost_of(const track_t *t)
                                                          * the unit ~1.9x the model: 2902 us x 1.9 / 2000) */
 }
 
-/* a part's voices for now: what fits beside the others' last half, before any limit */
-static uint32_t vl_room(const track_t *t)
+#define CF_CHORD_SURE 12u                               /* the chords' voices that need no time to spare (trk_nvoice) */
+/* a part's voices for now: what fits beside the others' last half under target us, before any limit */
+static uint32_t vl_room(const track_t *t, uint32_t target)
 {
     uint32_t p = (uint32_t)(t - trk), other, k, q;
     int32_t o;
@@ -150,7 +151,7 @@ static uint32_t vl_room(const track_t *t)
         o -= vl_us[p];
     (void)q;
     other = o > 0 ? (uint32_t)o : 0u;                   /* (below 0: the parts' sum past the half's) */
-    k = other < VL_TARGET ? (VL_TARGET - other) / vl_cost_of(t) : 0u;
+    k = other < target ? (target - other) / vl_cost_of(t) : 0u;
     return k;
 }
 /* a VA part's voices for now */
@@ -159,14 +160,14 @@ static uint32_t vl_cap(const track_t *t)
     uint32_t p = (uint32_t)(t - trk), k;
     if (p >= NPART)
         return VA_POLY;                                 /* (the tail: what it took along) */
-    k = vl_room(t);
+    k = vl_room(t, VL_TARGET);
     return k < VL_MIN ? VL_MIN : k > VL_MAXV ? VL_MAXV : k;
 }
 #endif
 
-/* voices the engine may use (POLY and UNISON): its cap, else NPOLY. CoralFlower: the chords' fixed CF_CHORD_POLY
- * while core 1 renders them alone (no other part takes from it, the load does not lower it: the guard is the last
- * resort), the other parts at most CF_PART_POLY */
+/* voices the engine may use (POLY and UNISON): its cap, else NPOLY. CoralFlower: the chords' up to CF_CHORD_POLY
+ * while core 1 renders them alone (no other part takes from it: the guard is the last resort), the other parts at most
+ * CF_PART_POLY */
 static uint32_t trk_nvoice_part(const track_t *t);
 static uint32_t trk_nvoice(const track_t *t)
 {
@@ -175,8 +176,12 @@ static uint32_t trk_nvoice(const track_t *t)
     if (t == &trk[0] && cr_dualcore_active() && t->engine != ENGI_DRUM) {
         uint32_t k = CF_CHORD_POLY < e->poly ? CF_CHORD_POLY : e->poly;
 #if CF_VLOAD
-        uint32_t r = vl_room(t);                        /* (core 1's time on the unit, its flash reads and all: as many
+        uint32_t r = vl_room(t, VL_TARGET);             /* (core 1's time on the unit, its flash reads and all: as many
                                                          * as it renders in time, never fewer than the other parts') */
+        if (r > CF_CHORD_SURE) {                        /* (more than 8.1's: core 0 waits for them, and draws meanwhile) */
+            r = vl_room(t, VL_HALF_US * 68u / 100u);
+            r = r < CF_CHORD_SURE ? CF_CHORD_SURE : r;
+        }
         r = r < CF_PART_POLY ? CF_PART_POLY : r;
         k = r < k ? r : k;
 #endif
@@ -682,7 +687,7 @@ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int
     v->active = 1;
     v->stage = 1;
     v->age = ++vage;
-    v->rise = voice_rise;
+
     v->pitch16 = (int32_t)note * 16;
     v->mvel = t->m_vel;                                 /* mod.c: the note's VEL and RAND */
     v->mrnd = t->m_rnd;
@@ -1143,12 +1148,7 @@ static uint32_t track_render_x(track_t *t, int32_t *out, int32_t *side, uint8_t 
                 m.amp1 = mulq15(m.amp1, 32767 - mulq15((lfo + 32768) >> 1, p[P_LD_AMP] * 258));
             if (fade)                                   /* linear to 0 over the fade */
                 m.amp1 = m.amp1 * (int32_t)(t->xf - 1u) / (int32_t)XF_BLOCKS;
-            /* Use the ordinary amplitude interpolation (also FM6 and VA).
-             * Velocity, envelopes, filters and the other parts stay intact. */
-            if (v->rise) {
-                v->rise = v->rise > n ? v->rise - n : 0;
-                if (v->rise) m.amp1 = mulq15(m.amp1, 32768 - v->rise);
-            }
+
             m.amp0 = v->env_out;
             v->env_out = m.amp1;
         }

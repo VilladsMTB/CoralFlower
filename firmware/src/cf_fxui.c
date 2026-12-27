@@ -80,7 +80,7 @@ static void cfx_knob_turn(int knob, int d)
     else if (k == 0 && (e == CFX_FILTER || e == CFX_REVERB)) {
         static const uint8_t CUT[3] = {99, 55, 20};
         uint8_t was = v[0];
-        v[0] = (uint8_t)clampi(v[0] + (d > 0 ? 1 : -1), 0, 2);
+        v[0] = (uint8_t)wrapi(v[0] + (d > 0 ? 1 : -1), 3);
         if (e == CFX_FILTER && v[0] != was)      /* (another TYPE starts where it can be heard) */
             v[1] = CUT[v[0]];
     } else

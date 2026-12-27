@@ -53,6 +53,7 @@ static const cf_named_t CF_BASS[] = {
 #if FELUCCA_VA
     {ENGI_VA, "DEEP SUB"}, {ENGI_VA, "PUNCH BASS"}, {ENGI_VA, "RUBBER BASS"}, {ENGI_VA, "SYNC BASS"},
     {ENGI_VA, "FAT BASS"}, {ENGI_VA, "ACID BASS"}, {ENGI_VA, "WOOD BASS"}, {ENGI_VA, "REESE BASS"},
+    {ENGI_VA, "BOOM BASS"},
 #endif
 };
 static const cf_named_t CF_DROP[] = {
@@ -489,7 +490,7 @@ static void cf_tail_take(uint32_t part)
         memcpy(va_mlast[VA_NPART], va_mlast[part], sizeof va_mlast[0]);
         memcpy(va_rate_off[VA_NPART], va_rate_off[part], sizeof va_rate_off[0]);
         memcpy(&va_lfo[VA_NPART], &va_lfo[part], sizeof va_lfo[0]);
-        memcpy(va_vs[VA_NPART], va_vs[part], sizeof va_vs[0]);
+        memcpy(va_vs_of(VA_NPART), va_vs_of(part), va_vs_n(part) * sizeof(va_voice_t));
         va_pan_off[VA_NPART] = va_pan_off[part];
     } else {
         return;                                  /* (an engine without a tail slot: as before) */

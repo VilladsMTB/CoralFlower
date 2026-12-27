@@ -23,7 +23,7 @@
 #if CR_USB_HOST
 #include "usb_host_desc.h"
 #include "cf_usb_host.h"
-#include "cf_bio_link.h"
+
 enum { UH_AUTO_DEVICE, UH_AUTO_HOST, UH_AUTO_COMPUTER };
 #ifndef UH_ABORT
 #define UH_ABORT() (!uh.want)
@@ -90,7 +90,7 @@ static struct {
     uint16_t xlen, xgot;
     uint8_t xmps, xwalk, xin;
     int16_t xr;
-    uint8_t buf[18], product, bio;                                    /* small descriptor / port status, never a config buffer */
+    uint8_t buf[18];                                    /* small descriptor / port status, never a config buffer */
     uh_midi_t midi;
     uh_desc_t walk;
     uint32_t deadline, xdeadline, reset_deadline;
@@ -117,7 +117,7 @@ static struct {
 enum {
     UH_IDLE, UH_UP_RESET, UH_UP_ATTACH, UH_ROOT_RESET, UH_ROOT_RECOVER,
     UH_PROBE_D8, UH_PROBE_ADDRESS, UH_PROBE_SETTLE, UH_PROBE_C9,
-    UH_PROBE_WALK, UH_PROBE_CFG, UH_PROBE_ALT, UH_BIO_DEV, UH_BIO_LANG, UH_BIO_NAME, UH_HUB_DESC,
+    UH_PROBE_WALK, UH_PROBE_CFG, UH_PROBE_ALT, UH_HUB_DESC,
     UH_HUB_POWER, UH_HUB_GOOD, UH_SCAN, UH_PORT_STATUS, UH_PORT_CLEAR,
     UH_PORT_DEBOUNCE, UH_PORT_RESET, UH_PORT_RESET_WAIT, UH_PORT_RECOVER,
     UH_PORT_FINISH, UH_SEARCH_FINISH, UH_START_EP
@@ -331,18 +331,8 @@ static void uh_start_ep(const uh_midi_t *m)
     uh.errors = 0;
     uh.fault = 0;
     RING_PUBLISH();
-    if (!uh.io_error) {
-        if (uh.bio) {
-            cf_bio_received = 0;
-            cf_bio_stats.start = cf_bio_stats.end = cf_bio_stats.last_note = fm1_ms;
-            cf_bio_stats.notes = cf_bio_stats.controls = 0;
-            cf_bio_stats.roots = cf_bio_stats.attacks = 0;
-            cf_bio_stats.guide = 0;
-            cf_bio_session++;
-        }
-        cf_bio_link = uh.bio;
-        uh.run = 1;
-    }                                        /* last: TIMER5 may now use these registers */
+    if (!uh.io_error)
+        uh.run = 1;                                     /* last: TIMER5 may now use these registers */
 }
 
 /* Stop the ISR before main changes the SIE. The audio ISR releases only USB
@@ -350,8 +340,7 @@ static void uh_start_ep(const uh_midi_t *m)
 static void uh_stop_input(void)
 {
     uh.run = 0;
-    if (cf_bio_link) cf_bio_stats.end = fm1_ms;
-    cf_bio_link = 0;
+
     RING_PUBLISH();
 }
 static void uh_session_end(void)
@@ -398,7 +387,7 @@ static void uh_up(void)
 }
 static void uh_probe(uint8_t depth, uint8_t addr)
 {
-    uh.bio = 0; uh.depth = depth; uh.addr = addr; uh.stage = 'D';
+    uh.depth = depth; uh.addr = addr; uh.stage = 'D';
     uh_ctl(0, 0x80, 6, 0x0100, 0, 8, 8, 0);
     uh.state = UH_PROBE_D8;
 }
@@ -563,31 +552,6 @@ static void uh_discover(uint32_t now)
         if (r < 0) { uh_probe_done('S'); break; }
     midi_ready:
         uh.dev = uh.addr;
-        /* TinyUSB's VID/PID is shared. Confirm the product string too.
-         * Failure of optional identification keeps ordinary MIDI usable. */
-        uh_ctl(uh.addr, 0x80, 6, 0x0100, 0, 18, uh.mps, 0);
-        uh.state = UH_BIO_DEV;
-        break;
-    case UH_BIO_DEV:
-        if (r != 18 || uh.buf[0] != 18 || uh.buf[1] != 1 ||
-            uh.buf[8] != 0xfe || uh.buf[9] != 0xca || uh.buf[10] != 0x11 ||
-            uh.buf[11] != 0x30 || !uh.buf[15]) { uh_probe_done('K'); break; }
-        uh.product = uh.buf[15];
-        uh_ctl(uh.addr, 0x80, 6, 0x0300, 0, 4, uh.mps, 0);
-        uh.state = UH_BIO_LANG;
-        break;
-    case UH_BIO_LANG:
-        uh_ctl(uh.addr, 0x80, 6, 0x0300 | uh.product,
-               r == 4 && uh.buf[1] == 3 ? (uint16_t)(uh.buf[2] | uh.buf[3] << 8) : 0x0409,
-               16, uh.mps, 0);
-        uh.state = UH_BIO_NAME;
-        break;
-    case UH_BIO_NAME:
-        if (r == 16 && uh.buf[0] == 16 && uh.buf[1] == 3) {
-            uh.bio = 1;
-            for (unsigned i = 0; i < 7; ++i)
-                if (uh.buf[2+i*2] != "Biotron"[i] || uh.buf[3+i*2]) uh.bio = 0;
-        }
         uh_probe_done('K');
         break;
     case UH_HUB_DESC:
@@ -952,34 +916,6 @@ static uint32_t uh_report(uint8_t *out)
     memcpy(out + 28, uh.ports_seen, 30);
     memcpy(out + 58, uh.dg, 64);
     memcpy(out + 122, uh.previous, 64);
-    /* A cable swap is necessary to read the report. Keep the evidence of
-     * the plant link across that swap without changing the v2 wire shape. */
-    if (cf_bio_session) {
-        unsigned n=0;
-        while (n<64 && out[58+n]) n++;
-        if (n+18<64) {
-            uint8_t *p=out+58+n;
-            memcpy(p," BIO NOTE- CC90-",16);
-            if (cf_bio_received & 1u) p[9]='+';
-            if (cf_bio_received & 2u) p[15]='+';
-            p+=16;
-            /* Notes, root presses, live ARP attacks, CC90, duration
-             * and final gap in seconds. Keep room for the terminator. */
-            uint32_t end = cf_bio_link ? fm1_ms : cf_bio_stats.end;
-            uint32_t value[] = {cf_bio_stats.notes, cf_bio_stats.roots, cf_bio_stats.attacks,
-                cf_bio_stats.controls, (end-cf_bio_stats.start)/1000u, (end-cf_bio_stats.last_note)/1000u};
-            for (unsigned j=0; j<6 && n+16+6*(j+1)<64; ++j) {
-                uint32_t v = value[j] > 9999 ? 9999 : value[j];
-                *p++=' '; *p++="NKACTD"[j];
-                for (int k=3; k>=0; --k) { p[k]=(uint8_t)('0'+v%10u); v/=10u; }
-                p+=4;
-            }
-            if (cf_bio_stats.guide && p + 3 < out + 58 + 64) {
-                *p++=' '; *p++='G'; *p++=cf_bio_stats.guide;
-            }
-            *p=0;
-        }
-    }
     uint32_t windows[3] = {uh.device_windows, uh.host_windows, uh.computers};
     for (uint32_t i = 0; i < 3u; i++)
         for (uint32_t j = 0; j < 4u; j++) out[186u + i * 4u + j] = (uint8_t)(windows[i] >> (j * 8u));

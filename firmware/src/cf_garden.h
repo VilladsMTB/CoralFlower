@@ -1,23 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Biotron rhythms. Tables are read from XIP, with no heap or pattern generation
+ * The garden's arpeggios: sixteen written phrases (ARP > MODE, after Strum down). 8.1 kept them for the Biotron, a box
+ * that plays a plant; Custom Edition has them on the keys. Tables are read from XIP, with no heap or pattern generation
  * in the audio loop. The view and the three ARP players read the same score.
  * L/F/M/H select voices low -> high, C strikes the chord, P keeps its low bed.
  * No pitch is authored here: note collection and register come from the player. */
 #ifndef CF_GARDEN_H
 #define CF_GARDEN_H
-#include "cf_bio_link.h"
-enum { BIO_ROOTS, BIO_KEYS, BIO_MODES };
-typedef struct {
-    uint8_t unlocked, taught, mode, response, mute;
-    uint8_t style, change, seed;
-} cf_bio_prefs_t;
-#define CF_BIO_DEFAULT {0,0,0,2,0,4,60,1}
-static cf_bio_prefs_t bio_pref = CF_BIO_DEFAULT;
-
-/* Temporarily offer only the two R banks. Bit 2 picks variations within
- * each family. Keep the original slot on disk until another is selected. */
-static inline unsigned bio_style(void) { return bio_pref.style | 4u; }
-
 typedef struct {
     const char *name;
     uint8_t length, cells;
@@ -70,7 +58,8 @@ static const cf_garden_line_t garden_lines[] = {
      "C..L.Fh.C..H.Mf." "L.h.C..M.Hf.C-.L" "C-.H.Mf.C-.L.Fh." "H.m.C..F.L.hC-..",
      "L..C.fH.M..C.hL." "Hf.C..L.Mh.C..F." "M.hC..F.H.f.C-L." "F..C.Hm.L..C-.L."},
 };
-static const char *const garden_group[] = {"Notes R", "Duo R"};
+#define GARDEN_N ((int)(sizeof garden_lines / sizeof garden_lines[0]))
+#define GARDEN_VARIES(style) ((style) & 4)       /* .. has other endings (CHANGE, SEED) */
 static inline char garden_kind(char ch)
 {
     return ch >= 'a' && ch <= 'z' ? (char)(ch - 'a' + 'A') : ch;
@@ -97,7 +86,7 @@ static inline unsigned garden_voice(const char *line, unsigned pos, unsigned n, 
  * the display and two independently clocked sequencer parts. */
 static unsigned garden_variant(unsigned style, unsigned seed, unsigned change, uint32_t cycle)
 {
-    if (!(style & 4u) || !(cycle & 1u) || !change) return 0;
+    if (!GARDEN_VARIES(style) || !(cycle & 1u) || !change) return 0;
     unsigned cells = garden_lines[style].cells;
     uint32_t pair = (cycle & ~(uint32_t)cells) >> 1;
     uint32_t x = pair * 0x9e3779b9u + (seed+1u) * 0x85ebca6bu + style * 0xc2b2ae35u;

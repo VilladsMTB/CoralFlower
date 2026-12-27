@@ -145,7 +145,7 @@ static void cfs_sanitize(cf_set_t *s)
     s->octaver = s->octaver != 0;
     s->env_link = s->env_link != 0;
     s->midi_out = s->midi_out != 0;
-    s->lights = s->lights != 0;
+    s->lights = s->lights > CF_LIT_NEXT ? 0 : s->lights;
     if (s->retrig >= CF_NRT) s->retrig = d.retrig;
     if (s->clock_in > 2u) s->clock_in = 0;      /* (0 Off, 1 In, 2 Out) */
     s->boot_sound = s->boot_sound != 0;
@@ -181,59 +181,68 @@ static void cfs_sanitize(cf_set_t *s)
 }
 
 /* power-on: cs from flash, if a good record is there (1), else cs stays as it is (the defaults) */
-/* Keep v2 and the 188-byte record readable by older releases. These are
- * reserved bytes of the wire image only, never read from live chord forms.
- * In particular, assigning a new chord may change its struct padding. */
-_Static_assert(sizeof(cf_form_t) == 6 && __builtin_offsetof(cf_form_t, add) == 2 &&
-               CF_TOP_NBTN == 11 && CF_SIDE_NBTN >= 3 && sizeof(cf_bio_prefs_t) == 8, "settings wire extension");
-/* bio8 stored an extra mode in three reserved bytes, with ROOTS as
- * its on-disk fallback. Retire that marker without changing the record. */
-static void cfs_clear_side_tag(cf_chord_cfg_t *chord)
+/* the record keeps 8.1's version and size, so any build reads it: Custom Edition's own settings (cf_state.h cx) sit in
+ * the chord buttons' padding, a byte in each of the eleven top ones and the seven Side ones, after a tag. A garden phrase
+ * is stored as Up, the tag's third byte says which it is (0x80): a build without them plays Up. Its 2: the Side ones' bytes
+ * are ours too (since 8.1-custom7) */
+#define CFS_NSPARE (CF_TOP_NBTN + 7u)
+_Static_assert(sizeof(cf_form_t) == 6 && __builtin_offsetof(cf_form_t, add) == 2 && CF_TOP_NBTN == 11 &&
+               sizeof(((cf_chord_cfg_t *)0)->side) == 7u * sizeof(cf_form_t) && sizeof(cf_own_t) == CFS_NSPARE - 3u,
+               "the settings' spare bytes");
+static const int8_t *drn_hands(void);            /* (cf_drone.c: ALGORITHM's four as the hand has them, not AUTO) */
+static uint8_t *cfs_spare(cf_set_t *s, uint32_t i)
 {
-    for (unsigned i = 0; i < 3; i++)
-        ((uint8_t *)&chord->side[i])[1] = 0;
+    return (uint8_t *)(i < CF_TOP_NBTN ? &s->chord.top[i] : &s->chord.side[i - CF_TOP_NBTN]) + 1;
+}
+static void cfs_own_put(cf_set_t *s, const cf_own_t *o)
+{
+    uint8_t wire[CFS_NSPARE] = {'C', 'E', (uint8_t)(s->arp.mode == CF_ARP_GARDEN ? 0x83 : 3)};
+    uint32_t i;
+    memcpy(wire + 3, o, sizeof *o);
+    for (i = 0; i < CFS_NSPARE; i++)
+        *cfs_spare(s, i) = wire[i];
+    if (s->arp.mode == CF_ARP_GARDEN)
+        s->arp.mode = CF_ARP_UP;
+}
+static int cfs_own_get(cf_set_t *s, cf_own_t *o)   /* 0: there are none, an older build's record */
+{
+    static const cf_own_t D = CF_OWN_DEFAULT;
+    uint8_t wire[CFS_NSPARE];
+    uint32_t i, bad = 0;
+    for (i = 0; i < CFS_NSPARE; i++) {
+        wire[i] = *cfs_spare(s, i);
+        *cfs_spare(s, i) = 0;
+    }
+    if (s->arp.mode >= CF_ARP_GARDEN)
+        s->arp.mode = CF_ARP_UP;
+    *o = D;
+    if (wire[0] != 'C' || wire[1] != 'E')
+        return 0;
+    if (!(wire[2] & 2u))
+        memset(wire + CF_TOP_NBTN, 0, CFS_NSPARE - CF_TOP_NBTN);
+    memcpy(o, wire + 3, sizeof *o);
+    for (i = 0; i < 4u; i++)
+        bad |= o->amt[i] < -CFX_BLOOM_MAX || o->amt[i] > CFX_BLOOM_MAX;
+    if (bad || o->arp_style >= GARDEN_N || o->arp_change > 100u || !o->arp_seed || o->arp_seed > 99u || o->human > 100u || o->night > 4u ||
+        o->glide > 127u || (o->flags & CX_SUS) == CX_SUS)
+        *o = D;
+    if (wire[2] & 0x80u)
+        s->arp.mode = CF_ARP_GARDEN;
+    return 1;
 }
 static uint32_t cfs_snapshot(void)
 {
+    memcpy(cx.amt, drn_hands(), sizeof cx.amt);
     memcpy(&cf_rec.s, &cs, sizeof cs);
-    if (bio_pref.unlocked) {
-        uint8_t wire[11] = {'B', 'T', (uint8_t)(cs.arp.mode == CF_ARP_BIOTRON ? 0x81 : 1)};
-        memcpy(wire + 3, &bio_pref, sizeof bio_pref);
-        cfs_clear_side_tag(&cf_rec.s.chord);
-        for (unsigned i = 0; i < 11; i++)
-            ((uint8_t *)&cf_rec.s.chord.top[i])[1] = wire[i];
-        if (cs.arp.mode == CF_ARP_BIOTRON) cf_rec.s.arp.mode = CF_ARP_UP;
-    }
+    cfs_own_put(&cf_rec.s, &cx);
     return cfs_fnv(&cf_rec.s, sizeof cf_rec.s);
 }
-static uint32_t cfs_current_hash(void)
-{
-    return bio_pref.unlocked ? cfs_snapshot() : cfs_fnv(&cs, sizeof cs);
-}
-static void cfs_read_bio(void)
-{
-    uint8_t wire[11];
-    for (unsigned i = 0; i < 11; i++) {
-        wire[i] = ((uint8_t *)&cs.chord.top[i])[1];
-        ((uint8_t *)&cs.chord.top[i])[1] = 0;
-    }
-    if (cs.arp.mode == CF_ARP_BIOTRON) cs.arp.mode = CF_ARP_UP;
-    if (wire[0] != 'B' || wire[1] != 'T' || (wire[2] & 0x7f) != 1) return;
-    cf_bio_prefs_t p;
-    memcpy(&p, wire + 3, sizeof p);
-    if (p.unlocked != 1 || p.taught > 1 || p.mode > BIO_KEYS || p.response > 3 || p.mute > 1 ||
-        p.style >= 16 || p.change > 100 || !p.seed || p.seed > 99) return;
-    cfs_clear_side_tag(&cs.chord);
-    bio_pref = p;
-    if ((wire[2] & 0x80u) && cs.arp.mode == CF_ARP_UP) cs.arp.mode = CF_ARP_BIOTRON;
-}
-
 static int cf_settings_load(void)
 {
     int n, rc = 0;
     uint32_t k;
     cfs_loaded = 0;
-    bio_pref = (cf_bio_prefs_t)CF_BIO_DEFAULT;
+
     if (cr_safe)
         return 0;
     st_check_blank(CF_SET_OBJ);
@@ -266,9 +275,11 @@ static int cf_settings_load(void)
         return 0;
     cs_defaults(&cs);
     memcpy(&cs, &cf_rec.s, cf_rec.size);
-    cfs_read_bio();
+    if (!cfs_own_get(&cs, &cx))
+        cs.lights = 0;                           /* (an older build's: its keys that lit the scale go dark, once) */
+    memcpy(cfx_amt, cx.amt, sizeof cx.amt);
     cfs_sanitize(&cs);
-    cfs_saved = cfs_seen = cfs_current_hash();
+    cfs_saved = cfs_seen = cfs_snapshot();
     cfs_loaded = 1;
     return 1;
 }
@@ -617,11 +628,43 @@ static int cfk_find(uint32_t pat1, uint32_t part)   /* the store of an owner's t
             return (int)st;
     return -1;
 }
-static void cfk_build(uint32_t part, cfk_rec_t *r)   /* the live part's record (tweaked or not) */
+static void cfk_sound(uint32_t part, cfk_rec_t *r)   /* the live part's sound into a cleared r: which it is, and all of it */
 {
     const track_t *t = &trk[part];
     const eng_deep_t *d = cfk_deep(t);
     uint32_t i;
+    r->np = (uint8_t)P_COUNT;
+    r->engine = cf_snd[part].engine;
+    r->kind = cf_snd[part].kind;
+    r->fk = cf_snd[part].fk;
+    r->slot = cf_snd[part].slot;
+    for (i = 0; i < sizeof r->name - 1u && cf_snd[part].name[i]; i++)   /* (the name alone, not what lies behind it) */
+        r->name[i] = cf_snd[part].name[i];
+    for (i = 0; i < P_COUNT; i++)
+        r->p[i] = param_kept(i) ? 0 : t->p[i];
+    if (d) {
+        r->blen = (uint8_t)d->blob_size;
+        d->blob_get(t, r->blob);
+    }
+}
+static int cfk_put(uint32_t part, const cfk_rec_t *r)   /* .. back on a part, on the engine it was made on: 1 */
+{
+    track_t *t = &trk[part];
+    const eng_deep_t *d = cfk_deep(t);
+    uint32_t i;
+    if (r->blen != (d ? d->blob_size : 0u))
+        return 0;
+    fm1_irq_off();
+    for (i = 0; i < P_COUNT; i++)
+        if (!param_kept(i))
+            t->p[i] = r->p[i];
+    fm1_irq_on();
+    if (d)
+        d->blob_set(t, r->blob);
+    return 1;
+}
+static void cfk_build(uint32_t part, cfk_rec_t *r)   /* the live part's record (tweaked or not) */
+{
     memset(r, 0, sizeof *r);
     r->magic = CFK_MAGIC;
     r->part = (uint8_t)part;
@@ -629,18 +672,7 @@ static void cfk_build(uint32_t part, cfk_rec_t *r)   /* the live part's record (
     if (cfk_edited(part)) {
         r->edited = 1;
         r->pat1 = cfk_own[part];
-        r->engine = cf_snd[part].engine;
-        r->kind = cf_snd[part].kind;
-        r->fk = cf_snd[part].fk;
-        r->slot = cf_snd[part].slot;
-        for (i = 0; i < sizeof r->name - 1u && cf_snd[part].name[i]; i++)   /* (the name alone: r is zeroed) */
-            r->name[i] = cf_snd[part].name[i];
-        for (i = 0; i < P_COUNT; i++)
-            r->p[i] = param_kept(i) ? 0 : t->p[i];
-        if (d) {
-            r->blen = (uint8_t)d->blob_size;
-            d->blob_get(t, r->blob);
-        }
+        cfk_sound(part, r);
     }
     r->check = cfs_fnv(r, (uint32_t)__builtin_offsetof(cfk_rec_t, check));
 }
@@ -655,24 +687,14 @@ static int cfk_read(uint32_t st, uint32_t part, const cf_snd_t *m)
 /* a part has loaded a sound of owner pat1 (cf_sequi.c sq_snd_poll; power-on): its tweak back on it, if made on it */
 static void cfk_take(uint32_t part, uint32_t pat1)
 {
-    track_t *t = &trk[part];
-    const eng_deep_t *d = cfk_deep(t);
     int st = cfk_find(pat1, part);
-    uint32_t i;
     cfk_own[part] = (uint8_t)pat1;
     cfk_on[part] = 0;
     cu.edited[part] = 0;                          /* (another sound is not "edited": SAVE offered it over itself) */
     cfk_gen[part] = cf_snd_gen[part];
     cfk_full[part] = 0;
-    if (st < 0 || !cfk_read((uint32_t)st, part, &cf_snd[part]) || cfk_rec.blen != (d ? d->blob_size : 0u))
+    if (st < 0 || !cfk_read((uint32_t)st, part, &cf_snd[part]) || !cfk_put(part, &cfk_rec))
         return;
-    fm1_irq_off();
-    for (i = 0; i < P_COUNT; i++)
-        if (!param_kept(i))
-            t->p[i] = cfk_rec.p[i];
-    fm1_irq_on();
-    if (d)
-        d->blob_set(t, cfk_rec.blob);
     cfk_on[part] = 1;
     cu.edited[part] = 1;                          /* (SAVE offers to keep it over itself) */
     cfk_build(part, &cfk_rec);
@@ -835,7 +857,7 @@ static void settings_poll(void)
         cfs_sound_ms = now;
     if (cs.arp_keep != cu.arp_on)                 /* (the ARP's on / off, kept: cf_ui.c cf_ui_init) */
         cs.arp_keep = cu.arp_on;
-    h = cfs_current_hash();
+    h = cfs_snapshot();
     if (h != cfs_seen) {
         cfs_seen = h;
         cfs_changed_ms = now;

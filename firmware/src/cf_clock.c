@@ -10,7 +10,6 @@ static void cf_clock_steps(uint32_t ticks)
 {
     uint32_t gen = cf_grid.gen;
     sqp_tick(0, ticks);
-    dmp_tick(0, ticks);
     /* A count-in ending in sqp_tick has already begun a new downbeat. */
     cfm_tick(0, cf_grid.gen == gen ? ticks : 0u);
     cfa_tick(0);
@@ -22,10 +21,7 @@ static void cf_clock_play(void)
     uint32_t target = cft_target, a = target >> 8 & 255u;
     if ((target & 3u) == 1u)
         sqp_start(a, 0);                         /* MIDI Start is the beginning of the song, not the UI cursor */
-    else if ((target & 3u) == 2u) {
-        cfm.beats = sq_beats = DM_RHY[a % DM_N].beats;
-        dmp_start(a, target >> 16 & 255u, target >> 24);
-    } else {
+    else {
         cfm.running = 0;
         cfm_restart();
         cfm.running = 1;
@@ -44,8 +40,8 @@ static void cf_clock_stop(void)
 {
     if (!cfm.running)
         return;
-    cfx_in.resume = sqp.on ? 1u : dmp.on ? 2u : 3u;
-    sqp_stop(); dmp_stop();
+    cfx_in.resume = sqp.on ? 1u : 3u;
+    sqp_stop();
     cfa_note_off(); cfa_strum_off();
     cfm.running = 0;
     cfx_in.wait = 0;
@@ -61,7 +57,6 @@ static void cf_clock_continue(void)
         return;
     }
     sqp.on = cfx_in.resume == 1u;
-    dmp.on = cfx_in.resume == 2u;
     cfm.running = 1;
     cfx_in.wait = cfx_in.located ? 3u : 2u;
 }
@@ -101,20 +96,11 @@ static void cf_clock_locate(uint32_t spp)
         sqp.bar = (uint8_t)(bars % sq_len(&sq_st.pat[sqp.pat]));
         sqp_bars(); cf_stage_in(sqp.pat);
         sqp.t = t;
-        sqp.nu = (uint8_t)((t + 3u) / 4u);
+        sqp.nu[SQ_CHORDS] = sqp.nu[SQ_BASS] = sqp.nu[SQ_LAYER] = (uint8_t)((t + 3u) / 4u);
         sqp.nh = 0;
         while (sqp.nh < sq_dsteps() && sqp_drum_tick(&sq_st.pat[sqp.pat], sqp.nh) < t) sqp.nh++;
         sqp.on = 0;
         cfx_in.resume = 1;
-    } else if (dmp.on) {
-        uint32_t len = DM_RHY[dmp.r].bars;
-        dmp.nbar = bars;
-        dmp.bar = (uint8_t)(bars % (len ? len : 1u));
-        dmp.t = t;
-        dmp.nh = 0;
-        while (dmp.nh < sq_dsteps() && dmp_tick_of(dmp.nh) < t) dmp.nh++;
-        dmp.on = 0;
-        cfx_in.resume = 2;
     } else cfx_in.resume = 3;
     cfm.running = 0;
     cfx_in.wait = 0;
@@ -178,7 +164,6 @@ static void cf_clock_event(uint32_t st, uint32_t value, uint32_t ms, uint32_t so
             if (wait == 1u || wait == 3u) {
                 cfm_tick(0, 0);                  /* the arp's first note sees the new downbeat, not the old grid */
                 if (sqp.on && !sqp.cin) sqp_now();
-                if (dmp.on) dmp_now();
                 if (wait == 3u && !cfx_in.metro_sub) {
                     cfm.click = (cfm.beats_done - 1u) % cfm.beats ? 1u : 2u;
                     cfm.beat_ms = cf_now_ms;
@@ -212,11 +197,10 @@ static void cf_clock_mode(void)
     } else {
         if (cfx_in.wait == 1u) {
             if (sqp.on && !sqp.cin) sqp_now();
-            if (dmp.on) dmp_now();
         }
         cfx_in.wait = cfx_in.resume = cfx_in.located = 0;
         cfm.bpm = (uint16_t)cf_tempo();
-        sqp.acc = dmp.acc = cfm.acc * 96u % (FS * 60u);
+        sqp.acc = cfm.acc * 96u % (FS * 60u);
     }
 }
 

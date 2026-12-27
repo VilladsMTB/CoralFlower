@@ -16,7 +16,7 @@
 #define Y_KNOBS 203
 
 typedef struct { char name[12]; char val[14]; int16_t bar; uint8_t dis, sel; } cf_knob_t;   /* bar 0..255, -1 none */
-typedef struct { char top[8]; char bot[8]; uint8_t style, btn, icon, tiny, glow; } cf_keycap_t;   /* btn: a chord button's cap;
+typedef struct { char top[8]; char bot[8]; uint8_t style, btn, icon, tiny, glow, next; } cf_keycap_t;   /* btn: a chord button's cap;
                                                                                    * icon: a drum's picture (1 + lane);
                                                                                     * tiny: bot small in the corner;
                                                                                     * glow: the drone holds this note,
@@ -24,7 +24,19 @@ typedef struct { char top[8]; char bot[8]; uint8_t style, btn, icon, tiny, glow;
 enum { KC_ROOT, KC_BTN, KC_ON, KC_DOWN, KC_OFF, KC_SOUNDING, KC_SCALE, KC_WHITE, KC_BLACK };
 
 static void ui_knob_info(int k, cf_knob_t *o);           /* cf_ui.c */
+static int ui_pages(int *at);                             /* cf_ui.c: how many pages the knobs have here; which is up */
 static void ui_keycap(int key, cf_keycap_t *o);           /* cf_ui.c */
+
+/* a page turned (SELECT): which way, when; the picture slides in from that side, that arrow and the page's number
+ * light up */
+static uint32_t cv_turn_ms;
+static int8_t cv_turn_dir;
+static void cv_turned(int d)
+{
+    cv_turn_ms = cu.now ? cu.now : 1u;
+    cv_turn_dir = (int8_t)(d > 0 ? 1 : -1);
+}
+static int cv_lit(uint32_t ms) { return cv_turn_ms && cu.now - cv_turn_ms < ms; }
 
 /* ---------------------------------------------------------------- top bar --- */
 static uint32_t cf_batt(void)                    /* 4 charging (USB), else 0..3 (main.c batt_raw) */
@@ -176,7 +188,7 @@ static void draw_keycap(int key)
     c.btn = 0;
     c.icon = 0;
     c.tiny = 0;
-    c.glow = 0;
+    c.glow = c.next = 0;
     ui_keycap(key, &c);
     switch (c.style) {
     case KC_ON: fill = C_ACC(1); ink = FL_BG; ink2 = FL_BG; break;
@@ -189,28 +201,32 @@ static void draw_keycap(int key)
     case KC_BLACK: fill = C_KEYB(flo.species == FL_SP_CORAL); ink = FL_INK; ink2 = FL_INK; break;
     default: fill = cf_panel(1); ink = FL_INK2; ink2 = FL_INK3; break;
     }
-    if (c.glow) {                                /* the drone's notes: the letter in its flower's colour, over a line of
-                                                  * it; played, the whole key */
-        int r = c.glow - 1, hit = c.style == KC_ON || c.style == KC_DOWN || c.style == KC_SOUNDING;
+    if (c.glow) {                                /* the drone's notes: the whole key in its flower's colour, deep, over a
+                                                  * line of it that breathes (0x80: in); played, bright */
+        int r = (c.glow & 0x7F) - 1, hit = c.style == KC_ON || c.style == KC_DOWN || c.style == KC_SOUNDING;
         if (hit)
             fill = FL_C(r, 1), ink = ink2 = FL_BG;
+        else if (c.style == KC_WHITE)
+            ink = ink2 = FL_C(r, 2);
         else
-            ink = FL_C(r, c.style == KC_WHITE ? 2 : 0);
+            fill = FL_C(r, 3), ink = FL_C(r, 0), ink2 = FL_C(r, 1);
         fb_rbox(x, y, w, h, 1, fill);
         if (!hit)
-            fb_rect(x + 2, y + h - 2, w - 4, 2, FL_C(r, 1));
+            fb_rect(x + 1, y + h - 3, w - 2, 3, FL_C(r, c.glow & 0x80 ? 0 : 1));
     } else
         fb_rbox(x, y, w, h, 1, fill);
+    if (c.next)                                  /* (LIGHTS Next: a chord that goes on well, the wider the better) */
+        fb_rect(x + w / 2 - 2 * c.next, y + h - 2, 4 * c.next, 2, C_ACC(3 - c.next));
     if (c.icon) {
         draw_drum_icon(x + w / 2, y + h / 2, c.icon - 1u, ink);
         return;
     }
     if (!c.top[0])
         return;
-    if (c.tiny && c.style == KC_ON && !cf_key_is_upper(key))   /* (lit, for an eye that sees no colour: a dark bar) */
+    if (c.tiny == 1 && c.style == KC_ON && !cf_key_is_upper(key))   /* (lit, for an eye that sees no colour: a dark bar) */
         fb_rect(x + 3, y + 2, w - 6, 2, FL_BG);
     fb_signs(c.top, b, sizeof b);
-    if (fb_text_w(&CF_FONT_UI, b, 1) > w && (c.top[1] < 0x10 || c.top[1] > 0x19) && (c.top[1] < '0' || c.top[1] > '9')) {
+    if (c.tiny == 2 || (fb_text_w(&CF_FONT_UI, b, 1) > w && (c.top[1] < 0x10 || c.top[1] > 0x19) && (c.top[1] < '0' || c.top[1] > '9'))) {
         fb_text_c(&CF_FONT_MICRO, x + w / 2, y + (h - 5) / 2, c.top, ink, 1);   /* (OFF) */
     } else if (c.btn || cf_key_is_upper(key)) {  /* (the Side algorithms have chord buttons on the lower row too) */
         draw_button_name(x, y, w, h, c.top, ink);
@@ -281,6 +297,13 @@ static void draw_knobs(void)
             fb_rect(x + 9, Y_KNOBS + 31, bw, 2, o.dis ? FL_INK3 : C_ACC(1));
         }
     }
+    {                                            /* several pages of them: "2/6", very small, over the last one's corner */
+        int at, n = ui_pages(&at);
+        if (n > 1) {
+            char b[4] = {(char)('1' + at), '/', (char)('0' + n), 0};
+            fb_text_r(&CF_FONT_MICRO, FB_W - 3, Y_KNOBS - 5, b, cv_lit(900) ? C_ACC(0) : FL_INK2, 1);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ view --- */
@@ -333,7 +356,7 @@ static int hint_w(const char *const *h, int n)
 static int draw_chip(int x, int y, const char *name)
 {
     int w = fb_text_w(&CF_FONT_UI, name, 1) + 6;
-    fb_rbox(x, y + 1, w, 11, 2, FL_INK2);
+    fb_rbox(x, y + 1, w, 12, 2, FL_INK2);
     fb_text(&CF_FONT_UI, x + 3, y, name, FL_BG, 1);
     return w;
 }

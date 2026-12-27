@@ -19,11 +19,13 @@
 #define FB_TX (FB_W / FB_TS)
 #define FB_TY (FB_H / FB_TS)
 #define FB_PAL 128                                /* (0..63 the picture, on from there the themes' swatches) */
+#define FB_LIT 128                                /* a pixel | this: as a firefly lights it in the dark (cf_state.h) */
 
 _Static_assert(sizeof(cv_px) >= FB_W * FB_H, "cf_fb: the framebuffer lives in gfx.c's canvas (CV_ROWS 120)");
 #define fb ((uint8_t *)cv_px)
 
-static uint16_t fb_lut[FB_PAL];                  /* index -> RGB565, byte-swapped as the panel takes it */
+static uint16_t fb_lut[FB_PAL + FB_LIT] __attribute__((section(".ble_bss"), aligned(4)));   /* index -> RGB565, byte-
+                                                  * swapped as the panel takes it */
 static uint32_t fb_hash[FB_TX * FB_TY];
 #define FB_RUN 8                                  /* tiles a blit sends at most: a full row goes as 8 + 7 (0.7.2-rc41:
                                                    * half the buffers, 7 KB of the pool for Bluetooth's) */
@@ -37,17 +39,13 @@ static int16_t fb_cx0, fb_cy0, fb_cx1 = FB_W, fb_cy1 = FB_H;   /* the clip recta
 #define CF_PUMP() ((void)0)                       /* the keys read between tile rows (cf_ui.c) */
 #endif
 
-static void fb_palette(const uint32_t *rgb, uint32_t n)
+static void fb_ink(uint32_t i, uint32_t c)        /* index i shows 0xRRGGBB from now on */
 {
-    uint32_t i;
-    for (i = 0; i < n && i < FB_PAL; i++) {
-        uint32_t c = rgb[i];
-        uint32_t v = ((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x001Fu);
-        uint16_t s = (uint16_t)(((v >> 8) & 0xFFu) | ((v & 0xFFu) << 8));
-        if (fb_lut[i] != s) {
-            fb_lut[i] = s;
-            fb_full = 1;
-        }
+    uint32_t v = ((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x001Fu);
+    uint16_t s = (uint16_t)(((v >> 8) & 0xFFu) | ((v & 0xFFu) << 8));
+    if (fb_lut[i] != s) {
+        fb_lut[i] = s;
+        fb_full = 1;
     }
 }
 
@@ -318,7 +316,7 @@ static void cf_present(void)
             for (r = 0; r < FB_TS; r++) {
                 const uint8_t *s = fb + (ty * FB_TS + r) * FB_W + x0;
                 for (i = 0; i < w; i++)
-                    *d++ = fb_lut[s[i] & (FB_PAL - 1)];
+                    *d++ = fb_lut[s[i]];
             }
             lcd_blit((uint32_t)x0, (uint32_t)(ty * FB_TS), (uint32_t)w, FB_TS, fb_dma[which ^ 1]);
 #if CF_EVENT_DIAG

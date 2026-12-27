@@ -32,7 +32,8 @@
  * patterns and song, OBJ_CFSEQ0..5, six A/B pairs; 0xC4000..0xC7FFF and 0xC8000 / 0xC9000 (ChoralRoot's loop slots,
  * not used here) the parts' unsaved sound edits, OBJ_CFEDIT0..2, three A/B pairs, cf_settings.c; 0xCA000 / 0xCB000
  * the patterns' own sounds, OBJ_CFPSND, 0.5; 0xCC000 .. 0xDBFFF, the rest of ChoralRoot's loop slots, eight tweaked
- * pattern sounds, OBJ_CFTWK0..7, 0.5) */
+ * pattern sounds, OBJ_CFTWK0..7, 0.5; Custom Edition: 0xA4000..0xB3FFF, the CZ-1's and QUAD's flash, not in this build,
+ * its presets, OBJ_CFPRE0..7, eight A/B pairs of two presets each, cf_preset.c) */
 enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK = OBJ_UPRESET0 + 2,
 #if FELUCCA_CZ && FELUCCA_QUAD
        OBJ_CZSTORE1, OBJ_CZBANK0, OBJ_QUADSTORE = OBJ_CZBANK0 + 8, OBJ_SESSION, OBJ_COUNT
@@ -50,6 +51,8 @@ enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK 
        OBJ_CFTWK7 = OBJ_CFTWK0 + 7,
        OBJ_CFBLE,                             /* device-local radio identity/bonds, A0000/A1000; no musical backup */
        OBJ_CFSEQ6,                            /* seventh chunk: A2000/A3000, existing IDs stay fixed */
+       OBJ_CFPRE0,                            /* Custom Edition's presets (cf_preset.c): 0xA4000 .. 0xB3FFF */
+       OBJ_CFPRE7 = OBJ_CFPRE0 + 7,
 #endif
        OBJ_COUNT
 #endif
@@ -115,6 +118,8 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
         return 0xA0000u + copy * ST_SECTOR;   /* SAMPLE and CZ are disabled in CoralFlower */
     if (obj == OBJ_CFSEQ6)
         return 0xA2000u + copy * ST_SECTOR;
+    if (obj >= OBJ_CFPRE0 && obj <= OBJ_CFPRE7)
+        return 0xA4000u + (obj - OBJ_CFPRE0) * 2u * ST_SECTOR + copy * ST_SECTOR;
     if (obj == OBJ_CFLOOP)
         return 0xB6000u + copy * ST_SECTOR;
     if (obj >= OBJ_CFSEQ0 && obj <= OBJ_CFSEQ5)
@@ -158,7 +163,7 @@ static uint8_t st_buf[ST_PAYLOAD_MAX] __attribute__((aligned(4)));
  * written one after another, each inside a page, read back before the save counts */
 #ifdef ST_LOG_OBJ
 /* the old looper's object keeps the drum machine's record since 0.6 (cf_dmui.c), a log of 256-byte entries too, once
- * no loop of 0.3.1 waits in it (dm_load: such a loop's record is longer than an entry) */
+ * no loop of 0.3.1 waits in it (cf_drone.c drk_load: such a loop's record is longer than an entry) */
 static uint8_t st_loop_log;
 #define ST_LOGGED(obj) ((obj) == (uint32_t)(ST_LOG_OBJ) || ((obj) >= OBJ_CFEDIT0 && (obj) <= OBJ_CFTWK7) || \
                         ((obj) == OBJ_CFLOOP && st_loop_log))

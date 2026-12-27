@@ -399,16 +399,13 @@ static uint32_t cfe_byte(uint32_t sec, const cfe_col_t *c)
     return (c->byte & OPB) ? (5u - sec) * FP_OP + (c->byte & 0xFFu) : c->byte;
 }
 
-/* a detent of a deep column: about 5 % of the range, enums one by one (ChoralRoot's cr_pages.c cp_dstep) */
+/* a detent of a deep column: about 5 % of the range; a list of names one by one, and round */
 static int32_t cfe_dstep(const param_desc_t *d, int32_t v0, int32_t s)
 {
-    int32_t r = d->max - d->min, step = d->fmt == F_ENUM ? 1 : (r + 10) / 20, v;
-    if (step < 1)
-        step = 1;
-    v = clamp(v0 + s * step, d->min, d->max);
-    if (d->fmt == F_ENUM && v != v0)
-        v = enum_step(d, v0, v);
-    return v;
+    int32_t r = d->max - d->min, step = r < 30 ? 1 : (r + 10) / 20;
+    if (d->fmt == F_ENUM && r > 1)
+        return d->min + wrapi(v0 - d->min + s, r + 1);
+    return clamp(v0 + s * step, d->min, d->max);
 }
 
 /* a column's label, value text and position (0..255); returns 0 for an empty column */
@@ -492,7 +489,8 @@ static void cfe_turn(uint32_t part, uint32_t sec, uint32_t pg, uint32_t col, int
             return;
         b = cfe_byte(sec, c);
         memcpy(v, fm6_patch[part], FP_SIZE + 1u);
-        v[b] = (uint8_t)clamp(v[b] + d * step, c->min, c->max);
+        v[b] = (uint8_t)(c->view == EV_ALG || c->view == EV_CURVE || c->view == EV_LWAVE ? wrapi(v[b] + d, c->max + 1) :
+                         clamp(v[b] + d * step, c->min, c->max));
         if (b == FP_ALG || b == FP_FB) {           /* the patch's own algorithm and feedback (no macro over them) */
             fm1_irq_off();
             trk[part].p[P_E0 + (b == FP_ALG ? 0 : 1)] = 0;

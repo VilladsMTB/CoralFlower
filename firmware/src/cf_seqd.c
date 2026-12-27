@@ -40,32 +40,13 @@ typedef struct {
     uint8_t root;                                /* the root's pitch class (its colour, its name) */
     uint8_t rootkey;                             /* the keys that wrote it (their lights show it; a pattern that follows
                                                   * the key plays what they play now): the root key, 0xFF */
-    uint8_t algo_oct;                            /* .. algorithm (0-1), OCT + 3 (2-4), Biotron auto Full (5) */
-    uint16_t btns;                               /* .. chord buttons in bits 0..10, optional R style above */
+    uint8_t algo_oct;                            /* .. algorithm (0-1), OCT + 3 (2-4) */
+    uint16_t btns;                               /* .. chord buttons (SQ_BUTTONS) */
 } sq_ev_t;
 
-/* CFQ6: chord buttons use bits 0..10. The original R slot (4..7,
- * 12..15) in bits 11..14 identifies the style even while bypassed.
- * Bit 15 remembers whether to play it when overdubbing a muted part. */
+/* (8.1 kept a Biotron's arpeggio style above them) */
 _Static_assert(CF_TOP_NBTN == 11 && CF_SIDE_NBTN <= 11, "step chord button bits");
 #define SQ_BUTTONS 0x7ffu
-#define SQ_BIO_PLAY 0x8000u
-#define SQ_BIO_FULL 0x20u                       /* algo_oct, only a newly recorded Biotron ARP step */
-static uint8_t sq_bio_style(const sq_ev_t *e)
-{
-    unsigned slot = (e->btns >> 11) & 15u;
-    return (slot & 4u) ? (uint8_t)slot : 0;
-}
-static uint16_t sq_capture_buttons(uint16_t buttons)
-{
-    uint16_t bits = buttons & SQ_BUTTONS;
-    if (cf_bio_link && cfa_k.on && cfa_mode() == CF_ARP_BIOTRON)
-        bits |= (uint16_t)(SQ_BIO_PLAY | (uint32_t)cfa_style() << 11);
-    return bits;
-}
-/* A previously plain track gets ARP on its recorded steps only. The
- * ordinary ARP button still bypasses and restores the entire part. */
-#define SQ_ARP_ONLY(t) (1u << (4u + (t)))
 #define SQ_ARP_TRACKS ((1u << SQ_CHORDS) | (1u << SQ_LAYER))
 
 typedef struct {
@@ -91,12 +72,13 @@ typedef struct {
                                                   * a step, an MPC's 75 %). The drums' K2: their steps a bar stay the
                                                   * metronome's beats x 4, the 16 lower keys (STEPS there was "unusable,
                                                   * no way to tell how to use it": the owner, 2026-10-19) */
-    uint8_t arp;                                 /* bit t: enable track ARP. Bit 4+t: only tagged steps. */
+    uint8_t arp;                                 /* bit t: ARP on track t */
     uint8_t mute;                                /* bit t: track t is silent in this pattern (K4 MUTE on the SEQUENCER;
                                                   * the owner, 2026-10-20: "мьютил дорожки на отдельных паттернах, не на
                                                   * всех сразу"). In the padding byte before hit: CFQ6 kept, a backup
                                                   * goes back to 0.4 (without the mutes) */
-    uint32_t hit[SQ_NLANE][SQ_BARS];             /* lane l, bar b: bit i, a hit on the drums' step i (sq_dsteps) */
+    uint32_t hit[SQ_NLANE][SQ_BARS];             /* lane l, bar b: bit i, a hit on the drums' step i (sq_dsteps); bit
+                                                  * 16 + i, that hit struck harder (SQ_ACC) */
     sq_ev_t ev[SQ_NEV];
     uint8_t dlev[SQ_NLANE];                      /* each drum's level, 0..100 % (K2 in the DRUMS editor: the owner,
                                                   * 2026-10-19). Last: a CFQ5 pattern is this one without it */
@@ -163,13 +145,13 @@ static const sq_kit_t SQ_KITS[] = {
  * eight before them. Only the order the knob walks: a pattern keeps its kit's number, as stored since 0.3 */
 static const uint8_t SQ_KIT_ORDER[] = {10, 8, 9, 11, 12, 13, 0, 1, 2, 3, 4, 5, 6, 7};
 typedef char sq_kit_order_all[sizeof SQ_KIT_ORDER == sizeof SQ_KITS / sizeof SQ_KITS[0] ? 1 : -1];
-static uint32_t sq_kit_step(uint32_t k, int d)  /* kit k, d places on in that order (at an end: it stays) */
+static uint32_t sq_kit_step(uint32_t k, int d)  /* kit k, d places on in that order, round */
 {
     int i, n = (int)SQ_NKIT;
     for (i = 0; i < n && SQ_KIT_ORDER[i] != k; i++)
         ;
-    i = i < n ? i + d : 0;
-    return SQ_KIT_ORDER[i < 0 ? 0 : i >= n ? n - 1 : i];
+    i = i < n ? (i + d) % n : 0;
+    return SQ_KIT_ORDER[i < 0 ? i + n : i];
 }
 
 /* the steps a beat takes (K2: quarters, 8ths, 8th triplets, 16ths, 16th triplets, 32nds), a bar's at most SQ_MAXST */
@@ -178,6 +160,10 @@ static const uint8_t SQ_KS[] = {1, 2, 3, 4, 6, 8};
 #define SQ_NKS ((int)(sizeof SQ_KS))
 /* the drums' steps a bar: 16ths (the 16 lower keys hold 4 beats of them), 8ths in a longer bar */
 static uint32_t sq_dsteps(void) { return sq_beats * 4u <= 16u ? sq_beats * 4u : sq_beats * 2u; }
+/* an ACCENT on step i: never without its hit (what clears the one clears the other). 8.1 plays it as a plain hit */
+#define SQ_HIT(i) (1u << (i))
+#define SQ_ACC(i) (1u << (16u + (i)))
+#define SQ_HITS 0xFFFFu
 /* track trk's steps a beat in bar b as it plays: its own, or the most a bar can hold in this metre (32nds written in
  * 4/4 are 40 steps in 5/4: 16th triplets then; the count is kept for a metre that holds it again) */
 static uint32_t sq_kbeat(const sq_pat_t *p, uint32_t trk, uint32_t b)
@@ -245,11 +231,7 @@ static int sq_resolve_now(cf_chord_t *c, const sq_ev_t *e, const cf_chord_cfg_t 
     cfg.algo = (uint8_t)(e->algo_oct & 3u);
     cfg.keys = 0;                                /* (a step from the chord layouts, whatever the keys are now) */
     cfg.octave = (int8_t)(((e->algo_oct >> 2) & 7u) - 3);
-    /* Follow still tracks KEY and SCALE. Plugging in a controller must
-     * not revoice older steps. Only the new take remembers auto Full. */
-    if (e->algo_oct & SQ_BIO_FULL)
-        cfg.quantize = CF_Q_FULL;
-    else if (g == &cfc.cfg && (g->keys || (cfp_cfg.bio_auto & BIO_AUTO_FULL)))   /* (Keys: its own Off is not theirs) */
+    if (g == &cfc.cfg && g->keys)                /* (Keys: its own Off is not theirs) */
         cfg.quantize = cfp_cfg.pattern_quantize;
     cf_chord_init(c, &cfg);
     for (k = 0; k < CF_NKEYS; k++)               /* the buttons, then the root: the chord, not a bare note */
@@ -345,27 +327,10 @@ static void sq_unlink(sq_pat_t *p, uint32_t i)
     p->ev[i] = p->ev[p->nev - 1u];
     p->nev--;
 }
-static void sq_prune_arp(sq_pat_t *p, uint32_t t)
-{
-    if (!(p->arp & SQ_ARP_ONLY(t))) return;
-    /* Drop the automatic switch with its last step. A track that
-     * already had its own ARP keeps it even when emptied. */
-    int any = 0;
-    for (uint32_t i = 0; i < p->nev; ++i) {
-        if (p->ev[i].trk != t || !sq_bio_style(&p->ev[i])) continue;
-        if (p->ev[i].btns & SQ_BIO_PLAY) return;
-        any = 1;
-    }
-    p->arp &= (uint8_t)~(1u << t);
-    if (!any) p->arp &= (uint8_t)~SQ_ARP_ONLY(t);
-}
 static void sq_del(sq_pat_t *p, uint32_t i)
 {
-    if (i >= p->nev) return;
-    uint32_t t = p->ev[i].trk;
-    int tagged = sq_bio_style(&p->ev[i]);
-    sq_unlink(p, i);
-    if (tagged) sq_prune_arp(p, t);
+    if (i < p->nev)
+        sq_unlink(p, i);
 }
 
 /* time in the pattern, in 1/24 of a beat: where an event starts and ends. It may run on into the bars after (the
@@ -382,7 +347,6 @@ static uint32_t sq_ev_end(const sq_pat_t *p, const sq_ev_t *e) { return sq_ev_st
 static int sq_put(sq_pat_t *p, const sq_ev_t *e)
 {
     uint32_t i, s = sq_ev_start(p, e), t = sq_ev_end(p, e);
-    int replaced_style = 0;
     /* A failed insert must not shorten a held chord. Replacing a step
      * still works when all slots are in use. */
     if (p->nev >= SQ_NEV) {
@@ -403,7 +367,6 @@ static int sq_put(sq_pat_t *p, const sq_ev_t *e)
         os = sq_ev_start(p, o);
         oe = sq_ev_end(p, o);
         if (os >= s && os < t) {
-            replaced_style |= sq_bio_style(o);
             sq_unlink(p, i);
             continue;
         }
@@ -413,25 +376,8 @@ static int sq_put(sq_pat_t *p, const sq_ev_t *e)
     }
     if (p->nev >= SQ_NEV)
         return -1;
-    int at = p->nev;
-    p->ev[at] = *e;
-    p->nev++;
-    if (replaced_style) sq_prune_arp(p, e->trk);
-    return at;
-}
-
-/* Only a successful new performance changes playback. Moving/copying
- * a stored step must not turn a deliberately disabled track back on. */
-static int sq_put_played(sq_pat_t *p, sq_ev_t *e)
-{
-    if (e->trk == SQ_BASS) e->btns &= SQ_BUTTONS;
-    if (!sq_bio_style(e)) e->algo_oct &= ~SQ_BIO_FULL;
-    int at = sq_put(p, e);
-    if (at >= 0 && sq_bio_style(e)) {
-        unsigned on = 1u << e->trk;
-        if (!(p->arp & on)) p->arp |= (uint8_t)(on | SQ_ARP_ONLY(e->trk));
-    }
-    return at;
+    p->ev[p->nev] = *e;
+    return p->nev++;
 }
 
 /* how long an event can last (1/24 of a beat): to the next event of its track, in this bar or a later one, or the

@@ -51,11 +51,13 @@ enum { CRB_INFO = 1, CRB_LIST = 65, CRB_GET, CRB_PUT, CRB_RESTART = 72, CRB_USB_
 #define CFB_EDIT 56u                                 /* 56..58: the sounds' unsaved edits (OBJ_CFEDIT0..2) */
 #define CFB_PSND 59u                                 /* 59: the patterns' own sounds (OBJ_CFPSND, 0.5) */
 #define CFB_TWK 60u                                  /* 60..67: the tweaked pattern sounds (OBJ_CFTWK0..7, 0.5) */
+#define CFB_PRE 69u                                  /* 69..76: Custom Edition's presets, two each (OBJ_CFPRE0..7) */
 static const uint8_t CRB_IDS[] = {6, 7, 8, CRB_VA, CRB_FM6S, CRB_FM6S + 1u, CFB_SET, CFB_LOOP,
                                   CFB_SEQ, CFB_SEQ + 1u, CFB_SEQ + 2u, CFB_SEQ + 3u, CFB_SEQ + 4u, CFB_SEQ + 5u, CFB_SEQ6,
                                   CFB_EDIT, CFB_EDIT + 1u, CFB_EDIT + 2u, CFB_PSND,
                                   CFB_TWK, CFB_TWK + 1u, CFB_TWK + 2u, CFB_TWK + 3u, CFB_TWK + 4u, CFB_TWK + 5u,
-                                  CFB_TWK + 6u, CFB_TWK + 7u};
+                                  CFB_TWK + 6u, CFB_TWK + 7u, CFB_PRE, CFB_PRE + 1u, CFB_PRE + 2u, CFB_PRE + 3u,
+                                  CFB_PRE + 4u, CFB_PRE + 5u, CFB_PRE + 6u, CFB_PRE + 7u};
 _Static_assert(SQ_NCHUNK == 7u, "backup: one id per sequencer object");
 #define CRB_N ((uint32_t)sizeof CRB_IDS)
 /* an FM6 bank of earlier firmware, as fm6_bank.c fm6_bank_import takes it at boot: Felucca 1.0's (27 records, version
@@ -70,6 +72,7 @@ _Static_assert(SQ_NCHUNK == 7u, "backup: one id per sequencer object");
 static uint8_t cfb_raw[CFB_RAW_MAX] __attribute__((section(".pool"), aligned(4)));   /* a PUT, staged */
 _Static_assert(ST_PAYLOAD_MAX >= 2048u + 256u, "backup: the reply and the data share st_buf");
 _Static_assert(CFB_RAW_MAX <= ST_PAYLOAD_MAX, "backup: every object fits one storage record");
+_Static_assert(CFB_RAW_MAX >= sizeof(pre_pair_t), "the presets are built here (crb_lend)");
 
 #ifndef CRB_SEND
 #if FELUCCA_OTA
@@ -87,7 +90,13 @@ static struct {
     uint32_t reboot;                                 /* a restart is owed (72 RESTART; crb_leave): 0 none, 1 asked, 2 its
                                                       * reply marked in the ring, 3 the reply seen taken */
     uint32_t reboot_ms, mark, gone_ms;               /* fm1_ms at the request; the reply's end; when the host had it */
-} crb;
+} crb __attribute__((section(".ble_bss"), aligned(4)));   /* (zeroed at power-on) */
+static uint8_t *crb_lend(uint32_t n)                 /* the PUT's room to the presets, not while one is under way: 0 */
+{
+    if (crb.put && fm1_ms - crb.ms > 15000u)
+        crb.put = 0;                                 /* (stale, as in crb_put) */
+    return crb.put || n > sizeof cfb_raw ? 0 : cfb_raw;
+}
 
 /* ------------------------------------------------------------------ the reply --- */
 #define CRB_OUT st_buf                               /* the reply (<= 400 bytes, written after any storage call) .. */
@@ -165,6 +174,8 @@ static uint32_t crb_obj(uint32_t id)                 /* storage.c's object of an
         return (uint32_t)OBJ_CFTWK0 + id - CFB_TWK;
     if (id == CFB_PSND)
         return OBJ_CFPSND;
+    if (id >= CFB_PRE && id < CFB_PRE + 8u)
+        return (uint32_t)OBJ_CFPRE0 + id - CFB_PRE;
     if (id >= CFB_EDIT && id < CFB_EDIT + 3u)
         return (uint32_t)OBJ_CFEDIT0 + id - CFB_EDIT;
     if (id == CFB_SEQ6)
@@ -211,14 +222,14 @@ static void crb_list(void)
     uint32_t i, crc[CRB_N];
     st_hdr_t h;
     st_async_drain();
-    if (!cr_safe && !cfs_restore_lock && cfs_current_hash() != cfs_saved)
+    if (!cr_safe && !cfs_restore_lock && cfs_snapshot() != cfs_saved)
         cf_settings_write(0);                        /* a change not yet saved goes in first .. */
     if (!cr_safe && !cfs_restore_lock && sq_dirty)
         sq_save_write();                             /* .. the sequencer's too (playing or not: a backup is taken now) */
     if (!cr_safe && !cfs_restore_lock) {
         cfk_flush();                                 /* .. and the sounds' edits, the patterns' own sounds */
         cfps_flush();
-        dm_flush();                                  /* .. the drum machine's (0.6) */
+        drk_flush();                                 /* .. the drone's */
     }
     for (i = 0; i < CRB_N; i++) {
         uint32_t id = CRB_IDS[i];
@@ -287,6 +298,8 @@ static int crb_size_ok(uint32_t id, uint32_t len)   /* a begin's size for this i
         return !len || len == sizeof(cfps_rec_t) || len == CFPS_OLD_SIZE;
     if (id >= CFB_TWK && id < CFB_TWK + CFK_NSLOT)
         return !len || len == sizeof(cfk_rec_t);
+    if (id >= CFB_PRE && id < CFB_PRE + 8u)
+        return !len || len == sizeof(pre_pair_t);
     if (id == CFB_SEQ6)
         return !len || len == sq_chunk_len(6u);
     if (id >= CFB_SEQ && id < CFB_SEQ + 6u) {
@@ -330,11 +343,11 @@ static uint32_t crb_commit(void)
         return 0;
     }
     if (id == CFB_LOOP) {                            /* (0.3.1's loop, or since 0.6 the drum machine's record) */
-        if (len && !cfb_loop_ok((const cfl_data_t *)raw, len) && !dm_rec_ok(raw, len))
+        if (len && !cfb_loop_ok((const cfl_data_t *)raw, len) && !drk_ok(raw, len))
             return 2;
         if (st_save(OBJ_CFLOOP, raw, len))
             return 4;
-        dm_restore_lock = 1;                         /* (the drum machine keeps nothing over it till the restart) */
+        drk_lock = 1;                                /* (the drone keeps nothing over it till the restart) */
         return 0;                                    /* (the restart loads it, stopped, as at power-on) */
     }
     if (id >= CFB_TWK && id < CFB_TWK + CFK_NSLOT) {   /* a tweaked pattern sound: read in at the restart */
@@ -346,6 +359,12 @@ static uint32_t crb_commit(void)
         cfs_restore_lock = 1;
         cf_message("Patterns restored: restart");
         return 0;
+    }
+    if (id >= CFB_PRE && id < CFB_PRE + 8u) {        /* (looked up again when their page is opened: no restart) */
+        if (len && !pre_pair_ok((const pre_pair_t *)raw))
+            return 2;
+        pre.read = 0;
+        return st_save(crb_obj(id), raw, len) ? 4u : 0u;
     }
     if (id == CFB_PSND) {                            /* the patterns' own sounds: read in at the restart */
         if (len && !cfps_record_valid((const cfps_rec_t *)raw, len))
@@ -432,6 +451,7 @@ static uint32_t crb_put(const uint8_t *a, uint32_t n)
             return 4;
         if (crb_busy())
             return 3;
+        st_async_drain();                            /* (a preset may be on its way to flash out of this room) */
         crb.listed = 0;                              /* (a begin ends the snapshot, as Felucca) */
         crb.put = 1;
         crb.id = a[1];
@@ -682,7 +702,7 @@ static void crb_ui_stats(void)
     CFU_VALUE(squ.trk);
     CFU_VALUE((!!squ.sel_down) | (!!squ.edit_down) << 1 | (!!squ.glo_down) << 2 | (!!squ.cpy) << 3 |
               (!!cu.save_hold) << 4 | (!!cu.rec_hold) << 5 | (!!cfr.go) << 6 | (!!cfr.fin) << 7 | (!!sqh.busy) << 8);
-    CFU_VALUE((cs.clock_in & 3u) | (!!cfm.running) << 2 | (!!sqp.on) << 3 | (!!dmp.on) << 4 |
+    CFU_VALUE((cs.clock_in & 3u) | (!!cfm.running) << 2 | (!!sqp.on) << 3 |
               (!!cfx_in.active) << 5 | (!!cfx_in.lost) << 6 | (uint32_t)cfx_in.wait << 8 | (!!cfx_in.local) << 10);
     CFU_VALUE(cfx_in.last_ms);
     CFU_VALUE(cu.pkeys);

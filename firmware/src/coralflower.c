@@ -68,7 +68,7 @@ static void cf_boot_note(void);            /* (cf_fx.c) */
 #define FELUCCA_QUAD 0
 #endif
 #ifndef FM6_POLY
-#define FM6_POLY 12              /* (eng_fm6.c's state is NVOICE voices; voice.c caps parts other than the chords at
+#define FM6_POLY 16              /* (eng_fm6.c's state is NVOICE voices; voice.c caps parts other than the chords at
                                   * CF_PART_POLY) */
 #endif
 #define FM6_PLAIN_NAMES 1        /* eng_fm6.c: "PAD", not "FM PAD" (the screens show the engine before the name) */
@@ -86,9 +86,10 @@ static void cf_boot_note(void);            /* (cf_fx.c) */
                                   * the tail, the effects and the master */
 #ifndef CF_CHORD_POLY
 #define CF_FX_PIPE 1             /* cf_fxq.c: the effects chain beside the next block's parts, on core 1 */
-#define CF_CHORD_POLY 12u        /* voice.c: the chords' voices while core 1 renders them, fixed (not by the load):
-                                  * a new chord's notes and the last chord's tails both sound (the owner: "12 на
-                                  * аккордовый слой"); the other parts keep CF_PART_POLY */
+#define CF_CHORD_POLY 16u        /* voice.c: the chords' voices while core 1 renders them: a new chord's notes and the last
+                                  * chord's tails both sound; the other parts keep CF_PART_POLY. 8.1 had 12, and so it
+                                  * is here while core 1 is busy: the last four only when there is time to spare
+                                  * (CF_CHORD_SURE) */
 #endif
 #define CF_PART_POLY 8u
 #ifndef CV_ROWS

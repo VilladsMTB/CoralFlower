@@ -11,7 +11,6 @@
  * Felucca's sequencer (seq.c and its satellites) is not in the unit: what the kept files call of it is below, as
  * ChoralRoot's cr_out.c provided it (events_block, midi_event, panic_req, motion_guard ...). */
 
-#include "cf_bio_link.h"
 
 #if !FELUCCA_SEQ
 /* ---------------------------------------------- what seq.c provided --- */
@@ -243,7 +242,6 @@ static void events_block(uint32_t n)
         midi_in_overflow = 0;
     }
     for (i = 0; i < NTRK; i++) {
-        uint32_t before = vage;
         if ((pr >> i) & 1u) {
             if (i < 2u)
                 cr_mchan(i)->pedal = 0;
@@ -252,16 +250,6 @@ static void events_block(uint32_t n)
             cf_restrike(i);                      /* (the keys' held notes on the new sound) */
         }
         engine_block(&trk[i]);                   /* engine switch: fade, then switch (voice.c) */
-        /* A sound change or a stolen voice can defer a live attack until
-         * here, outside cfp_sync. Only tag newly started plant voices. */
-        if (vage != before && cfp_bio.left && cfp_bio.live && (i == cfp_cp || i == 1u)) {
-            for (unsigned j = 0; j < NVOICE; ++j) {
-                voice_t *v = &trk[i].v[j];
-                if (v->gate && (int32_t)(v->age - before) > 0 &&
-                    cfp_holds(i, v->note) && !sqp_holds(i, v->note))
-                    v->rise = cfp_bio.left;
-            }
-        }
     }
 }
 #endif /* !FELUCCA_SEQ */
@@ -272,21 +260,16 @@ enum {
     CFE_KEY,          /* a: key 0..26, v: down */
     CFE_CONFIG,       /* the chord settings: cfc_shadow (cf_play.c) */
     CFE_PANIC,
-    CFE_METRO,        /* a: on, b: level 0..100 */
+    CFE_METRO,        /* a: on, b: level 0..100; a 2: one click, heard whatever runs */
     CFE_TEMPO,        /* v: BPM 30..300 */
     CFE_SIG,          /* v: beats a bar 1..12 */
     CFE_TRANSPORT,    /* v: 1 start (from beat 1), 0 stop */
-    CFE_SEQ,          /* the sequencer: a 0 stop, 1 play pattern b (SQ_NPAT: the song from place v), 2 drum b heard (kit v),
-                       * 3 pattern b next (the song from place v), 4 a take on pattern b, track v, 5 the take ends,
-                       * 6 a take from HOME on pattern b, track v (8 bars at most), 7 the tracks' bars read again,
-                       * 8 REC went down b ms ago (the chord begun since is a take's: cf_seqp.c sqp_pre) */
+    CFE_SEQ,          /* the sequencer: a 0 stop, 1 play pattern b (SQ_NPAT: the song from place v), 2 drum b heard (kit v;
+                       * b + 128 harder), 3 pattern b next (the song from place v), 4 a take on pattern b, track v, 5 the
+                       * take ends, 6 a loop's first take on pattern b, track v (8 bars at most), 7 the tracks' bars again,
+                       * 8 REC went down b ms ago (the chord begun since is a take's: cf_seqp.c sqp_pre), 9 the drums in
+                       * mask v roll: b 1 in sixteenths, 2 in eighths, + 4 accented; 0 no more */
     CFE_ROOT,         /* a root from outside (NOTES IN Roots): a its MIDI note, b its age in ms, v down */
-    CFE_DRUM,         /* the drum machine (cf_drum.c): a 0 stop, 1 play rhythm b (or next at the bar line), 2 the one
-                       * playing's kit and SWING, 3 REC in the SEQUENCER: pattern b, track v, after the rhythm's bar,
-                       * 4 a take under the rhythm: pattern b (its DRUMS the rhythm) takes over now. v: kit | SWING << 8 */
-    CFE_BIO_KEY,      /* a: player key, including CF_KEY_EXT for Roots */
-    CFE_BIO_HELD,     /* part of the initial chord, play together on READY */
-    CFE_BIO_ATTACH, CFE_BIO_READY, CFE_BIO_RELEASE, CFE_BIO_DETACH,
 };
 typedef struct { uint8_t op, a, b, rsv; int16_t v; } cf_ev_in_t;   /* (CFE_KEY: a key, b its age in ms, v down) */
 #define CF_EVQ 128u                              /* a power of two */
@@ -322,7 +305,7 @@ static struct {
     uint16_t bpm;
     uint32_t acc;                /* samples x bpm since the last beat, against FS x 60 */
     uint8_t beat;                /* the beat about to come (0 = the downbeat) */
-    uint8_t click;               /* 1 a beat, 2 the downbeat: set for the mix */
+    uint8_t click;               /* 1 a beat, 2 the downbeat, 3 one alone: set for the mix */
     volatile uint32_t beats_done;
     uint32_t beat_ms;            /* the engine clock at the last beat */
 } cfm = {0, 0, 0, 4, 120, 0, 0, 0, 0, 0};
@@ -337,7 +320,7 @@ static struct {
     uint8_t active, enabled, source, seen, fresh, lost;
     uint8_t wait;                 /* 1 first pulse, 2 Continue, 3 located Continue */
     uint8_t sub, metro_sub;       /* 96 PPQN: 0..3 since F8, 0..95 since beat */
-    uint8_t resume, located;      /* stopped target: 1 pattern/song, 2 rhythm, 3 beat */
+    uint8_t resume, located;      /* stopped target: 1 pattern/song, 3 beat */
     uint8_t local;                /* explicit local PLAY without a live source; never persisted */
     uint16_t bpm;
 } cfx_in;
@@ -453,7 +436,7 @@ static void cfm_restart(void)
 #include "cf_loop.c"                             /* (the old looper's saved format: read once, cf_sequi.c) */
 #include "cf_seqd.c"                             /* (the sequencer's patterns and song) */
 #include "cf_seqp.c"                             /* (.. playing them) */
-#include "cf_drum.c"                             /* (the drum machine's rhythms and their player, 0.6) */
+#include "cf_drum.c"                             /* (the ready beats) */
 
 #include "cf_clock.c"                           /* MIDI transport, shared external phase and source selection */
 
@@ -466,12 +449,17 @@ static const cf_click_t CF_CLICKS[] = {
     {"Click", 28266, 4907, 29710, 4015, 16058, 687, 35},
     {"Hat", 17511, 8400, 20482, 7729, 15896, 457, 100},
     {"Rim", 31369, 2674, 31605, 2398, 16172, 1059, 30},
+    {"Ribbit", 32007, 1772, 32192, 1420, 16138, 9000, 0},  /* (struck again and again: CF_CLICK_FROG) */
 };
 #define CF_NCLICKS ((uint32_t)NELEM(CF_CLICKS))
+#define CF_CLICK_FROG (CF_NCLICKS - 1u)
 static volatile uint8_t cf_click_sound;          /* CF_CLICKS index (the UI's) */
 static int32_t cf_ck_y1, cf_ck_y2, cf_ck_a1, cf_ck_a2, cf_ck_amp, cf_ck_ne, cf_ck_nd;
 static uint32_t cf_ck_n, cf_ck_rng = 0x1234567u;
 static uint8_t cf_ck_noise;
+static uint16_t cf_ck_re;                        /* the frog: samples to its next stroke, 0 it is not the frog; .. */
+static uint8_t cf_ck_bit;                        /* .. its second syllable has begun; how hard a stroke */
+static int32_t cf_ck_st;
 static void cf_click_mix(int32_t *out, uint32_t n)
 {
     uint32_t i;
@@ -482,7 +470,7 @@ static void cf_click_mix(int32_t *out, uint32_t n)
                                                   * little over a usual chord, the median of the 51 sounds' peaks
                                                   * +1 dB: "я бы наоборот чуть громче сделал", the owner, 2026-10-20;
                                                   * a LEVEL the player set is used as it is) */
-        int32_t amp = (cfm.on || cfm.running) ? 100 * lv : 0;
+        int32_t amp = cfm.on || cfm.running || cfm.click == 3u ? 100 * lv : 0;
         int acc = cfm.click == 2u;
         if (!fx_usb_fixed)                       /* MASTER on it, as on the music: it was mixed in after MASTER, and the
                                                   * volume knob at its bottom left the click as loud as ever (the
@@ -494,6 +482,9 @@ static void cf_click_mix(int32_t *out, uint32_t n)
         cf_ck_y1 = amp * (acc ? k->s_acc : k->s) / 10000;
         cf_ck_y2 = 0;
         cf_ck_n = amp ? k->len : 0u;
+        cf_ck_st = cf_ck_y1;
+        cf_ck_re = k == &CF_CLICKS[CF_CLICK_FROG] ? 400u : 0u;
+        cf_ck_bit = 0;
         cf_ck_amp = acc ? amp : amp * 3 / 4;
         cf_ck_noise = k->noise;
         cf_ck_ne = cf_ck_amp * 2;                /* the noise's envelope, Q12 steps down over len */
@@ -504,6 +495,16 @@ static void cf_click_mix(int32_t *out, uint32_t n)
         int32_t y = ((cf_ck_a1 * cf_ck_y1) >> 14) - ((cf_ck_a2 * cf_ck_y2) >> 14), o;
         cf_ck_y2 = cf_ck_y1;
         cf_ck_y1 = y;
+        if (cf_ck_re && !--cf_ck_re) {           /* (a rattle that swells: "rib", a rest, "bit" higher and faster) */
+            int bit = cf_ck_n < 4700u, on = bit ? cf_ck_n > 700u : cf_ck_n > 6200u;
+            if (bit && !cf_ck_bit) {
+                cf_ck_bit = 1;
+                cf_ck_a1 -= 500;
+            }
+            cf_ck_re = bit ? 310u : 400u;
+            if (on)
+                cf_ck_y1 += cf_ck_st * (int32_t)(bit ? 5700u - cf_ck_n : 10400u - cf_ck_n) / 4096;
+        }
         o = y * (100 - cf_ck_noise) / 100;
         if (cf_ck_noise) {
             int32_t w;
@@ -524,7 +525,7 @@ static void cf_click_mix(int32_t *out, uint32_t n)
  * roots: cf_ui.c cf_ui_pump). One producer (the audio ISR), one consumer (the main loop); a full queue drops a note-on
  * (its note-off then finds nothing down) */
 #define CF_XQ 64u                                /* a power of two */
-static uint16_t cf_xq[CF_XQ];                    /* note | down << 7 | source << 8 | Biotron << 11 */
+static uint16_t cf_xq[CF_XQ];                    /* note | down << 7 | source << 8 */
 static uint32_t cf_xq_ms[CF_XQ];                 /* when it came (fm1_ms) */
 static volatile uint32_t cf_xq_w, cf_xq_r;
 static volatile uint32_t cf_xlost_w[3];
@@ -536,8 +537,7 @@ static void cf_xq_put(uint32_t note, uint32_t down, uint32_t ms, uint32_t source
         return;
     if (w - cf_xq_r >= CF_XQ)
         cf_xq_r++;                               /* (a note-off never lost: the oldest goes) */
-    cf_xq[w % CF_XQ] = (uint16_t)(note | (down ? 0x80u : 0u) | (cf_midi_source_bit(source) << 8) |
-                     (source == 1u && cf_bio_link ? 0x800u : 0u));
+    cf_xq[w % CF_XQ] = (uint16_t)(note | (down ? 0x80u : 0u) | (cf_midi_source_bit(source) << 8));
     cf_xq_ms[w % CF_XQ] = ms;
     RING_PUBLISH();
     cf_xq_w = w + 1u;
@@ -646,38 +646,6 @@ static void cf_bcq_release(int all)
         cf_clock_event(cf_bcq_ev[k] & 0xFFu, cf_bcq_ev[k] >> 8, ms, 3u);
     }
 }
-/* A Biotron streams several MIDI channels concurrently. Merge a pitch only
- * until its last channel releases it. CC90 is a sensor, never an FX edit. */
-static volatile uint32_t bio_cc_ms;
-static volatile uint8_t bio_cc, bio_cc_seen;
-static uint16_t bio_channels[128] __attribute__((section(".pool")));
-static void bio_input(uint32_t st, uint32_t n, uint32_t v, uint32_t ms)
-{
-    uint16_t bit = (uint16_t)(1u << (st & 15u));
-    uint32_t kind = st & 0xf0u;
-    if (kind == 0xb0u && n == 90) {
-        cf_bio_received |= 2u;
-        cf_bio_stats.controls++;
-        bio_cc = (uint8_t)v;
-        bio_cc_ms = ms;
-        bio_cc_seen = 1;
-    } else if (kind == 0xb0u && (n == 120 || n == 123)) {
-        for (unsigned i = 0; i < 128; ++i)
-            if ((bio_channels[i] & bit) && !(bio_channels[i] &= ~bit))
-                cf_xq_put(i, 0, ms, 1);
-    } else if (kind == 0x80u || kind == 0x90u) {
-        uint16_t prev = bio_channels[n];
-        if (kind == 0x90u && v) {
-            cf_bio_received |= 1u;
-            cf_bio_stats.notes++;
-            cf_bio_stats.last_note = ms;
-            bio_channels[n] |= bit;
-        }
-        else bio_channels[n] &= ~bit;
-        if ((prev != 0) != (bio_channels[n] != 0)) cf_xq_put(n, bio_channels[n] != 0, ms, 1);
-    }
-}
-
 static void cf_midi_in(void)
 {
     uint32_t w = mi_w;
@@ -685,8 +653,7 @@ static void cf_midi_in(void)
     uint8_t en[2] = {1, 1}, ch[2];
     if (lost & 1u) {
         usb_midi_lost = 0;
-        memset(bio_channels, 0, sizeof bio_channels);
-        bio_cc_seen = 0;
+
         cf_midi_source_release(1u);
     }
     if (lost & 4u) {
@@ -716,10 +683,7 @@ static void cf_midi_in(void)
             continue;                          /* unsupported source */
         if (lost & cf_midi_source_bit(midi_in_source[at]))
             continue;                          /* stale events of the lost source only */
-        if (midi_in_source[at] == 1u && cf_bio_link) {
-            bio_input(status, d1, d2, midi_in_ms[at]);
-            continue;
-        }
+
         if (status >= 0xF8u || status == 0xF2u) {
             if (midi_in_source[at] == 3u) {      /* (Bluetooth: held to its time, cf_bcq_release) */
                 if (cf_bcq_w - cf_bcq_r >= CF_BCQ)
@@ -756,86 +720,24 @@ static void cf_midi_in(void)
 /* ------------------------------------------------------- the audio side --- */
 static volatile uint8_t cf_ready;
 
-/* Key-ups precede this event. Drop only plant roots that HOLD would
- * otherwise keep. A player's own HOLD or an unrelated latch survives. */
-static void cfp_bio_release(int detach)
-{
-    int removed = 0, kept = 0;
-    for (int i = 0; i < cfc.nroots; ++i) {
-        if (!cfc.root_down[i] && cfp_from_plant(cfc.root_key[i])) {
-            removed = 1;
-            continue;
-        }
-        cfc.root_key[kept] = cfc.root_key[i];
-        cfc.root_down[kept++] = cfc.root_down[i];
-    }
-    cfc.nroots = (uint8_t)kept;
-    if (detach && cfp_bio.automatic && cfc.hold) {
-        cfc_hold(&cfc);
-        removed = 1;
-    }
-    if (!cfc.nroots && cfp_bio.live && (cfa.n || cfa.garden_started)) {
-        cfa_stop();
-        removed = 1;
-    }
-    memset(cfp_bio.roots, 0, sizeof cfp_bio.roots);
-    cfp_bio.live = cfp_bio.staged = 0;
-    if (detach) cfp_bio.automatic = cfp_bio.left = 0;
-    if (removed) {
-        cfc_resolve(&cfc);
-        cfp_sync(1);
-    }
-}
-
 static void cf_apply(const cf_ev_in_t *e)
 {
     switch (e->op) {
-    case CFE_BIO_ATTACH:
-        if (!cfc.hold) {
-            cfp_bio.automatic = 1;
-            cfc_hold(&cfc);
-            cfc_resolve(&cfc);
-        }
-        break;
-    case CFE_BIO_READY:
-        cfp_bio.left = 32768u;
-        if (cfp_bio.staged) {
-            cfp_bio.staged = 0;
-            cfp_sync(1);
-        }
-        break;
-    case CFE_BIO_RELEASE:
-    case CFE_BIO_DETACH:
-        cfp_bio_release(e->op == CFE_BIO_DETACH);
-        break;
     case CFE_KEY:
-    case CFE_ROOT:
-    case CFE_BIO_HELD:
-    case CFE_BIO_KEY: {
+    case CFE_ROOT: {
         uint32_t key = e->a + (e->op == CFE_ROOT ? CF_KEY_EXT : 0u);
-        if (key >= CF_KEY_EXT + 128u) break;
+        if (key >= CF_KEY_EXT + 128u)
+            break;
         if (e->v) {
-            uint32_t bit = 1u << (key & 31u);
-            if (e->op == CFE_BIO_KEY || e->op == CFE_BIO_HELD) cfp_bio.roots[key/32] |= bit;
-            else cfp_bio.roots[key/32] &= ~bit;
             sqp.rage = e->b;                     /* its age, ms: a take puts it back where it was played */
             sqp_pre.key_ms = cf_now_ms - e->b;
         }
-        if (e->op == CFE_BIO_HELD) {
-            /* One chord at the end of the title. Starting the player
-             * per key would cut its first ARP note in the same block. */
-            int idx;
-            if (key >= CF_KEY_EXT || cf_key_role_cfg(&cfc.cfg, key, &idx) == CF_ROLE_ROOT)
-                cfp.root_ms = cf_now_ms;
-            cfc.keep = 0;
-            if (cf_chord_key(&cfc, key, 1)) cfp_bio.staged = 1;
-        } else cfp_key(key, e->v);
+        cfp_key((int)key, e->v);
         break;
     }
     case CFE_CONFIG: cfp_config(); break;
     case CFE_PANIC:
         sqp_stop();
-        dmp_stop();
         cfp_panic();
         break;
     case CFE_SEQ:
@@ -851,35 +753,22 @@ static void cf_apply(const cf_ev_in_t *e)
             sqp_rec_start(e->b, (uint32_t)e->v);
         else if (e->a == 5)
             sqp_rec_stop();
-        else if (e->a == 6) {                    /* (a take from HOME: into a new pattern, 8 bars at most) */
-            sqp_rec_start(e->b, (uint32_t)e->v);
-            sqp.rlim = SQ_BARS;
-        } else if (e->a == 7) {                  /* (its tracks' bars changed: each track's bar read again) */
-            if (sqp.on)
-                sqp_bars();
-        } else if (e->a == 8)                    /* (REC went down, e->b ms ago: the chord begun since is a take's) */
+        else if (e->a == 6)
+            sqp_rec_free(e->b, (uint32_t)e->v);
+        else if (e->a == 7)                      /* (its tracks' bars changed: each track's bar read again) */
+            sqp_bars_again();
+        else if (e->a == 8)                      /* (REC went down, e->b ms ago: the chord begun since is a take's) */
             sqp_rec_down(e->b);
+        else if (e->a == 9)
+            sqp_roll_set(e->b, (uint32_t)e->v);
         else
             sqp_stop();
         break;
-    case CFE_DRUM:
-        if (e->a == 1)
-            cf_clock_local_start();
-        if (e->a == 1)
-            dmp_queue(e->b, (uint32_t)e->v & 0xFFu, ((uint32_t)e->v >> 8) & 0xFFu);
-        else if (e->a == 2 && dmp.on) {
-            dmp.kit = (uint8_t)(e->v & 0xFF);
-            dmp.swing = (uint8_t)((e->v >> 8) & 0xFF);
-        } else if (e->a == 3)
-            dmp_rec_in(e->b, (uint32_t)e->v);
-        else if (e->a == 4)
-            dmp_take_over(e->b);
-        else if (e->a == 5)
-            dmp.rin = 0;
-        else
-            dmp_stop();
-        break;
     case CFE_METRO:
+        if (e->a == 2u) {
+            cfm.click = 3;
+            break;
+        }
         if (e->a && !cfm.on && !cfm.running)
             cfm_restart();
         cfm.on = e->a;
@@ -941,7 +830,7 @@ static void cf_audio_block(uint32_t n)
 #if CF_VLOAD
     t1 = t0;
 #endif
-    if (cfp_bio.left) cfp_bio.left = cfp_bio.left > n ? cfp_bio.left - n : 0;
+
     while (cf_evq_r != w) {
         cf_apply(&cf_evq[cf_evq_r % CF_EVQ]);
         cf_evq_r++;
@@ -974,12 +863,12 @@ static void cf_audio_block(uint32_t n)
         CF_SEG(VLS_PLAY);
         sqp_tick(n, 0);
         CF_SEG(VLS_SEQ);
-        dmp_tick(n, 0);
         cfm_tick(n, 0);
     }
     xf_bpm = (uint16_t)cf_tempo();               /* (ECHO follows it: cf_fx.c cfx_div) */
     drb.g24 = cf_grid.g24;                       /* (the drone's clock, cf_fx.c; not a transport that stands still) */
     drb.grid = cf_grid.on && !(cf_clock_external() && (!cfm.running || cfx_in.wait));
+    sqp_roll_tick(n);
     cf_clock_out();
     CF_SEG(VLS_PLAY);
 #undef CF_SEG
@@ -989,7 +878,7 @@ static void cf_audio_block(uint32_t n)
 typedef struct {
     cf_chord_out_t out;          /* the chord model's answer */
     uint8_t n, note[CF_MAX_NOTES], nb, bass[2];
-    uint8_t onset, plant_live;
+    uint8_t onset;
     uint8_t beat, metro_on, running;
     uint32_t beats_done, beat_ms, now_ms;
     uint32_t keys_held;          /* bit k: key k is down in the chord model's view */
@@ -1011,9 +900,6 @@ typedef struct {
     uint8_t sq_dn, sq_dnote[6], sq_droot, sq_dsingle, sq_dser, sq_bn, sq_bass[2];   /* .. the CHORDS track's chord
                                   * for HOME (cf_seqp.c sqp.dn ..), the bass sounding */
     uint16_t sq_dmask;
-    uint8_t dm_on, dm_r, dm_next, dm_bar, dm_rin;   /* the drum machine: a rhythm plays, which, the next, its bar;
-                                  * REC in the SEQUENCER waits for its bar line (pattern + 1) */
-    uint32_t dm_t, dm_left;      /* .. ticks into its bar; ticks till REC in's pattern takes over */
 } cf_sn_t;
 static cf_sn_t cf_sn;
 
@@ -1029,7 +915,7 @@ static void cf_snapshot(void)
     cf_sn.bass[0] = cfp.bass[0];
     cf_sn.bass[1] = cfp.bass[1];
     cf_sn.onset = cfp.onset;
-    cf_sn.plant_live = cfp_bio.live;
+
     cf_sn.arp_on = cfa.on;
     cf_sn.arp_latched = cfa.latched;
     cf_sn.arp_steps = cfa.steps;
@@ -1047,9 +933,9 @@ static void cf_snapshot(void)
     cf_sn.beat_ms = cfm.beat_ms;
     cf_sn.now_ms = cf_now_ms;
     cf_sn.sq_on = sqp.on;
-    cf_sn.sq_rec = sqp.rec;
+    cf_sn.sq_rec = sqp.arm ? (uint8_t)(sqp.arm - 1u) : sqp.rec;   /* (waiting for the bar line: a count-in as any) */
     cf_sn.sq_next = sqp.next;
-    cf_sn.sq_cin = sqp.cin;
+    cf_sn.sq_cin = sqp.arm ? sqp_bar_ticks() - sqp.t : sqp.cin;
     cf_sn.sq_song = sqp.song;
     cf_sn.sq_pat = sqp.pat;
     cf_sn.sq_slot = sqp.slot;
@@ -1077,12 +963,5 @@ static void cf_snapshot(void)
     cf_sn.sq_bn = sqp.on ? sqp.nb : 0u;
     cf_sn.sq_bass[0] = sqp.bass[0];
     cf_sn.sq_bass[1] = sqp.bass[1];
-    cf_sn.dm_on = dmp.on;
-    cf_sn.dm_r = dmp.r;
-    cf_sn.dm_next = dmp.next;
-    cf_sn.dm_bar = dmp.bar;
-    cf_sn.dm_t = dmp.t;
-    cf_sn.dm_rin = dmp.on ? dmp.rin : 0u;
-    cf_sn.dm_left = dmp.rin ? (dmp.rbars - 1u) * sqp_bar_ticks() + (sqp_bar_ticks() - dmp.t) : 0u;
     fm1_irq_on();
 }

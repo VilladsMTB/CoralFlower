@@ -29,12 +29,11 @@ static const cf_icon_t CF_ICON[SCR_N] = {
     [SCR_FX] = {10, 7, {"...#....#.", "...#...###", "..###...#.", "#######...", "..###.....", "...#......",
                         "...#......"}},
     [SCR_ARP] = {8, 7, {".......#", ".......#", ".....###", ".....#..", "...###..", "...#....", "####...."}},
-    [SCR_SEQ] = {7, 7, {"...#...", "...#.#.", "..#.#..", "..##...", ".#...#.", ".#...#.", "#######"}},
+    [SCR_SEQ] = {7, 7, {"..###.#", ".#...##", "#...###", "#......", "#.....#", ".#...#.", "..###.."}},
     [SCR_SAVE] = {7, 7, {"######.", "#.##.##", "#.##..#", "#.....#", "#.###.#", "#.###.#", "#######"}},
     /* (0.6-rc6, the designer's pair 1, the owner's pick: the SEQUENCER two beamed notes, the rhythm machine the snare
      * with crossed sticks the owner chose for the plaque in rc4; one drawing at 2x in a head, at 1x on the plaque) */
     [SCR_SQ] = {7, 7, {"..#####", "..#...#", "..#...#", "..#...#", "###.###", "###.###", "......."}},
-    [SCR_DRUM] = {7, 7, {"#.....#", ".#...#.", "..#.#..", "#######", "#.#.#.#", "#.#.#.#", "#######"}},
     [SCR_DRONE] = {7, 7, {"..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."}},
 };
 static void draw_icon1(int x, int y, uint32_t scr, uint8_t c)    /* .. at 1x, from its top left (the plaque) */
@@ -91,34 +90,24 @@ static void draw_chevron(int x, int y, int right, uint8_t c)   /* 5 x 7, its str
         fb_rect(x + (right ? 3 - d : d), y + r, 2, 1, c);
     }
 }
-/* SELECT page marks, shared by section heads and the centred guide.
- * Independent ends: turning right on the last guide page finishes it. */
-static int draw_page_marks(int x, int y, int cur, int n, int back, int next)
+/* The pager on the line under the title: arrows round a mark for each page (they go round), then a page's name. */
+static void draw_pager(int cur, int n, const char *name)
 {
-    int i, lit = cu.now - cv_turn_ms < 220u && cv_turn_ms;
-    uint8_t cl = !back ? FL_BG3 : lit && cv_turn_dir < 0 ? C_ACC(0) : FL_INK2;
-    uint8_t cr = !next ? FL_BG3 : lit && cv_turn_dir > 0 ? C_ACC(0) : FL_INK2;
-    draw_chevron(x, y - 1, 0, cl);
+    int i, x = 8, y = HEAD_LINE + 3;
+    draw_chevron(x, y - 1, 0, cv_lit(220) && cv_turn_dir < 0 ? C_ACC(0) : FL_INK2);
     x += 8;
     for (i = 0; i < n; i++) {
         int w = i == cur ? 12 : 4;
         fb_rect(x, y + 1, w, 4, i == cur ? C_ACC(1) : FL_INK3);
         x += w + 3;
     }
-    draw_chevron(x + 2, y - 1, 1, cr);
-    return x + 12;
-}
-/* The pager on the line under the title, optionally followed by a page name. */
-static void draw_pager(int cur, int n, int wrap, const char *name)
-{
-    int x = draw_page_marks(8, HEAD_LINE + 3, cur, n, wrap || cur > 0, wrap || cur < n - 1);
+    draw_chevron(x + 2, y - 1, 1, cv_lit(220) && cv_turn_dir > 0 ? C_ACC(0) : FL_INK2);
     if (name && name[0]) {
         char b[24];
         fb_signs(name, b, sizeof b);
-        fb_text_halo(&CF_FONT_UI, x + 2, HEAD_LINE, b, C_ACC(1), FL_BG, 1);
+        fb_text_halo(&CF_FONT_UI, x + 14, HEAD_LINE, b, C_ACC(1), FL_BG, 1);
     }
 }
-
 /* ---------------------------------------------------- drawing helpers --- */
 /* a wave across w px: shape 0 sine, 1 triangle, 2 saw, 3 square; cycles in 1/256; amp px; phase Q32 */
 static int32_t cv_wave(int shape, uint32_t ph)
@@ -235,6 +224,15 @@ static void cv_backdrop_thumb(int x, int y, int w, int h, uint32_t bd, int coral
                     fb_rect(x + 2 + (int)((t / 2u + (uint32_t)i * 9u) % (uint32_t)(w - 5)), y + 4 + (i * 7) % (h - 8), 2, 1, FL_C(FL_R_JADE, 1));
                 else
                     fb_rect(px + (int)(t / 8u & 1u), y + 2 + (int)(t / 3u % (uint32_t)(h - 5)), 3, 2, FL_C(FL_R_ROSE, i & 1 ? 0 : 1));
+            } else if (bd == FL_BD_SNOW) {
+                fb_rect(px + (int)(t / 9u & 1u), y + 2 + (int)(t / (uint32_t)(coral ? 5 : 3) % (uint32_t)(h - 5)), i & 1 ? 2 : 1, i & 1 ? 2 : 1, FL_C(FL_R_SAGE, i & 1 ? 0 : 1));
+                if (!coral)
+                    fb_rect(x + i * w / 6, y + h - 3 + (i & 1), w / 6 + 1, 3 - (i & 1), FL_C(FL_R_SAGE, 1));
+            } else if (bd == FL_BD_ROCKETS) {
+                static const uint8_t RC[3] = {FL_C(FL_R_GOLD, 1), FL_C(FL_R_ROSE, 1), FL_C(FL_R_SEA, 0)};
+                int b = i % 3, r = (int)((cu.now / 70u + (uint32_t)b * 9u) % 27u), a;
+                for (a = i < 3 ? 0 : 64; r < 9 && a < 1024; a += 128)
+                    fb_pset(x + 11 + b * 15 + (int)((r * fcos_ui(a)) >> 14), y + 9 + (b & 1) * 6 + (int)((r * fsin_ui(a)) >> 14) + r * r / 24, RC[b]);
             } else if (coral) {
                 int fx = x + 5 + (int)((cu.now / 90u + (uint32_t)i * 7u) % (uint32_t)(w - 8));
                 fb_rect(fx, y + 6 + (i * 5) % (h - 11), 3, 2, FL_C(FL_R_PEACH, 1));
@@ -255,13 +253,16 @@ static void cv_backdrop_thumb(int x, int y, int w, int h, uint32_t bd, int coral
 }
 static void view_display(int x0)
 {
-    int i, at = 0, y = VIEW_Y;
+    int i, y = VIEW_Y;
     for (i = 0; i < CF_NTHEMES; i++) {           /* THEME: each one's sky, flower and leaf; the one taken framed */
-        int w = 24, h = 13, x = x0 + 9 + i * (w + 5), cx = x + w / 2;
-        fb_rect(x, y, w, h, C_TILE(i, 0));
-        fb_rect(cx, y + 6, 1, h - 6, C_TILE(i, 2));
-        fb_rect(cx + 1, y + 9, 3, 1, C_TILE(i, 2));
-        fb_rect(cx - 2, y + 2, 5, 5, C_TILE(i, 1));
+        int w = 20, h = 13, x = x0 + 9 + i * (w + 5), cx = x + w / 2, plain = i == CF_TH_CONTRAST;
+        uint8_t leaf = plain ? C_GOLD(1) : C_TILE(i, 2);
+        fb_rect(x, y, w, h, plain ? FL_BG : C_TILE(i, 0));
+        fb_rect(cx, y + 6, 1, h - 6, leaf);
+        fb_rect(cx + 1, y + 9, 3, 1, leaf);
+        fb_rect(cx - 2, y + 2, 5, 5, plain ? FL_INK : C_TILE(i, 1));
+        if (plain && i != CF_THEME_OF(cs.accent))
+            fb_frame(x, y, w, h, FL_INK3);
         if (i == CF_THEME_OF(cs.accent))
             fb_frame(x - 2, y - 2, w + 4, h + 4, C_ACC(1));
     }
@@ -274,16 +275,33 @@ static void view_display(int x0)
         }
         fb_rect(x, y, sw, 7, C_SWATCH(c));
     }
-    y += 15;    while (at < FL_NBD - 1 && CF_BD_ORDER[at] != cs.backdrop % FL_NBD)
-        at++;
+    y += 15;
     for (i = -1; i <= 1; i++) {                  /* the one taken in the middle, its neighbours on the knob beside it */
         int w = 52, xx = x0 + 108 - w / 2 + i * (w + 16);
-        uint32_t bd = CF_BD_ORDER[(at + i + FL_NBD) % FL_NBD];
+        uint32_t bd = i ? bd_next(cs.backdrop, i) : cs.backdrop % FL_NBD;
         cv_backdrop_thumb(xx, y, w, 28, bd, flo.species == FL_SP_CORAL, !i);
-        fb_text_c(&CF_FONT_UI, xx + w / 2, y + 32, CF_BD_NAME[bd], i ? FL_INK3 : FL_INK, 1);
+        fb_text_halo(&CF_FONT_UI, xx + w / 2 - fb_text_w(&CF_FONT_UI, CF_BD_NAME[bd], 1) / 2, y + 32, CF_BD_NAME[bd], i ? FL_INK3 : FL_INK, FL_BG, 1);
     }
     draw_chevron(x0 + 2, y + 10, 0, FL_INK2);
     draw_chevron(x0 + 209, y + 10, 1, FL_INK2);
+}
+
+/* the plant, 30 high, its blooms in this ramp; in: it breathes in */
+static void cv_plant_thumb(int cx, int y, int coral, uint32_t ramp, int in)
+{
+    uint8_t c = FL_C(ramp, 1);
+    if (!coral) {
+        fb_rect(cx, y + 14, 2, 16, FL_C(FL_R_LIME, 1));
+        fb_rect(cx + 2, y + 21, 4, 2, FL_C(FL_R_LIME, 1));
+        fb_rbox(cx - 4 - in, y + 5 - in, 10 + 2 * in, 10 + 2 * in, 2, c);
+        fb_rect(cx - 1, y + 8, 4, 4, FL_C(FL_R_FIRE, 0));
+    } else {
+        fb_rect(cx - 1, y + 12, 3, 18, c);
+        fb_rect(cx - 8, y + 18, 8, 2, c);
+        fb_rect(cx - 8, y + 9 - in, 2, 10 + in, c);
+        fb_rect(cx + 2, y + 15, 7, 2, c);
+        fb_rect(cx + 8, y + 6 - in, 2, 10 + in, c);
+    }
 }
 
 /* -------------------------------------------------- GLOBAL > Layout --- */
@@ -298,18 +316,7 @@ static void view_layout(int x0)
         g.algo = (uint8_t)(s ? CF_ALG_SIDE : CF_ALG_TOP);
         g.keys = 0;
         cv_backdrop_thumb(x, y, w, 30, cs.backdrop % FL_NBD, s, on);
-        if (!s) {                                /* the flower */
-            fb_rect(cx, y + 14, 2, 16, FL_C(FL_R_LIME, 1));
-            fb_rect(cx + 2, y + 21, 4, 2, FL_C(FL_R_LIME, 1));
-            fb_rbox(cx - 4, y + 5, 10, 10, 2, FL_C(FL_R_ROSE, 1));
-            fb_rect(cx - 1, y + 8, 4, 4, FL_C(FL_R_FIRE, 0));
-        } else {                                 /* the coral */
-            fb_rect(cx - 1, y + 12, 3, 18, FL_C(FL_R_ORCHID, 1));
-            fb_rect(cx - 8, y + 18, 8, 2, FL_C(FL_R_ORCHID, 1));
-            fb_rect(cx - 8, y + 9, 2, 10, FL_C(FL_R_ORCHID, 1));
-            fb_rect(cx + 2, y + 15, 7, 2, FL_C(FL_R_ORCHID, 1));
-            fb_rect(cx + 8, y + 6, 2, 10, FL_C(FL_R_ORCHID, 1));
-        }
+        cv_plant_thumb(cx, y, s, s ? FL_R_ORCHID : FL_R_ROSE, 0);
         fb_text_c(&CF_FONT_UI, cx, y + 33, s ? "Water: Side" : "Land: Top", on ? FL_INK : FL_INK3, 1);
         for (k = 0; k < CF_NKEYS; k++) {         /* its keyboard: the chord buttons in the accent */
             int kx, ky, kw, kh, btn = cf_key_role_cfg(&g, k, 0) == CF_ROLE_BUTTON;
@@ -630,20 +637,19 @@ static void view_midi(int x0)
 /* two chords on a little piano roll, the way the settings make them sound: GLIDE (Legato: the second pressed while the
  * first is held, the voices slide; Always: they slide even after a release), the loudness under them (VELOCITY its
  * height; RETRIG: a held change strikes again or not; a tick: a note that starts again, so Notes leaves the shared C
- * alone and Chord strikes it too), and the keys they light (LIGHTS: the scale too, or only the
- * keys played) */
-static uint8_t cv_play_mark(int n)               /* (draw_keyline's marks: the second chord; the scale, if lit) */
+ * alone and Chord strikes it too), and the keys they light (LIGHTS: the key's own note too, or what fits next) */
+static int cu_onward(int from, int to);          /* (cf_ui.c) */
+static uint8_t cv_play_mark(int n)               /* (draw_keyline's marks: the second chord; LIGHTS') */
 {
     static const uint8_t B[3] = {60, 65, 69};
-    int i, pc = (n - (int)cs.chord.tonic + 120) % 12, sc = 0, sz = cf_scale_size(cs.chord.scale);
+    int i;
     for (i = 0; i < 3; i++)
         if (n == B[i])
             return C_ACC(1);
-    if (!cs.lights)
-        return 0;
-    for (i = 0; i < sz && !sc; i++)
-        sc = cf_scale_step(cs.chord.scale, i) % 12 == pc;
-    return sc ? FL_INK3 : 0;
+    if (cs.lights == CF_LIT_KEY)
+        return n % 12 == cs.chord.tonic ? FL_INK2 : 0;
+    i = cs.lights == CF_LIT_NEXT ? cu_onward(5, n % 12) : 0;
+    return i > 1 ? FL_INK2 : i ? FL_INK3 : 0;
 }
 /* GLOBAL > Reset: what goes (the sounds, the patterns, the settings), three pictures; under them the step
  * the reset is at (cf_ui.c cfr): how to begin, the hold's bar, the last question with its seconds, the erase */
@@ -1616,23 +1622,21 @@ static int cv_arp_k(int mode, int len, int i)   /* the arpeggiator's walk (cf_ar
     default: return i % len;
     }
 }
-#include "cf_bio_views.c"
+static void view_phrase(int x0, int run);        /* (cf_vine.c: it shares the sequencer's blossoms) */
 static void view_arp(int x0)
 {
-    if (bio_arp()) {
-        bio_horizon(x0,VIEW_Y);
-        bio_branch(x0,VIEW_Y,ui_arp_style(),cf_sn.arp_on && cf_sn.arp_n);
-        bio_tip(x0,bio.edit ? "press [ARP] to go back" : "press [ARP] for settings");
-        return;
-    }
-    const int mode = ui_arp_mode() % CF_ARP_NMODES, run = cf_sn.arp_on && cf_sn.arp_n;
+    const int mode = cs.arp.mode, run = cf_sn.arp_on && cf_sn.arp_n;
     int n, i, oc = cs.arp.oct >= 1 && cs.arp.oct <= 4 ? cs.arp.oct : 1, len, lo = 127, hi = 0, sw = 12;
     int xa = x0 + 12, yt = VIEW_Y + 2, h = 40, cur = run ? (int)((cf_sn.arp_idx + 15u) % 16u) : -1;
     uint8_t note[CF_MAX_NOTES], seq[16];
-    static const char *const WHAT[CF_ARP_NMODES] = {"low to high, over and over", "high to low, over and over",
+    static const char *const WHAT[CF_ARP_GARDEN + 1] = {"low to high, over and over", "high to low, over and over",
         "up and down, the ends twice", "up and down, the ends once", "a random note each step",
         "root, 3rd, 5th.. as built", "each note twice, upward", "every chord strummed up",
-        "every chord strummed down"};
+        "every chord strummed down", "a phrase from the garden"};
+    if (mode == CF_ARP_GARDEN) {
+        view_phrase(x0, run);
+        goto words;
+    }
     if (run) {
         n = cf_sn.arp_n;
         for (i = 0; i < n; i++)
@@ -1689,11 +1693,12 @@ static void view_arp(int x0)
         if (cur >= 0)
             fb_rect(xa + cur * sw, yt + h + 8, sw - 2, 2, C_ACC(0));
     }
+words:
     if (cf_sn.arp_latched) {                     /* playing on, the keys let go */
         fb_rbox(x0 + 164, VIEW_Y + 50, 44, 11, 2, C_ACC(1));
         fb_text_c(&CF_FONT_UI, x0 + 186, VIEW_Y + 49, "LATCH", FL_BG, 1);
     }
-    draw_chip_text(x0 + 6, VIEW_Y + 62, !ui_arp_on() ?
+    draw_chip_text(x0 + 6, VIEW_Y + 62, cu.page[SCR_ARP] == 2 ? "new endings now and then" : !cu.arp_on ?
                  (cu.page[SCR_ARP] ? "off: turn [SELECT] to Pattern" : "off: turn [KNOB1] to play it") : cu.page[SCR_ARP] ?
                  (cs.arp.latch ? "plays on when you let go" : "stops when you let go") : run ? WHAT[mode] :
                  "hold a chord to play it", FL_INK2);

@@ -9,8 +9,9 @@ static uint8_t cu_name_live;
 
 static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint32_t n, const uint8_t *note)
 {
+    cf_spell_t sp = cu_spell;
     cu_name_live = 1;
-    if (single && cs.chord.keys && n >= 3u) {    /* (Keys: three notes or more are a chord, by cf_find.c's rules) */
+    if (single && n >= 2u) {                     /* (several keys: the chord they make, by cf_find.c's rules) */
         uint32_t pcs = 0, i, low = 0;
         fnd_t o;
         for (i = 0; i < n; i++) {
@@ -18,11 +19,13 @@ static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint
             low = note[i] < note[low] ? i : low;
         }
         fnd_read(pcs, note[low] % 12, &o);
-        if (o.n >= 3) {
-            fnd_name(o.root, o.mask, o.bass != o.root ? o.bass : -1, cu_name);
-            cu_name_sub[0] = 0;
-            cu_name_single = 0;
-            return;
+        if (fnd_chord(&o)) {
+            single = 0;
+            root = (uint32_t)o.root;
+            mask = o.mask;
+            bass_pc = o.bass;
+            if (ui_quantize() == CF_Q_OFF)       /* (no key set: spelled as in the root's own) */
+                fnd_spell(o.root, mask, &sp);
         }
     }
     cu_name_single = (uint8_t)single;
@@ -41,7 +44,9 @@ static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint
         cu_name_sub[0] = 0;
         return;
     }
-    cf_chord_name((int)root, (uint16_t)mask, bass_pc != (int)root ? bass_pc : -1, &cu_spell, cu_name);
+    cu_from = (uint8_t)(root % 12u);             /* (LIGHTS Next goes on from it) */
+    cu_from_ms = cu.now | 1u;
+    cf_chord_name((int)root, mask, bass_pc != (int)root ? bass_pc : -1, &sp, cu_name);
     cu_name_sub[0] = 0;
     if (ui_quantize() != CF_Q_OFF)
         cf_numeral(cs.chord.scale, cs.chord.tonic, (int)root, cu_name_sub);
@@ -97,8 +102,10 @@ static void draw_top_sound(uint32_t part, int xmax)
 
 #include "cf_views.c"                           /* (the heads, the pager, the central pictures) */
 #include "cf_seqv.c"                            /* (the SEQUENCER screens' pictures) */
-#include "cf_bio_vine.c"                       /* shares the little sequencer blossoms */
-#include "cf_dmv.c"                             /* (the drum machine's, 0.6) */
+#include "cf_vine.c"                            /* (ARP's phrases, with the sequencer's blossoms) */
+#include "cf_loopv.c"                           /* (the looper's, what plays on the top lines) */
+#include "cf_nightv.c"                          /* (the garden at night) */
+#include "cf_presetv.c"                         /* (the presets') */
 static void draw_title(const char *t, const char *note);
 /* ------------------------------------------------------------------- FX --- */
 /* the selected effect's own little picture, x0..x0+w along, its foot on yb, at most h tall */
@@ -215,7 +222,9 @@ static void draw_home(void)
         flora_render(&flo, &fl_cv);
         draw_plant(Y_VIEW);
     }
-    bio_home_status();
+
+    if (!dru.show)
+        ngt_guest(Y_VIEW);
     name_update();
     if (dru.veil >= 120)
         return;
@@ -242,6 +251,8 @@ static void draw_home(void)
         b[6] = 0;
         fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, b, 1), Y_VIEW + 18, b, C_ACC(1), FL_BG, 1);
     }
+    if (dru.on && !dru.show)
+        drn_on_home();
     if (cf_sn.running) {                       /* the beat */
         int i;
         for (i = 0; i < cs.beats; i++) {
@@ -311,7 +322,7 @@ static void draw_env(void)
     draw_plant(Y_VIEW);
     fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     draw_head(TGT[cu.env_tgt % 4u]);
-    draw_pager((int)(cu.env_tgt % 4u), 4, 1, 0);
+    draw_pager((int)(cu.env_tgt % 4u), 4, 0);
     fb_hline(x0, yb, 210, FL_BG3);
     fb_line(x0, yb, xa, yt, C_ACC(1));
     fb_line(xa, yt, xd, ys, C_ACC(1));
@@ -354,7 +365,7 @@ static void draw_edit(void)
                 ;
             if (i == n && (!pn[n] || pn[n] == ' '))
                 pn += pn[n] ? n + 1u : n;
-            draw_pager(cu.page[SCR_EDIT], (int)np, 0, pn);
+            draw_pager(cu.page[SCR_EDIT], (int)np, pn);
         }
     } else {
         uint32_t n;
@@ -363,7 +374,7 @@ static void draw_edit(void)
         if (n && t[n - 1] == '+')
             t[n - 1] = 0;
         draw_head(t);
-        draw_pager(cu.page[SCR_EDIT], (int)np, 0, 0);
+        draw_pager(cu.page[SCR_EDIT], (int)np, 0);
 #if FELUCCA_VA
         if (cfe_va(part))
             draw_view(view_va);
@@ -379,18 +390,18 @@ static void draw_edit(void)
 
 static void draw_generic(void)
 {
-    static const char *const PG_GLO[GLO_NPAGE] = {"Display", "MIDI", "OTG & BLE", "Channels", "Play", "Layout", "Reset", "BIOTRON"};
+    static const char *const PG_GLO[GLO_NPAGE] = {"Display", "Garden", "MIDI", "OTG & BLE", "Channels", "Play", "Layout", "Reset"};
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
     fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     switch (cu.scr) {
     case SCR_GLO: {
         static const char *const H[2] = {"SELECT", "page"};
-        static void (*const V[GLO_NPAGE])(int) = {view_display, view_midi, view_usb, view_midi, view_play, view_layout, view_reset, view_biotron}; /* (MIDI and
+        static void (*const V[GLO_NPAGE])(int) = {view_display, view_garden, view_midi, view_usb, view_midi, view_play, view_layout, view_reset}; /* (MIDI and
                                                                                                * Channels: one picture) */
         uint32_t p = cu.page[SCR_GLO] % GLO_NPAGE;
         draw_head(PG_GLO[p]);
-        draw_pager((int)p, screen_pages(SCR_GLO), 1, 0);
+        draw_pager((int)p, GLO_NPAGE, 0);
         draw_view(V[p]);
         if (p == GLO_OTG) {
             static const char *const BT_H[4] = {"SAVE", "hold", "SELECT", "page"};
@@ -413,36 +424,15 @@ static void draw_generic(void)
         draw_view(view_bass);
         break;
     }
-    case SCR_SEQ: {
-        char b[12], s2[8];
-        kint(b, cs.bpm, " BPM");
-        kint(s2, cs.beats, 0);
-        str_cpy(s2 + str_len(s2), cs.beats == 6 ? "/8" : "/4", 4);
-        draw_title(b, s2);
-        /* where SEQ goes from here (0.6: the SEQUENCER or the rhythm machine): two cards under the head (rc6) */
-        dm_draw_carousel();
-        {
-            static const char *const H[2] = {"PLAY", "start"};   /* (the click sounds only while the beat runs) */
-            static const char *const H2[2] = {"PLAY", "stop"};
-            draw_hints(cf_sn.running ? H2 : H, 1);
-        }
-        break;
-    }
-    case SCR_ARP: {                              /* the mode; Pattern and Feel; the pattern pictured */
-        static const char *const PG[2] = {"Pattern", "Feel"};
+    case SCR_ARP: {                              /* the mode; Pattern, Feel (Changes); the pattern pictured */
+        static const char *const PG[3] = {"Pattern", "Feel", "Changes"};
         static const char *const H[2] = {"SELECT", "page"};
-        if (!bio_arp())
-            draw_head(CF_ARP_NAME[ui_arp_mode() % CF_ARP_NMODES]);
-        else if (bio_arp_head()) {
-            draw_head_note(ui_arp_style() < 8 ? "Notes with variations" : "Duo with variations");
-            draw_view(view_arp);
-            break;
-        }
-        draw_pager(cu.page[SCR_ARP] & 1, 2, 1, PG[cu.page[SCR_ARP] & 1]);
-        fb_text_r(&CF_FONT_UI, 234, HEAD_LINE, ui_arp_on() ? (cf_grid_shown() ? "on the beat" : "on") : "off",
-                  ui_arp_on() ? C_ACC(1) : FL_INK3, 1);
+        draw_head(ui_arp_name(0));
+        draw_pager(cu.page[SCR_ARP], (int)screen_pages(SCR_ARP), PG[cu.page[SCR_ARP] % 3u]);
+        fb_text_r(&CF_FONT_UI, 234, HEAD_LINE, cu.arp_on ? (cf_grid_shown() ? "on the beat" : "on") : "off",
+                  cu.arp_on ? C_ACC(1) : FL_INK3, 1);
         draw_view(view_arp);
-        if (!bio.edit) draw_hints(H, 1);
+        draw_hints(H, 1);
         break;
     }
     case SCR_SAVE: {                             /* the name being given, its letter under edit; Chord / Bass / Layer */
@@ -453,7 +443,7 @@ static void draw_generic(void)
         draw_head(cu.save_name[0] ? cu.save_name : " ");
         str_cpy(pre, cu.save_name, (uint32_t)cu.save_cur + 1u);
         fb_rect(6 + fb_text_w(&CF_FONT_UI, pre, 2), HEAD_Y + 25, 13, 2, C_ACC(0));   /* (under the letter K3 sets) */
-        draw_pager((int)part, 3, 1, PG[part]);
+        draw_pager((int)part, 3, PG[part]);
         if (cu.edited[part])
             fb_text_r(&CF_FONT_UI, 234, HEAD_LINE, "edited", C_ACC(1), 1);
         draw_view(view_save);
@@ -514,29 +504,21 @@ static void draw_pop_algo(void)
                    cs.chord.algo & 1 ? "hold [HOLD]: Lock off" : "hold [HOLD]: Lock on", FL_INK2);
 }
 
-/* ALGORITHM's panel: the three, and all of them at once; the one the knob turns stands in the light. BLOOM a flower
- * from a bud to wide open, TIDE two waves crossing, ECHO a sound and its repeats; under each where it is on either side
- * of its middle */
+/* ALGORITHM's panel: the four of them; the one the knob turns stands in the light. BLOOM a flower from a bud to wide
+ * open, BREATH a ring as wide as the breath has it now, TIDE two waves crossing, ECHO a sound and its repeats; under each
+ * where it is on either side of its middle */
 static void draw_pop_bloom(void)
 {
-    static const char *const NAME[4] = {"BLOOM", "TIDE", "ECHO", "ALL"};
-    static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"", ""}};
-    int y = Y_VIEW + 26, cy = y + 40, h, i, j;
+    static const char *const NAME[CFX_H_N] = {"BLOOM", "TIDE", "ECHO", "BREATH"};
+    static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"", ""}, {"light", "deep"}};
+    int y = Y_VIEW + 26, cy = y + 40, at, i, j;
     draw_panel(2, y, 236, 108);
-    fb_rbox(4 + 60 * (ui_hand() & 3), y + 2, 52, 88, 2, cf_panel(2));
     draw_chip_text_c(y + 92, "[OCT-] [OCT+] choose", FL_INK2);
-    for (h = 0; h < 4; h++) {
-        int cx = 30 + 60 * h, m = h < CFX_H_N ? cfx_amt[h] : 0, a = m < 0 ? -m : m;
+    for (at = 0; at < CFX_H_N; at++) {
+        int h = UI_ORDER[at], cx = 30 + 60 * at, m = cfx_amt[h], a = m < 0 ? -m : m;
+        if (h == ui_hand())
+            fb_rbox(4 + 60 * at, y + 2, 52, 88, 2, cf_panel(2));
         fb_text_c(&CF_FONT_UI, cx, y + 5, NAME[h], h == ui_hand() ? C_ACC(0) : FL_INK2, 1);
-        if (h == 3) {                            /* the three at a glance */
-            for (i = 0; i < CFX_H_N; i++) {
-                int v = cfx_amt[i], b = (v < 0 ? -v : v) * 16 / CFX_BLOOM_MAX, x = cx - 13 + i * 10;
-                fb_rect(x, cy - 16, 6, 33, FL_BG3);
-                fb_rect(x, v > 0 ? cy - b : cy, 6, b, C_ACC(1));
-                fb_rect(x - 1, cy, 8, 1, FL_INK);
-            }
-            break;
-        }
         if (h == CFX_H_TIDE) {
             uint32_t t = cu.now / (m < 0 ? 3u : 8u);
             for (i = 0; i < 44; i++)
@@ -549,6 +531,12 @@ static void draw_pop_bloom(void)
                 int bh = 28 - i * (m < 0 ? 5 : 4);
                 fb_rbox(cx - 22 + i * (m < 0 ? 6 : 8), cy - bh / 2, 4, bh, 1, FL_C(FL_R_SEA, i < 2 ? 0 : i < 4 ? 1 : 2));
             }
+        } else if (h == CFX_H_BREATH) {          /* (as deep as it is set: at rest it hardly moves) */
+            int r = 17 - (3 + a * 3 / 4) * (255 - brt.lung) / 255;
+            for (j = 0; j < 3; j++)
+                for (i = 0; i < 64; i++)
+                    fb_rect(cx - 1 + (int)((fcos_ui(i * 16) * (r - j * (2 + r / 6))) >> 14),
+                            cy - 1 + (int)((fsin_ui(i * 16) * (r - j * (2 + r / 6))) >> 14), 2, 2, FL_C(m < 0 ? FL_R_SEA : FL_R_JADE, j));
         } else {                                 /* seven petals, together at the top when it is closed */
             int spread = 20 + (m + CFX_BLOOM_MAX) * 5, r = 8 + (m + CFX_BLOOM_MAX) * 2 / 5;
             fb_rect(cx - 1, cy + 4, 2, 14, FL_C(FL_R_LIME, 1));
@@ -616,12 +604,25 @@ static void draw_popup(void)
         }
         break;
     }
-    default: break;
+    default:                                     /* Contrast: the knob that turns, in big letters */
+        if (CF_THEME_OF(cs.accent) == CF_TH_CONTRAST && cu.knob_ms[cu.knob_last & 3u] &&
+            cu.now - cu.knob_ms[cu.knob_last & 3u] < 1200u) {
+            cf_knob_t o;
+            memset(&o, 0, sizeof o);
+            ui_knob_info(cu.knob_last, &o);
+            if (!o.name[0])
+                break;
+            draw_panel(20, Y_VIEW + 44, 200, 54);
+            fb_text_c(&CF_FONT_UI, 120, Y_VIEW + 50, o.name, C_ACC(0), 1);
+            fb_text_c(&CF_FONT_UI, 120, Y_VIEW + 65, o.val, FL_INK, fb_text_w(&CF_FONT_UI, o.val, 2) > 190 ? 1 : 2);
+        }
+        break;
     }
 }
 
 /* -------------------------------------------------------------- the frame --- */
 static int cf_intro_draw(uint32_t dt);
+static const char *scr_name(void) { return pre_page() ? "PRESETS" : SCR_NAME[cu.scr]; }
 static void cf_ui_draw(void)
 {
     char top[24];
@@ -631,39 +632,11 @@ static void cf_ui_draw(void)
         CFU_MARK(CFU_IDLE);
         return;
     }
-    static uint8_t title_palette, card_settled;
-    bio_poll();
-    int mode=bio.switched && !bio.guide && !bio.intro;
-    int card=(bio.intro || mode) && !cu.upd_left;
-    /* Only reuse the border if we really drew a settled frame. Slower
-     * displays can jump straight from a sliding pose to the charge. */
-    unsigned age=cu.now-(mode?bio.switched:bio.start);
-    int leaving=card && age>=(mode?BIO_MODE_OUT:BIO_SLIDE_OUT);
-    int fixed=card && !leaving && age>=(mode?BIO_MODE_IN:300u);
-    int kind=mode?2:1;
-    int reuse=fixed && card_settled==kind;
-    card_settled=fixed?kind:0;
-    if (title_palette!=card) {
-        title_palette=card;
-        if(card) bio_palette();
-        else cf_palette_build();
-    }
-    if (reuse || (bio.guide && !cu.upd_left && (!card || leaving))) {
-        /* Reveal Living Flower as the card slides down. Never redraw the
-         * underlying instrument page between the cue and the first tip. */
-        if (!reuse) {
-            bio_guide_draw();
-            if (card) bio_dusk();
-        }
-        if (card) bio_overlay(mode);
-        cf_present();
-        if (!card && bio.linked && cf_bio_stats.guide == 'I') cf_bio_stats.guide = '1';
-        CFU_MARK(CFU_IDLE);
+    if (ngt_draw())                              /* (the night, or what blooms in it) */
         return;
-    }
     {                                            /* the drone, playing by itself: its picture grows over the screen */
         int y0, h;
-        if (drn_opened(&y0, &h) && !card) {
+        if (drn_opened(&y0, &h)) {
             if (h < FB_H) {
                 draw_topbar(SCR_NAME[cu.scr], 0);
                 fb_rect(0, Y_VIEW + H_VIEW, FB_W, Y_KEYS - Y_VIEW - H_VIEW, FL_BG);
@@ -687,7 +660,7 @@ static void cf_ui_draw(void)
             draw_lock(xr + 3, Y_TOP + 3, FL_INK3);
         {
             int x = xr - fb_text_w(&CF_FONT_UI, an, 1) - 6;
-            if (ui_arp_on()) {                     /* the arpeggiator plays: a chip before the algorithm */
+            if (cu.arp_on) {                     /* the arpeggiator plays: a chip before the algorithm */
                 int w = fb_text_w(&CF_FONT_UI, "ARP", 1) + 6;
                 x -= w;
                 fb_rbox(x, Y_TOP + 2, w, 11, 2, C_ACC(1));
@@ -701,13 +674,13 @@ static void cf_ui_draw(void)
                 fb_text(&CF_FONT_UI, x + 3, Y_TOP + 1, "DRONE", FL_BG, 1);
                 x -= 4;
             }
-            {                                    /* the plaque: what plays (a pattern, the song, a rhythm, a take: its
-                                                  * count-in, then its bar of 8); nothing playing, pale, what PLAY
-                                                  * would start (0.6, the owner: "Показывать") */
+            {                                    /* the plaque: what plays (a loop, the song, a take: its count-in,
+                                                  * then its bar of 8); nothing playing, pale, what PLAY would start
+                                                  * (0.6, the owner: "Показывать") */
                 char b[24];
-                uint32_t kind = dm_plaque(b, sizeof b);
-                if (kind != DMP_NONE)
-                    x = dm_plaque_chip(x, b, kind) - 4;
+                uint32_t kind = lp_plaque(b, sizeof b);
+                if (kind != LPQ_NONE)
+                    x = lp_plaque_chip(x, b, kind) - 4;
             }
             draw_top_sound(CF_PART_CHORD, x);    /* (after the chips: the name fits before them) */
         }
@@ -715,7 +688,7 @@ static void cf_ui_draw(void)
     } else {
         draw_topbar(cu.scr == SCR_SQED ? (squ.trk == SQ_DRUMS ? "DRUMS" : squ.trk == SQ_BASS ? "BASS" :
                                           squ.trk == SQ_LAYER ? "LAYER" : "CHORDS") :
-                    SCR_NAME[cu.scr], 0);
+                    scr_name(), 0);
         if (cu.scr == SCR_EDIT)                  /* the sound edited, after SOUND */
             fb_text(&CF_FONT_UI, 4 + fb_text_w(&CF_FONT_UI, SCR_NAME[cu.scr], 1) + 7, Y_TOP + 1,
                     cf_snd[cu.edit_part].name, FL_INK3, 1);
@@ -734,10 +707,12 @@ static void cf_ui_draw(void)
         draw_fx();
     else if (sq_screen(cu.scr))
         draw_seq();
-    else if (cu.scr == SCR_DRUM)
-        draw_drum();
+    else if (cu.scr == SCR_SEQ)
+        draw_loop();
     else if (cu.scr == SCR_DRONE)
         draw_drone();
+    else if (pre_page())
+        draw_presets();
     else
         draw_generic();
     draw_popup();
@@ -749,10 +724,10 @@ static void cf_ui_draw(void)
                          squ.trk == SQ_BASS ? CF_PART_BASS : CF_PART_CHORD].name;
         int x = 4 + fb_text_w(&CF_FONT_UI, tn, 1) + 7;
         fb_text(&CF_FONT_UI, x, Y_TOP + 1, sn, FL_INK3, 1);
-        if (!dm_plaque_top())                    /* (a rhythm plays, a take: the plaque instead, cf_dmv.c) */
+        if (!lp_plaque_top())                    /* (a take: the plaque instead, cf_loopv.c) */
             draw_top_hints(x + fb_text_w(&CF_FONT_UI, sn, 1));
-    } else if (cu.scr != SCR_HOME && !dm_plaque_top())   /* (the plaque in the PLAY hint's place: cf_dmv.c) */
-        draw_top_hints(4 + fb_text_w(&CF_FONT_UI, SCR_NAME[cu.scr], 1) +
+    } else if (cu.scr != SCR_HOME && !lp_plaque_top())   /* (the plaque in the PLAY hint's place) */
+        draw_top_hints(4 + fb_text_w(&CF_FONT_UI, scr_name(), 1) +
                        (cu.scr == SCR_EDIT ? 7 + fb_text_w(&CF_FONT_UI, cf_snd[cu.edit_part].name, 1) : 0));
     if (cu.upd_left) {                           /* the update gesture: a countdown over everything */
         char b[2];
@@ -771,9 +746,8 @@ static void cf_ui_draw(void)
                                                   * screen draws it (the owner saw it over the m6 key, 2026-10-19) */
     draw_keys();
     draw_knobs();
-    bio_vine();
     drn_veil();
-    if (card) { bio_dusk(); bio_overlay(mode); }
+    ngt_flies();                                 /* (it is getting dark) */
     cf_present();
     CFU_MARK(CFU_IDLE);
 }

@@ -7,6 +7,7 @@
  * Random, Order (the chord's tones as it is built: root, third, fifth ..; single notes: as the keys went down),
  * Repeat (each note twice). OCTAVE 1-4: the pattern goes on that many octaves up. And the Orchid's and ChoralRoot's
  * Strum, up or down: every new chord is played once, its notes RATE ms apart, held until the chord ends.
+ * And the garden's sixteen written phrases (cf_garden.h), by name.
  * LATCH: the notes go on when the keys are let go; new keys change them. The bass part is left as it is (held under
  * the arpeggio), latched with it.
  * A chord that changes while the pattern runs takes its place in it (the step count goes on); one that starts from
@@ -16,7 +17,7 @@
 #include "cf_garden.h"
 
 enum { CF_ARP_UP, CF_ARP_DOWN, CF_ARP_INC, CF_ARP_EXC, CF_ARP_RAND, CF_ARP_ORDER, CF_ARP_REPEAT, CF_ARP_STRUM_UP,
-       CF_ARP_STRUM_DOWN, CF_ARP_BIOTRON, CF_ARP_NMODES };
+       CF_ARP_STRUM_DOWN, CF_ARP_GARDEN, CF_ARP_NMODES };
 #define CF_ARP_STRUMMING(m) ((m) == CF_ARP_STRUM_UP || (m) == CF_ARP_STRUM_DOWN)
 /* RATE: a step, in 1/24 beat (a quarter note: 24) */
 static const uint8_t CF_ARP_UNITS[] = {96, 48, 24, 16, 12, 8, 6, 4, 3};
@@ -36,7 +37,6 @@ typedef struct {
     uint32_t gate_left;                              /* samples until it is let go */
     uint64_t acc;                                    /* samples x BPM x 2400 since the last step */
     uint8_t garden_started, garden_style, lead, approach;
-    uint8_t recorded_style;      /* a sequencer step's own R style, zero for the normal panel choice */
     uint32_t garden_up, garden_position;
     uint8_t rnd_last;
     uint32_t rng;
@@ -58,20 +58,6 @@ static cfa_t cfa_k = {.part = 0xFF}, cfa_sq[2] = {{.part = 0}, {.part = 2}};
 static cfa_t *cfa_at = &cfa_k;
 #define cfa (*cfa_at)
 
-/* A Biotron connection supplies a starting sound for live keys. Track
- * players still follow the panel settings, including during the cue. */
-enum { BIO_AUTO_ON = 1, BIO_AUTO_MODE = 2, BIO_AUTO_TIDE = 4, BIO_AUTO_FULL = 8 };
-static inline uint8_t cfa_mode(void)
-{
-    if (cfa.recorded_style || (cfa_at == &cfa_k && (cfp_cfg.bio_auto & BIO_AUTO_MODE)))
-        return CF_ARP_BIOTRON;
-    return cfp_cfg.arp.mode;
-}
-static inline uint8_t cfa_style(void)
-{
-    if (cfa.recorded_style) return cfa.recorded_style;
-    return cfa_at == &cfa_k && (cfp_cfg.bio_auto & BIO_AUTO_TIDE) ? GARDEN_TIDE : cfp_cfg.bio_style;
-}
 
 static void sqp_off(uint32_t part, uint32_t note);   /* (cf_seqp.c: a note of the sequencer's let go, unless the keys
                                                      * sound it) */
@@ -98,11 +84,11 @@ static uint64_t cfa_step_len(uint32_t idx)
 static int cfa_pick(uint32_t i)
 {
     uint32_t n = cfa.n, oc = cfa_oct(), len = n * oc, k, j;
-    const uint8_t *src = cfa_mode() == CF_ARP_ORDER ? cfa.order : cfa.note;
+    const uint8_t *src = cfp_cfg.arp.mode == CF_ARP_ORDER ? cfa.order : cfa.note;
     int nt;
     if (!n)
         return -1;
-    switch (cfa_mode()) {
+    switch (cfp_cfg.arp.mode) {
     case CF_ARP_DOWN: k = len - 1u - i % len; break;
     case CF_ARP_INC: k = i % (2u * len); k = k < len ? k : 2u * len - 1u - k; break;
     case CF_ARP_EXC:
@@ -154,7 +140,6 @@ static void cfa_stop(void)                           /* everything the arpeggiat
     cfa_note_off();
     cfa_strum_off();
     cfa.n = 0;
-    cfa.recorded_style = 0;
     cfa.garden_started = cfa.lead = cfa.approach = 0;
     cfa.latched = 0;
     cfa.resync = 0;
@@ -181,7 +166,7 @@ static void garden_move(uint32_t part, uint8_t *note, int shift)
  * LATCH has no input keys left, so it needs the same move explicitly. */
 static void garden_octave(void)
 {
-    if (!cfa.on || !cfa.n || cfa_at != &cfa_k || cfa.mode != CF_ARP_BIOTRON) return;
+    if (!cfa.on || !cfa.n || cfa_at != &cfa_k || cfa.mode != CF_ARP_GARDEN) return;
     int shift = 12 * (cfc.cfg.octave - cfa.key_octave);
     if (!cfa.latched) {
         if (cfc.out.n != cfa.n) return;
@@ -229,13 +214,8 @@ static void cfa_strike(uint32_t note, uint32_t velocity)
 #ifdef CF_TRACE
     fprintf(stderr, "%6u arp %u\n", (unsigned)cf_now_ms, (unsigned)note);
 #endif
-    if (cfa_at == &cfa_k || !cfp_holds(cfa_part(), note)) {
-        uint16_t saved = voice_rise;
-        voice_rise = cfa_at == &cfa_k && cfp_bio.live ? cfp_bio.left : 0;
+    if (cfa_at == &cfa_k || !cfp_holds(cfa_part(), note))
         cfp_on(cfa_part(), note, velocity);
-        voice_rise = saved;
-    }
-    if (cf_bio_link && cfa_at == &cfa_k) cf_bio_stats.attacks++;
     cfa.steps++;
     cfa.last_note = (uint8_t)note;
     CFD_EVENT(CFD_AUDIO, CFD_ARP_NOTE, cfa_part() << 8 | note, cfa.steps, cf_now_ms);
@@ -260,7 +240,7 @@ static void garden_gate_off(void)
  * MIDI message and inherits the original gate, including swing. */
 static unsigned garden_play_step(void)
 {
-    unsigned style = cfa_style(), n = cfa.n;
+    unsigned style = cfp_cfg.arp_style, n = cfa.n;
     if (cfa.garden_started && cfa.garden_style != style) {
         /* Land a new style on the next pulse without shortening this gate. */
         cfa_strum_off();
@@ -268,7 +248,7 @@ static unsigned garden_play_step(void)
     }
     unsigned len = garden_lines[style].length, cycle = cfa.idx / len;
     unsigned pos = cfa.idx % len, oc = 12u * (cycle % cfa_oct());
-    const char *line = garden_phrase(style, cfp_cfg.bio_seed, cfp_cfg.bio_change, cycle);
+    const char *line = garden_phrase(style, cfp_cfg.arp_seed, cfp_cfg.arp_change, cycle);
     char kind = garden_kind(line[pos]);
     cfa.garden_started = 1;
     cfa.garden_style = (uint8_t)style;
@@ -356,7 +336,7 @@ static uint32_t cfa_div64(uint64_t n, uint32_t d)
 
 static void cfa_step_n(uint64_t len, uint32_t grid_end)
 {
-    int garden = cfa_mode() == CF_ARP_BIOTRON;
+    int garden = cfp_cfg.arp.mode == CF_ARP_GARDEN;
     int nt = garden ? -1 : cfa_pick(cfa.idx);
     uint32_t g = cfp_cfg.arp.gate >= 20u && cfp_cfg.arp.gate <= 100u ? cfp_cfg.arp.gate : 70u;
     uint32_t sustain = 0;
@@ -411,7 +391,7 @@ static void cfa_start_clocked(void)
     cfa.idx = 0;
     cfa.acc = 0;
     cfa.resync = clock == CFA_CLOCK_FREE || clock == CFA_CLOCK_WAIT;
-    int track_garden = cfa_mode() == CF_ARP_BIOTRON && cfa_at != &cfa_k;
+    int track_garden = cfp_cfg.arp.mode == CF_ARP_GARDEN && cfa_at != &cfa_k;
     if (track_garden) {
         uint32_t pos = cfa.garden_position, pair = cfa_pair();
         cfa.idx = pos/pair*2u + (pos%pair >= cfa_second());
@@ -440,7 +420,7 @@ static void cfa_strum_start(void)
         for (i = 0; i < cfa.n && k < CF_ARP_MAX; i++)
             if (cfa.note[i] + 12u * o <= 127u)
                 cfa.snote[k++] = (uint8_t)(cfa.note[i] + 12u * o);
-    if (cfa_mode() == CF_ARP_STRUM_DOWN)
+    if (cfp_cfg.arp.mode == CF_ARP_STRUM_DOWN)
         for (i = 0; i < k / 2u; i++) {
             uint8_t t = cfa.snote[i];
             cfa.snote[i] = cfa.snote[k - 1u - i];
@@ -463,8 +443,8 @@ static int cfa_chord(const cf_chord_out_t *o, int m)
             cfa.latched = 1;
             return 1;
         }
-        if (cfa.garden_started && cfa_mode() == CF_ARP_BIOTRON) {
-            /* No sustain after key-up. Keep the pulse for short plant notes. */
+        if (cfa.garden_started && cfp_cfg.arp.mode == CF_ARP_GARDEN) {
+            /* No sustain after key-up. Keep the pulse for short notes. */
             cfa_note_off();
             cfa_strum_off();
             cfa.gate_left = 0;
@@ -474,8 +454,8 @@ static int cfa_chord(const cf_chord_out_t *o, int m)
         return 1;
     }
     fresh = !cfa.n || cfa.latched;
-    if (cfa_mode() == CF_ARP_BIOTRON && cfa.garden_started) {
-        /* A short gap between two identical plant notes must not force
+    if (cfp_cfg.arp.mode == CF_ARP_GARDEN && cfa.garden_started) {
+        /* A short gap between two identical notes must not force
          * each new attack back onto the previous pitch. */
         int changed = cfa.garden_n != m;
         for (i=0; !changed && i<m; ++i) changed = cfa.note[i] != o->note[i];
@@ -489,7 +469,7 @@ static int cfa_chord(const cf_chord_out_t *o, int m)
     cfa.latched = 0;
     cfa.n = (uint8_t)(m > CF_MAX_NOTES ? CF_MAX_NOTES : m);
     cfa.key_octave = cfc.cfg.octave;
-    if (cfa_mode() == CF_ARP_BIOTRON) cfa.garden_n = cfa.n;
+    if (cfp_cfg.arp.mode == CF_ARP_GARDEN) cfa.garden_n = cfa.n;
     for (i = 0; i < cfa.n; i++)
         cfa.note[i] = o->note[i];
     if (o->single) {                                 /* Order: single notes as the keys went down */
@@ -515,12 +495,12 @@ static int cfa_chord(const cf_chord_out_t *o, int m)
             cfa.order[j + 1] = v;
         }
     }
-    if (CF_ARP_STRUMMING(cfa_mode())) {
+    if (CF_ARP_STRUMMING(cfp_cfg.arp.mode)) {
         cfa_strum_start();                           /* every new chord strummed afresh */
     } else if (fresh) {                              /* from silence: its first note now (locked: then on the beat) */
         cfa_start_clocked();
     }
-    cfa.mode = cfa_mode();
+    cfa.mode = cfp_cfg.arp.mode;
     return 1;
 }
 
@@ -530,9 +510,9 @@ static void cfa_tick(uint32_t n)
 {
     uint32_t clock;
     if (!cfa.on) return;
-    if (cfa.mode != cfa_mode() && cfa_at != &cfa_k && cfa.n)
+    if (cfa.mode != cfp_cfg.arp.mode && cfa_at != &cfa_k && cfa.n)
         cfa_config(1);
-    if (!cfa.n && !(cfa.garden_started && cfa_mode() == CF_ARP_BIOTRON))
+    if (!cfa.n && !(cfa.garden_started && cfp_cfg.arp.mode == CF_ARP_GARDEN))
         return;
     /* CLOCK In keeps the sequencer grid armed even without a DAW. The
      * live player is free in that case. Leaving an empty pattern running
@@ -542,7 +522,7 @@ static void cfa_tick(uint32_t n)
         cfa_stop(); /* a later free attack starts with the downbeat */
         return;
     }
-    if (CF_ARP_STRUMMING(cfa_mode())) {
+    if (CF_ARP_STRUMMING(cfp_cfg.arp.mode)) {
         uint32_t gap = cfp_cfg.arp.strum_ms >= 5u ? cfp_cfg.arp.strum_ms : 40u;
         while (cfa.si < cfa.sn && (int32_t)(cf_now_ms - cfa.sdue) >= 0) {
             cfa.son[cfa.si] = 1;
@@ -624,15 +604,15 @@ static void cfa_config(int keys_down)
     }
     if (!cfa.on)
         return;
-    if (CF_ARP_STRUMMING(cfa_mode()) != CF_ARP_STRUMMING(cfa.mode) ||
-        ((cfa.mode == CF_ARP_BIOTRON) != (cfa_mode() == CF_ARP_BIOTRON))) {
+    if (CF_ARP_STRUMMING(cfp_cfg.arp.mode) != CF_ARP_STRUMMING(cfa.mode) ||
+        ((cfa.mode == CF_ARP_GARDEN) != (cfp_cfg.arp.mode == CF_ARP_GARDEN))) {
         cfa.garden_started = cfa.lead = cfa.approach = 0;
         uint8_t n = cfa.n, latched = cfa.latched;
         cfa_note_off();
         cfa_strum_off();
         cfa.n = n;
         cfa.latched = latched;
-        cfa.mode = cfa_mode();
+        cfa.mode = cfp_cfg.arp.mode;
         if (cfa.n && CF_ARP_STRUMMING(cfa.mode))
             cfa_strum_start();
         else if (cfa.n) {
