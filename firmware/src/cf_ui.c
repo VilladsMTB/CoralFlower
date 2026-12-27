@@ -8,6 +8,7 @@
  */
 
 static void cf_message(const char *s);
+static void cf_help(uint8_t *up);
 #ifndef CF_KEY_T0
 #ifdef CU_KEY_T0
 #define CF_KEY_T0(k) CU_KEY_T0(k)                /* (the emulator's: tools/emu/emu_hal_fw.h) */
@@ -885,7 +886,6 @@ static void ui_knob_turn(int k, int d)
 /* --------------------------------------------------------- the left side --- */
 static void cf_pop(uint32_t kind, uint32_t ms)
 {
-
     cu.pop = (uint8_t)kind;
     cu.pop_until = cu.now + ms;
 }
@@ -896,6 +896,12 @@ static void cf_message(const char *s)
     for (i = 0; cu.msg[i] && cu.msg[i] != '\n'; i++)
         ;
     cf_pop(POP_MSG, cu.msg[i] ? 2000u : 1200u);  /* (two lines: longer to read; 2 s, as the first take's hint) */
+}
+/* GLO on a screen with a help card: it opens and closes, and no popup is left lying on it */
+static void cf_help(uint8_t *up)
+{
+    *up ^= 1u;
+    cu.pop = POP_NONE;
 }
 /* what the kept files (upreset.c, fm6_store.c) say goes into the message popup */
 static void ui_message(const char *s) { cf_message(s); }
@@ -1254,7 +1260,7 @@ static void ui_button(uint32_t b)
         if (b == B_SCL)
             pre_clear();
         else if (b == B_GLO)
-            pre.help ^= 1u;
+            cf_help(&pre.help);
         else
             pre.save = 2;                        /* (back, as it comes up: pre_poll) */
         return;
@@ -1271,7 +1277,7 @@ static void ui_button(uint32_t b)
         else if (b == B_REC)
             drn_dice();
         else
-            dru.help ^= 1u;
+            cf_help(&dru.help);
         return;
     }
     if (sq_page(cu.scr) && lp_button(b))         /* (the loop's own: cf_loopui.c) */

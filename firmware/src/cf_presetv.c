@@ -118,7 +118,7 @@ static void draw_presets(void)
     }
     draw_hints(TOP, 1);
     draw_chip_text_c(Y_VIEW + H_VIEW - 14, held > 200u ? "hold on .." :
-                     pre.changed && cx.preset == at + 1u ? "changed: hold its key to keep that" :
+                     pre.changed && cx.preset == at + 1u ? "changed   hold: keep it" :
                      pre.back == 2 ? (x->on ? "kept!  [SEL] undoes it" : "[SEL] brings it back") :
                      !x->on ? "hold the key to fill this pot" :
                      cx.preset != at + 1u ? "tap: take it   hold: keep yours" :

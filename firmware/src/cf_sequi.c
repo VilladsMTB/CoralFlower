@@ -2604,7 +2604,7 @@ static void sq_glo_poll(void)
         return;
     }
     if (!squ.help_hold)
-        squ.help ^= 1u;
+        cf_help(&squ.help);
     squ.help_hold = 0;
     squ.glo_down = 0;
 }
