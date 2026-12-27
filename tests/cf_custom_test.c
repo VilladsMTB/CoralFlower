@@ -2129,7 +2129,7 @@ static void chord_names(void)                    /* several keys held are named 
     cu_spell_update();
     web_step(60);
     chord_of(0, 4, 7, -99);
-    CHECK(cf_sn.out.single && cf_sn.out.n == 3 && !strcmp(cu_name, "C") && !strcmp(cu_name_sub, "I") && !cu_name_single, "C E G on the root keys: C, I");
+    CHECK(cf_sn.out.single && cf_sn.out.n == 3 && !strcmp(cu_name, "Cmaj") && !strcmp(cu_name_sub, "I") && !cu_name_single, "C E G on the root keys: Cmaj, I");
     shot("14-name-c");
     chord_of(2, 5, 9, -99);
     CHECK(!strcmp(cu_name, "Dm") && !strcmp(cu_name_sub, "ii"), "D F A: Dm, ii");
@@ -2152,6 +2152,13 @@ static void chord_names(void)                    /* several keys held are named 
         uint8_t n[6] = {48, 52, 55, 58, 62, 65};
         name_set(0, 1u | 1u << 4 | 1u << 7 | 1u << 10 | 1u << 14 | 1u << 17, -1, 0, 6, n);
         CHECK(!strcmp(cu_name, "C11"), "an eleventh says so");
+        name_set(0, 1u | 1u << 4 | 1u << 7, -1, 0, 3, n);
+        CHECK(!strcmp(cu_name, "C"), "a chord button's major stays C");
+        cs.chord.quantize = CF_Q_OFF;
+        n[0] = 51, n[1] = 55, n[2] = 58;
+        name_set(3, 1, -1, 1, 3, n);
+        CHECK(!strcmp(cu_name, "Ebmaj"), "a flat one from single notes: Ebmaj");
+        cs.chord.quantize = CF_Q_BASIC;
     }
     cu_name[0] = 0;
     cs = was;
