@@ -20,10 +20,14 @@ def load_palette():
     body = text[text.index("uint32_t fl_pal_rgb"):]
     body = body[body.index("{") + 1:body.index("};")]
     vals = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{6})", body)]
-    vals += [0] * (56 - len(vals))  # 48..55: the UI theme (black here)
     back = text[text.index("uint32_t fl_back_rgb"):]
     back = back[back.index("{") + 1:back.index("};")]
-    vals += [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{6})", back)]
+    dusk = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{6})", back)]
+    vals += [0] * (82 - len(vals))  # 48..55 and 64..79: the UI theme (black here)
+    for i, v in enumerate(dusk):    # FL_L0..L4, and FL_M0..M4 halfway to each from the one before
+        below = dusk[i - 1] if i else 0
+        vals[56 + i if i < 4 else 80] = v
+        vals[60 + i if i < 4 else 81] = sum((((v >> s) & 255) + ((below >> s) & 255)) // 2 << s for s in (16, 8, 0))
     pal = []
     for v in vals:
         pal += [(v >> 16) & 255, (v >> 8) & 255, v & 255]

@@ -24,7 +24,10 @@ SIZE_FILES = ["ui.c", "favorites.c", "icons.c", "ui_graph.c", "ui_draw.c", "ui_m
               "cr_anim.c", "cr_shim.c",
               # CoralFlower's pictures and what only the screens call, never its note or audio paths.
               "cf_views.c", "cf_seqv.c", "cf_vine.c", "cf_loopv.c", "cf_presetv.c", "cf_nightv.c", "cf_splash.c",
-              "cf_edit.c", "cf_fxui.c", "cf_find.c", "cf_loopui.c", "cf_preset.c", "cf_night.c", "cf_backup.c"]
+              "cf_edit.c", "cf_fxui.c", "cf_find.c", "cf_loopui.c", "cf_liveui.c", "cf_livev.c", "cf_preset.c", "cf_night.c", "cf_backup.c",
+              # .. and its main loop: buttons, knobs, lights, settings, the sequencer's editors, the drone. Not cf_fb.c,
+              # cf_dronev.c and flora (every pixel goes through them), nor cf_sound.c (the sequencer's clock calls it).
+              "cf_ui.c", "cf_screens.c", "cf_draw.c", "cf_settings.c", "cf_sequi.c", "cf_drone.c"]
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
                     re.M)
