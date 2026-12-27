@@ -46,7 +46,8 @@ enum {
 
 /* 0xRRGGBB */
 static const uint32_t fl_pal_rgb[FL_PAL_SIZE] = {
-    0x000000, 0x1A120B, 0x271B12, 0x3A2B22, 0xF1ECE0, 0xA89A88, 0x5E5048, 0x000000,
+    0x000000, 0x1A120B, 0x271B12, 0x3A2B22, 0xF1ECE0, 0xA89A88, 0x807264, 0x000000,   /* (INK3 was 0x5E5048: on the
+                                                   * FM-1's panel hardly to be told from a knob's tile) */
     0xF9C62A, 0xF1750D, 0xB1301B, 0x6C0E26,   /* FIRE */
     0xF6BA7A, 0xDE6E50, 0x8D3E32, 0x46201E,   /* PEACH */
     0xF6BA7A, 0xCA7535, 0x893E36, 0x46201E,   /* COPPER */
@@ -59,12 +60,12 @@ static const uint32_t fl_pal_rgb[FL_PAL_SIZE] = {
     0xE3F0EC, 0x82ABA2, 0x466A74, 0x2A354A,   /* SAGE */
 };
 
-/* the backdrop's dark tints, dark to light: dusk behind the plant, deep water behind the coral.
- * Palette entries 56..63 (48..55 are the UI theme's accent and secondary ramps). */
-enum { FL_L0 = 56, FL_L1, FL_L2, FL_L3, FL_S0, FL_S1, FL_S2, FL_S3 };
-static const uint32_t fl_back_rgb[8] = {
-    0x1A1026, 0x2C1838, 0x4E2440, 0x84402E,   /* dusk: violet -> plum -> wine -> the glow */
-    0x071420, 0x0B2232, 0x0F3346, 0x15495C,   /* water: deep -> the light from the surface */
+/* the backdrop's tints, dark to light, and those halfway to them from the one before (FL_BG before the first): the way up
+ * is FL_BG M0 L0 M1 L1 M2 L2 M3 L3 M4 L4 (flora_bd.c FL_SKY; cf_state.h cf_palette_build). L0..L2 are the panels' too. */
+enum { FL_L0 = 56, FL_L1, FL_L2, FL_L3, FL_M0, FL_M1, FL_M2, FL_M3, FL_L4 = 80, FL_M4 };
+#define FL_IS_AIR(c) ((c) <= FL_BG3 || ((c) >= FL_L0 && (c) <= FL_M3) || (c) == FL_L4 || (c) == FL_M4)
+static const uint32_t fl_back_rgb[5] = {
+    0x1A1026, 0x2C1838, 0x4E2440, 0x84402E, 0xD0804A,   /* dusk: violet -> plum -> wine -> rust -> the last light */
 };
 
 #endif

@@ -5,9 +5,12 @@ static const uint8_t bayer4[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7
 
 void flc_clear(flc_t *c, uint8_t col)
 {
-    int n = c->w * c->h, i;
-    for (i = 0; i < n; i++)
-        c->px[i] = col;
+    uint8_t *p = c->px;
+    int n = c->w * c->h;
+    for (; n > 3; n -= 4, p += 4)
+        p[0] = p[1] = p[2] = p[3] = col;
+    while (n-- > 0)
+        *p++ = col;
 }
 
 void flc_pset(flc_t *c, int x, int y, uint8_t col)
@@ -116,7 +119,7 @@ void flc_stroke(flc_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_
 
 void flc_tri(flc_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint8_t col)
 {
-    int32_t minx, maxx, miny, maxy, px, py, area;
+    int32_t minx, maxx, miny, maxy, px, py, area, ax, ay, bx, by, dx, dy;
     minx = x0 < x1 ? x0 : x1;
     if (x2 < minx)
         minx = x2;
@@ -146,15 +149,19 @@ void flc_tri(flc_t *c, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x
     area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
     if (area == 0)
         return;
+    if (area < 0) {                              /* (the other way round: the same triangle with its inside positive) */
+        px = x1, x1 = x2, x2 = px;
+        py = y1, y1 = y2, y2 = py;
+    }
+    ax = x1 - x0, ay = y1 - y0;                  /* the three sides; a pixel is inside where none of the three is below 0 */
+    bx = x2 - x1, by = y2 - y1;
+    dx = x0 - x2, dy = y0 - y2;
     for (py = miny; py <= maxy; py++) {
-        int32_t cy = (py << 4) + 8;
-        for (px = minx; px <= maxx; px++) {
-            int32_t cx = (px << 4) + 8;
-            int32_t e0 = (x1 - x0) * (cy - y0) - (y1 - y0) * (cx - x0);
-            int32_t e1 = (x2 - x1) * (cy - y1) - (y2 - y1) * (cx - x1);
-            int32_t e2 = (x0 - x2) * (cy - y2) - (y0 - y2) * (cx - x2);
-            if (area > 0 ? (e0 >= 0 && e1 >= 0 && e2 >= 0) : (e0 <= 0 && e1 <= 0 && e2 <= 0))
-                c->px[py * c->w + px] = col;
-        }
+        int32_t cx = (minx << 4) + 8, cy = (py << 4) + 8;
+        int32_t e0 = ax * (cy - y0) - ay * (cx - x0), e1 = bx * (cy - y1) - by * (cx - x1), e2 = dx * (cy - y2) - dy * (cx - x2);
+        uint8_t *p = &c->px[py * c->w + minx];
+        for (px = minx; px <= maxx; px++, p++, e0 -= ay << 4, e1 -= by << 4, e2 -= dy << 4)
+            if ((e0 | e1 | e2) >= 0)
+                *p = col;
     }
 }
