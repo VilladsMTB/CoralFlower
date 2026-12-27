@@ -111,12 +111,12 @@ static void cf_boot_note(void);    /* as coralflower.c */
 #define CF_FX_PIPE 1                                  /* as coralflower.c (-DCF_NO_FX_PIPE: the chain in its block) */
 #endif
 #ifndef CF_CHORD_POLY
-#define CF_CHORD_POLY 12u                             /* as coralflower.c */
+#define CF_CHORD_POLY 16u                             /* as coralflower.c */
 #endif
 #define CF_PART_POLY 8u
 #define mix_block fx_mix_block                        /* fx.c's mix; audio.c gets ChoralRoot's below */
 #ifndef FM6_POLY
-#define FM6_POLY 12                                   /* as coralflower.c: the chords' 12 (voice.c caps the others) */
+#define FM6_POLY 16                                   /* as coralflower.c: the chords' 12 (voice.c caps the others) */
 #endif
 #define CF_FX_OWN 1                                   /* as coralflower.c: CoralFlower's effects chain (cf_fx.c) */
 #define FM6_PLAIN_NAMES 1                             /* as coralflower.c: "PAD", not "FM PAD" (eng_fm6.c) */
