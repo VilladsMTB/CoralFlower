@@ -276,6 +276,8 @@ static void cf_env_follow(void)
 {
     static const uint8_t K[4] = {2, 0, 1, 3};              /* (the sustain first: how long a decay takes is the way down to it) */
     int i;
+    if (cfk_own[CF_PART_BASS] == SQ_FREE + 1u)             /* (a layer of LOOP's there: it follows nothing) */
+        return;
     for (i = 0; i < 4; i++)
         cf_env_set_val(CF_PART_BASS, K[i], cf_env_val(CF_PART_CHORD, K[i]));
 }

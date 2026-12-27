@@ -14,7 +14,11 @@
  * cf_out.c (the audio side plays it; the UI edits it between blocks). */
 
 #define SQ_OLD_NPAT 8u                           /* CFQ5/CFQ6 saves before I/J */
-#define SQ_NPAT 10u                               /* patterns A..J */
+#define SQ_NSEQ 10u                               /* the SEQUENCER's patterns A..J, and the song's */
+#define SQ_FREE SQ_NSEQ                           /* Custom Edition: LOOP's own, after them (cf_loopui.c): three layers that
+                                                  * are all alike, whatever the keys play, and the drums; no bass of its own,
+                                                  * no key it follows. steps[SQ_DRUMS] holds its layers' volumes */
+#define SQ_NPAT 11u                               /* .. all of them */
 #define SQ_BARS 8u                               /* bars a pattern can have */
 #define SQ_MAXST 32u                             /* steps a bar can have */
 #define SQ_NLANE 11u                             /* drum lanes, one an upper key: kick, snare, clap, hat, open hat,
@@ -47,7 +51,7 @@ typedef struct {
 /* (8.1 kept a Biotron's arpeggio style above them) */
 _Static_assert(CF_TOP_NBTN == 11 && CF_SIDE_NBTN <= 11, "step chord button bits");
 #define SQ_BUTTONS 0x7ffu
-#define SQ_ARP_TRACKS ((1u << SQ_CHORDS) | (1u << SQ_LAYER))
+#define SQ_ARP_TRACKS ((1u << SQ_CHORDS) | (1u << SQ_BASS) | (1u << SQ_LAYER))   /* (the Bass: LOOP's second layer) */
 
 typedef struct {
     uint8_t bars;                                /* 0: empty (never written); else its first count of bars (how long
@@ -107,7 +111,9 @@ typedef struct {
     sq_song_t song;
     sq_pat_t pat[SQ_NPAT];
 } sq_store_t;
-_Static_assert(sizeof(sq_store_t) == 25408u, "ten-pattern store RAM and NOR budget");
+/* what the seven objects of the SEQUENCER hold: A..J, as before; LOOP's own has an object to itself */
+#define SQ_DISK ((uint32_t)__builtin_offsetof(sq_store_t, pat[SQ_FREE]))
+_Static_assert(SQ_DISK == 25408u && sizeof(sq_store_t) == SQ_DISK + sizeof(sq_pat_t), "ten patterns' NOR budget, and the loop");
 static sq_store_t sq_st;                         /* (RAM, not the pool: the pool is the engines', 2026-10-18) */
 
 /* the drum kits (KIT, PRESETS on DRUMS): the DRUM engine's eight knobs set together (eng_drum.c: KIT, TUNE, TONE,

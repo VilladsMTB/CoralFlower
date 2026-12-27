@@ -1,17 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * CoralFlower, Custom Edition: LOOP, the looper (its picture: cf_loopv.c). Included by cf_ui.c after cf_sequi.c: a loop is
- * one of the sequencer's patterns, its layers the tracks, so it opens there as it is.
+ * CoralFlower, Custom Edition: LOOP, the looper (its picture: cf_loopv.c). Included by cf_ui.c after cf_sequi.c. One loop,
+ * kept over a power-off, apart from the SEQUENCER's patterns (cf_seqd.c SQ_FREE, the same player's): three layers, each
+ * with any sound and all the keys play, single notes, chords or a bass a few octaves down, and the drums.
  *
  *   REC         records the layer in the frame, again ends the take; held, the last one is undone (cf_sequi.c sq_take)
- *   SELECT      the loop, A..J (OCT+ held: copied there); ALGORITHM the layer: Chords, Bass, Layer, Drums, the Click
+ *   ALGORITHM   the layer: 1, 2, 3, Drums, the Click (SELECT too)
  *   PRESETS     the layer's sound, the drums' kit, the click's sound
- *   knobs       VOLUME, SOUND, TEMPO, HUMAN; Drums VOLUME, RHYTHM, SWING, HUMAN; Click LEVEL, SOUND, TEMPO, TIME SIG
- *   FX          Tidy (HUMAN's left end: every take is tidied by itself); held, the live effects (cf_liveui.c)
- *   LFO         a variation, in a free letter
- *   SEL         the layer silent, held it clears; ARP its arpeggiator; EDIT opens it, SAVE there comes back; on the Click
- *               EDIT taps the tempo
+ *   knobs       VOLUME, SOUND, OCTAVE, PLAYS; Drums VOLUME, RHYTHM, SWING, HUMAN; Click LEVEL, SOUND, TEMPO, TIME SIG
+ *   ENV         Tidy (HUMAN's left end: every take is tidied by itself); FX held, the live effects (cf_liveui.c)
+ *   LFO         how the layer plays, as PLAYS: as is, backwards, at half speed, doubled
+ *   SEL         the layer silent, held it clears; ARP its arpeggiator; EDIT its sound, again back; on the Click EDIT taps
+ *               the tempo
  *   OCT         held with a pad (the Drums): it rolls (cf_sequi.c sq_roll)
- * On the SEQUENCER and in a track open FX, LFO and ARP do the same with the track there. */
+ * On the SEQUENCER and in a track open ENV and ARP do the same with the track there, LFO a variation in a free letter. */
 
 /* what RHYTHM and Tidy work from: the loop as it was before them. Turned on or back they begin there each time, while the
  * layer is as they left it */
@@ -37,6 +38,156 @@ static void lp_begin(uint32_t kind, uint32_t pat, uint32_t trk)
     lpu.lv = 0;
 }
 static int lp_plays(uint32_t pat) { return cf_sn.sq_on && !cf_sn.sq_song && cf_sn.sq_pat == pat; }
+static int lp_kind(uint32_t kind) { return lp_same(kind, squ.pat, squ.trk) ? lpu.lv : 0; }
+
+/* ----------------------------------------------------- OCTAVE and PLAYS --- */
+/* what lp_was's layer is, played another way (how: 1 backwards, 2 at half speed, 3 doubled), in p. Always from lp_was, so
+ * turned back it is as it was. 0: it does not go (half speed: 8 bars at most) */
+static const char *const LP_HOW[4] = {"As played", "Reverse", "Half speed", "Double"};
+static int lp_put_how(sq_pat_t *p, uint32_t trk, uint32_t how)
+{
+    const sq_pat_t *w = &lp_was;
+    uint32_t n = sq_tbars(w, trk), m = how == 2u ? 2u * n : how == 3u && !(n & 1u) ? n / 2u : n, all = n * SQ_U, o, i, k, l, s;
+    uint32_t twice = how == 3u && n & 1u, st = sq_dsteps(), big = n * st;
+    if (sq_ts(w, trk) + m > SQ_BARS)
+        return 0;
+    if (trk == SQ_DRUMS) {
+        o = sq_ts(w, trk);
+        for (l = 0; l < SQ_NLANE; l++) {
+            memcpy(p->hit[l], w->hit[l], sizeof p->hit[l]);
+            for (i = 0; how && i < m; i++)
+                p->hit[l][o + i] = 0;
+            for (i = 0; how && i < big; i++) {
+                uint32_t h = w->hit[l][o + i / st] >> i % st & (SQ_HIT(0) | SQ_ACC(0));
+                s = how == 1u ? big - 1u - i : how == 2u ? 2u * i : i / 2u;
+                p->hit[l][o + s / st] |= h << s % st;
+                if (twice)
+                    s += big / 2u, p->hit[l][o + s / st] |= h << s % st;
+            }
+        }
+    } else {
+        for (i = 0; i < p->nev;)
+            if (p->ev[i].trk == trk)
+                sq_del(p, i);
+            else
+                i++;
+        o = sq_ts(w, trk) * SQ_U;
+        for (i = 0; i < w->nev; i++) {
+            sq_ev_t v = w->ev[i];
+            if (v.trk != trk || !sq_ev_on(&v))
+                continue;
+            s = sq_ev_start(w, &v) - o;          /* (what lies before its bars wraps: past the end) */
+            for (k = 0; k <= twice; k++) {
+                uint32_t t = s, len = w->ev[i].len;
+                if (how && s < all) {
+                    len = s + len > all ? all - s : len;
+                    t = how == 1u ? all - s - len : how == 2u ? 2u * s : s / 2u + k * all / 2u;
+                    len = how == 2u ? 2u * len : how == 3u ? (len + 1u) / 2u : len;
+                } else if (k) {
+                    break;
+                }
+                v.bar = (uint8_t)((o + t) / SQ_U);
+                v.pos = (uint8_t)((o + t) % SQ_U);
+                v.len = (uint16_t)len;
+                (void)sq_put(p, &v);
+            }
+        }
+    }
+    p->tb[trk] = (uint8_t)m;
+    return 1;
+}
+static void lp_how(int d)                        /* PLAYS turned, LFO tapped */
+{
+    sq_pat_t t;
+    uint32_t pat = squ.pat, trk = squ.trk, how;
+    if (sq_busy())
+        return;
+    if (!sq_track_has(sq_cur(), trk)) {
+        cf_message("[REC] something first");
+        return;
+    }
+    how = (uint32_t)lp_kind(LP_PLAYS);
+    sq_act();
+    lp_begin(LP_PLAYS, pat, trk);
+    do {
+        how = (uint32_t)wrapi((int)how + d, 4);
+        t = sq_st.pat[pat];
+    } while (!lp_put_how(&t, trk, how));         /* (as played always goes) */
+    lpu.lv = (uint8_t)how;
+    lpu.sum = lp_sum(&t, trk);
+    fm1_irq_off();
+    sq_st.pat[pat] = t;
+    fm1_irq_on();
+    if (lp_plays(pat))
+        cf_post(CFE_SEQ, 7, 0, 0);               /* (its bars again) */
+    cf_message(LP_HOW[how]);
+}
+static uint32_t lp_low(void)                     /* the layer's lowest note, 0xFF: nothing in it */
+{
+    const sq_pat_t *p = sq_cur();
+    uint32_t i, j, n = 0xFF;
+    for (i = 0; i < p->nev; i++)
+        for (j = 0; p->ev[i].trk == squ.trk && sq_ev_on(&p->ev[i]) && j < p->ev[i].n; j++)
+            if (p->ev[i].note[j] < n)
+                n = p->ev[i].note[j];
+    return n;
+}
+static int lp_shift(sq_pat_t *p, int d, int put) /* 0: a note would leave the keys */
+{
+    uint32_t i, j;
+    for (i = 0; i < p->nev; i++)
+        for (j = 0; p->ev[i].trk == squ.trk && j < p->ev[i].n; j++) {
+            int n = p->ev[i].note[j] + d;
+            if (put)
+                p->ev[i].note[j] = (uint8_t)n;
+            else if (n < 12 || n > 120)
+                return 0;
+        }
+    return 1;
+}
+static void lp_octave(int d)                     /* the layer's notes an octave up or down; before it has any the keys */
+{
+    sq_pat_t *p = sq_cur();
+    int same = lp_same(lpu.kind, squ.pat, squ.trk);
+    if (sq_busy())
+        return;
+    d = d < 0 ? -12 : 12;
+    if (lp_low() == 0xFFu) {
+        cs.chord.octave = (int8_t)clampi(cs.chord.octave + d / 12, -3, 3);
+        cf_send_config();
+        return;
+    }
+    if (!lp_shift(p, d, 0)) {
+        cf_message(d < 0 ? "That is as low as it goes" : "That is as high as it goes");
+        return;
+    }
+    sq_touch();
+    fm1_irq_off();
+    lp_shift(p, d, 1);
+    fm1_irq_on();
+    if (same) {                                  /* (PLAYS and Tidy go on from there) */
+        lp_shift(&lp_was, d, 1);
+        lpu.sum = lp_sum(p, squ.trk);
+    }
+}
+static void lp_knob_info(int k, cf_knob_t *o)
+{
+    uint32_t n = lp_low();
+    if (k == 2) {
+        kfmt(o->name, 12, "OCTAVE");
+        kint(o->val, n == 0xFFu ? cs.chord.octave : (int)n / 12 - 1, 0);
+        if (n != 0xFFu) {                        /* (its lowest note) */
+            char b[6];
+            cf_pc_name(n % 12u, &cu_spell, b);
+            str_cpy(b + str_len(b), o->val, 3);
+            kfmt(o->val, 14, b);
+        }
+    } else {
+        kfmt(o->name, 12, "PLAYS");
+        kfmt(o->val, 14, LP_HOW[lp_kind(LP_PLAYS)]);
+        o->dis = n == 0xFFu;
+    }
+}
 
 /* ---------------------------------------------------------------- RHYTHM --- */
 /* the ready rhythm the drums are now: its place in its TIME SIG's list + 1 (0: the player's own, or none) */
@@ -327,13 +478,13 @@ static void lp_vary(void)
     if (lpu.kind == LP_VARY && lpu.pat == from && lpu.sum == cfs_fnv(sq_cur(), sizeof(sq_pat_t)) && sq_has(lpu.vfrom)) {
         from = lpu.vfrom;                        /* (it is one, as it came: another of the same loop) */
     } else {
-        for (k = 1; k < SQ_NPAT && sq_has((from + k) % SQ_NPAT); k++)
+        for (k = 1; k < SQ_NSEQ && sq_has((from + k) % SQ_NSEQ); k++)
             ;
-        if (k == SQ_NPAT) {
-            cf_message("All ten loops are used:\nclear one first");
+        if (k == SQ_NSEQ) {
+            cf_message("All ten are used:\nclear one first");
             return;
         }
-        to = (from + k) % SQ_NPAT;
+        to = (from + k) % SQ_NSEQ;
     }
     sq_copy_pattern(from, to);
     if (sq_own(&sq_st.pat[to], SQ_DRUMS))
@@ -349,7 +500,7 @@ static void lp_vary(void)
     cf_send_config();
     if (cf_sn.sq_on)
         cf_post(CFE_SEQ, lp_plays(to) ? 7 : 3, to, 0);
-    str_cpy(m, cu.scr == SCR_SEQ ? "Loop " : "Pattern ", sizeof m);
+    str_cpy(m, "Pattern ", sizeof m);
     t = str_len(m);
     str_cpy(m + t, "B: A with a twist", sizeof m - t);
     m[t] = (char)('A' + to);
@@ -359,20 +510,24 @@ static void lp_vary(void)
 
 /* ------------------------------------------------------------ the screen --- */
 static int drn_sings(void);                      /* (cf_drone.c) */
-/* it opens (cf_ui.c ui_open; was: the screen before): on what plays, else the last loop; from the ringing DRONE on the
- * Drums, to play them over it. From the SEQUENCER on the pattern it shows */
+/* a screen opens (cf_ui.c ui_open; was: the one before). LOOP has its own loop in the frame, the SEQUENCER what it showed
+ * last. LOOP from the ringing DRONE: on the Drums, to play them over it */
 static void lp_open(uint32_t was)
 {
-    if (sqk.on) {
-        squ.pat = sqk.pat;
-        squ.trk = sqk.trk;
-        lpu.click = 0;
-    } else if (!sq_page(was) || squ.pat >= SQ_NPAT) {
-        squ.pat = (uint8_t)(cf_sn.sq_on ? cf_sn.sq_pat % SQ_NPAT : sqk.last < SQ_NPAT ? sqk.last : 0u);
-        if (was == SCR_DRONE && drn_sings()) {
+    lpu.ed = (was == SCR_SEQ || lpu.ed) && (cu.scr == SCR_EDIT || cu.scr == SCR_ENV || cu.scr == SCR_SAVE);
+    if (cu.scr == SCR_SEQ) {
+        if (squ.pat != SQ_FREE)
+            lpu.seq = squ.pat;
+        squ.pat = SQ_FREE;
+        if (sqk.on)
+            squ.trk = sqk.trk;
+        else if (was == SCR_DRONE && drn_sings())
             squ.trk = SQ_DRUMS;
-            lpu.click = 0;
-        }
+        else
+            return;
+        lpu.click = 0;
+    } else if (sq_screen(cu.scr) && squ.pat == SQ_FREE) {
+        squ.pat = lpu.seq;
     }
 }
 /* The Click: EDIT tapped on the beat sets the TEMPO, from the second tap on, the better the longer. A rest of two seconds
@@ -427,16 +582,23 @@ static int lp_button(uint32_t b)
         cf_message("First [REC]: end the take");
         return 1;
     }
+    if (lp && b == B_EDIT && !click && squ.trk == SQ_DRUMS) {
+        cf_message("[PRESETS] turns the kit");
+        return 1;
+    }
     if (b == B_ENV) {
         lp_tidy();
     } else if (b == B_EDIT && click) {
         lp_tap();
+    } else if (b == B_LFO && lp) {
+        if (!click)
+            lp_how(1);
     } else if (b == B_LFO) {
         lp_vary();
     } else if (b == B_ARP) {
-        if (click || squ.trk == SQ_BASS || squ.trk == SQ_DRUMS) {
-            cf_message("[ARP] works on Chords\nand Layer");
-        } else if (lp && squ.trk == SQ_CHORDS && !sq_track_has(sq_cur(), SQ_CHORDS)) {   /* (nothing there yet: the keys') */
+        if (click || (!lp && squ.trk == SQ_BASS) || squ.trk == SQ_DRUMS) {
+            cf_message(lp ? "[ARP] works on the layers" : "[ARP] works on Chords\nand Layer");
+        } else if (lp && !sq_track_has(sq_cur(), squ.trk)) {   /* (nothing there yet: the keys') */
             cu.arp_on ^= 1u;
             cf_send_config();
             cf_message(cu.arp_on ? "ARP on" : "ARP off");
@@ -450,19 +612,12 @@ static int lp_button(uint32_t b)
 }
 static void lp_poll(void)                        /* every frame */
 {
-    static uint8_t heard = 0xFF;                 /* the song's pattern last seen */
-    uint32_t now = cf_sn.sq_on && cf_sn.sq_song ? cf_sn.sq_pat % SQ_NPAT : 0xFFu;
     if (cu_beat_lv && (cf_sn.sq_on || (!cf_sn.running && cu.now - lpu.lift > 500u))) {
         cu_beat_lv = 0;                          /* (the beat alone is over: the click as LEVEL has it) */
         cf_send_metro();
     }
     if (lpu.ran && !cf_sn.sq_on && cu.now - lpu.ran > 300u)
         lpu.ran = 0;
-    if (cu.scr == SCR_SEQ && now != heard && now < SQ_NPAT && !squ.oct_down && cf_sn.sq_rec == 0xFFu) {
-        squ.pat = (uint8_t)now;                  /* the song plays: LOOP goes along with it */
-        cf_send_config();
-    }
-    heard = (uint8_t)now;
 }
 static void cf_led(uint8_t *m, uint32_t id, int on);
 static void lp_leds(uint8_t *lit, uint8_t *mid, uint8_t *dim)   /* what its buttons do now (cf_ui.c cf_leds) */
@@ -472,12 +627,12 @@ static void lp_leds(uint8_t *lit, uint8_t *mid, uint8_t *dim)   /* what its butt
     if (sqk.on || squ.pat >= SQ_NPAT)            /* (a take: REC alone) */
         return;
     if (cu.scr == SCR_SEQ) {
-        cf_led(click && fm1_ms - lpu.tap < 120u ? lit : mid, panel.btn[B_EDIT], 1);
+        cf_led(click && fm1_ms - lpu.tap < 120u ? lit : mid, panel.btn[B_EDIT], click || squ.trk != SQ_DRUMS);
         cf_led((click ? !cf_click_level() : (p->mute >> squ.trk) & 1) ? mid : dim, panel.btn[B_SCL], click || has);
     }
     cf_led(tidy ? lit : dim, panel.btn[B_ENV], 1);
-    cf_led(dim, panel.btn[B_LFO], sq_has(squ.pat));
-    cf_led(sq_keys_arp() ? lit : dim, panel.btn[B_ARP], !click && (squ.trk == SQ_CHORDS || squ.trk == SQ_LAYER));
+    cf_led(dim, panel.btn[B_LFO], cu.scr == SCR_SEQ ? has : sq_has(squ.pat));
+    cf_led(sq_keys_arp() ? lit : dim, panel.btn[B_ARP], !click && squ.trk != SQ_DRUMS && (squ.trk != SQ_BASS || squ.pat == SQ_FREE));
 }
 
 /* what plays, in a word for the top line (cf_loopv.c draws it): a take and its count-in, a loop, the song, the beat alone;
@@ -502,10 +657,11 @@ static uint32_t lp_plaque(char *b, uint32_t n)
     }
     if (!cf_sn.sq_on && !song && (pat >= SQ_NPAT || !sq_has(pat)))
         return LPQ_NONE;
-    str_cpy(b, song ? "SONG " : "LOOP ", n);
-    if (!song || cf_sn.sq_on) {
-        b[5] = (char)('A' + pat % SQ_NPAT);
-        b[6] = 0;
+    str_cpy(b, song ? "SONG " : pat == SQ_FREE ? "LOOP" : "SEQ ", n);
+    if (cf_sn.sq_on || !song) {
+        n = str_len(b);
+        b[n] = (char)(pat == SQ_FREE ? 0 : 'A' + pat);
+        b[n + 1u] = 0;
     }
     return cf_sn.sq_on ? LPQ_PLAY : LPQ_PALE;
 }

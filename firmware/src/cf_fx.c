@@ -1057,15 +1057,18 @@ static void cfw_ember(int32_t *l, int32_t *r, uint32_t n)
     for (c = 0; c < 2u; c++) {
         int32_t *b = c ? r : l, hp = cfw.hp[c], hi = cfw.hi[c], low = cfw.low[c];
         for (i = 0; i < n; i++) {
-            int32_t x = b[i], y = x;
-            if (!hot) {
-                hp += CFX_MUL(x - hp, f, 15);
-                y -= CFX_MUL(hp, cut, 13);
-                low += CFX_MUL(y - low, f, 15);
-                y -= CFX_MUL(low, cut, 13);
+            int32_t x = b[i], y = x, z = x < 0 ? -x : x;
+            if (!hot) {                          /* (what is left keeps its own loudness: with the bass gone, as loud as
+                                                  * all of it was is far too loud for the ear; four bits more in the
+                                                  * filters, or their rounding stays behind in the silence) */
+                hp += CFX_MUL(x * 16 - hp, f, 15);
+                y -= CFX_MUL(hp, cut, 17);
+                low += CFX_MUL(y * 16 - low, f, 15);
+                y -= CFX_MUL(low, cut, 17);
+                z = (z >> 3) + (y < 0 ? -y : y);
                 cfw.rng = cfw.rng * 1664525u + 1013904223u;
                 if (cfw.rng < 700000u)           /* (some seven a second) */
-                    cfw.pop = cfw.rng & 64u ? dust * 5 : dust * -4;
+                    cfw.pop = cfw.rng & 64u ? dust * 3 : dust * -2;
                 cfw.pop -= cfw.pop / 6;
                 y += cfw.pop + CFX_MUL((int32_t)(cfw.rng >> 16) - 32768, dust, 18);
             }
@@ -1077,7 +1080,7 @@ static void cfw_ember(int32_t *l, int32_t *r, uint32_t n)
                 low += CFX_MUL(hi - low, 1240, 15);
                 y += CFX_MUL(low, w, 8);
             }
-            was += (x < 0 ? -x : x) >> 6;
+            was += z >> 6;
             is += (y < 0 ? -y : y) >> 6;
             y = CFX_MUL(y, v, 10);
             b[i] = x + CFX_MUL(y - x, wet, 8);
@@ -1086,8 +1089,8 @@ static void cfw_ember(int32_t *l, int32_t *r, uint32_t n)
         cfw.hi[c] = hi;
         cfw.low[c] = low;
     }
-    cfw.was += (was - cfw.was) / 64;             /* (some 50 ms) */
-    cfw.is += (is - cfw.is) / 64;
+    cfw.was += (was - cfw.was) >> 6;             /* (some 50 ms; all the way down: a rest of it would crackle for ever) */
+    cfw.is += (is - cfw.is) >> 6;
 }
 static void cfw_breath(int32_t *l, int32_t *r, uint32_t n)
 {

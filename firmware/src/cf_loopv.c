@@ -2,8 +2,8 @@
  * CoralFlower, Custom Edition: LOOP's picture (its controls: cf_loopui.c), and the plaque on the top line. Included by
  * cf_screens.c after cf_seqv.c, whose signs and colours it uses.
  *
- * A loop is a ring: its time goes round clockwise from the top. Each layer is a band of it, the Chords outermost, then the
- * Bass, the Layer and the Drums, these in three rows (what rings, what cracks, what thumps). A chord is an arc in the
+ * A loop is a ring: its time goes round clockwise from the top. Each layer is a band of it, the first outermost, inside
+ * the third the Drums, in three rows (what rings, what cracks, what thumps). A chord or a note is an arc in the
  * colour its root gives the plant's blooms, brighter where it begins; a drum's hit a dot in the drum's. A layer shorter
  * than the loop is drawn again as often as it goes round, dimmer. In the middle a lily pad floats on the beat */
 
@@ -219,8 +219,8 @@ static void lpv_rows(const sq_pat_t *p)
         if (click)
             lpv_click(9, y + 2, FL_INK3, mute ? FL_INK3 : C_ACC(0));
         else
-            sq_track_icon(9, y + 2, r, r == SQ_DRUMS ? sq_lane_ink(0) : sq_root_ink(r == SQ_BASS ? 7u : r == SQ_LAYER ? 4u : 0u));
-        fb_text(&CF_FONT_UI, 24, y - 1, click ? "Click" : SQ_TRK_NAME[r], sel ? FL_INK : mute ? FL_INK3 : FL_INK2, 1);
+            sq_track_icon(9, y + 2, r == SQ_DRUMS ? r : SQ_LAYER, r == SQ_DRUMS ? sq_lane_ink(0) : sq_root_ink(r * 4u));
+        fb_text(&CF_FONT_UI, 24, y - 1, click ? "Click" : sq_trk_name(r), sel ? FL_INK : mute ? FL_INK3 : FL_INK2, 1);
         if (rec) {
             if (sqk.rolled || blink)
                 fb_rbox(98, y + 4, 6, 6, 2, C_WARN(1));
@@ -244,10 +244,6 @@ static void lpv_rows(const sq_pat_t *p)
 }
 static const char *lpv_caption(const sq_pat_t *p)
 {
-    static const char *const ADD[SQ_NTRK] = {"[REC] add chords", "[REC] add a bass", "[REC] add a layer",
-                                             "[REC] tap a beat  [KNOB2] a ready one"};
-    if (squ.ocpy)
-        return "let go of [OCT+]: copied there";
     if (sqk.on)
         return !sqk.rolled ? "[REC] call it off" : sqk.on == 1u ? "[REC] the loop is this long" : "[REC] done  hold [REC]: drop it";
     if (lpu.click)
@@ -257,10 +253,10 @@ static const char *lpv_caption(const sq_pat_t *p)
     if (!sq_has(squ.pat) && squ.trk != SQ_DRUMS)
         return "[REC] a loop begins";
     if (!sq_track_has(p, squ.trk))
-        return ADD[squ.trk % SQ_NTRK];
+        return squ.trk == SQ_DRUMS ? "[REC] tap a beat  [KNOB2] a ready one" : "[REC] one more  [OCT-] for a bass";
     if ((p->mute >> squ.trk) & 1u)
         return "[SEL] heard again";
-    return "[ALGO] layer  [SEL] mute  [EDIT] open";
+    return "[ALGO] layer  [SEL] mute  [EDIT] sound";
 }
 static void draw_loop(void)
 {
@@ -272,13 +268,12 @@ static void draw_loop(void)
     fb_veil(Y_VIEW, H_VIEW, FL_BG);
     sqv_update(p);
     lpv_clock(p);
-    str_cpy(t, squ.ocpy ? "A to A" : "Loop A", sizeof t);
-    t[5] = (char)('A' + squ.pat % SQ_NPAT);
-    if (squ.ocpy)
-        t[0] = (char)('A' + squ.ofrom % SQ_NPAT);
-    fb_text_halo(&CF_FONT_UI, 6, HEAD_Y - 3, t, FL_INK, FL_BG, 2);
+    fb_text_halo(&CF_FONT_UI, 6, HEAD_Y - 3, "Looper", FL_INK, FL_BG, 2);
     draw_icon(234, HEAD_Y + 5, cu.scr, C_ACC(1));
-    sq_letters(5, HEAD_LINE - 5, 0, SQ_NPAT);
+    if (sq_has(SQ_FREE) && !lpv.grow) {          /* (how long it is) */
+        kint(t, (int)lpv.bars, lpv.bars == 1u ? " bar" : " bars");
+        fb_text_halo(&CF_FONT_UI, 7, HEAD_LINE - 5, t, FL_INK2, FL_BG, 1);
+    }
     lpv_rows(p);
     lpv_ring(p);
     lpv_pad();

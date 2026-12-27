@@ -47,6 +47,9 @@ static void cf_usb_keep(uint32_t mode)
 }
 static uint32_t cu_home_in;                      /* when HOME last brought HOME up */
 static uint8_t sq_live_part(void);              /* (cf_sequi.c) */
+static int sq_free(void);
+static uint32_t sq_level(uint32_t t);
+static void sq_snd_say(uint32_t pat, uint32_t part, int d);
 static uint8_t sq_live_bass(void);              /* (cf_sequi.c) */
 static uint8_t sq_keys_arp(void);               /* (cf_sequi.c: the keys' ARP, a track's own while it is open) */
 static void cf_send_config(void)                 /* the chord settings -> the audio side */
@@ -60,7 +63,7 @@ static void cf_send_config(void)                 /* the chord settings -> the au
     cfc_shadow.quantize = ui_quantize();
     cfp_cfg.glide_always = cs.glide_always;
     cfp_cfg.vel = cs.vel;
-    cfp_cfg.bass_on = cs.bass_on;
+    cfp_cfg.bass_on = cs.bass_on && !sq_free();   /* (LOOP's layers have no bass but the one that is played) */
     cfp_cfg.bass_oct = cs.bass_oct;
     cfp_cfg.octaver = cs.octaver;
     cfp_cfg.midi_out = cs.midi_out;
@@ -80,10 +83,8 @@ static void cf_send_config(void)                 /* the chord settings -> the au
     cfp_cfg.bpm = cs.bpm;
     cfp_cfg.clock_in = cs.clock_in == 1u;
     cfp_cfg.clock_out = cs.clock_in == 2u;
-    trk[CF_PART_BASS].p[P_LEVEL] = cs.bass_level;
-    trk[CF_PART_CHORD].p[P_LEVEL] = cs.level_chord;
-    trk[CF_PART_LAYER].p[P_LEVEL] = cs.level_layer;
-    trk[CF_PART_DRUMS].p[P_LEVEL] = cs.level_drums;
+    for (i = 0; i < 4u; i++)                     /* (a track's part is its number) */
+        trk[i].p[P_LEVEL] = (int16_t)sq_level(i);
     cfp_cfg.cpart = sq_live_part();              /* (the keys play the LAYER's sound while it is open) */
     cfp_cfg.bass_only = sq_live_bass();          /* (.. the bass alone in the frame's BASS) */
     fm1_irq_on();
@@ -137,7 +138,7 @@ static void cu_spell_update(void)
 /* GLOBAL > Reset's steps (cf_reset_poll below) */
 static void cf_factory_erase(void);
 static struct {
-    uint8_t arm, fin, go;        /* K4 at Reset (2: K1 at New, the loops of cf_demo.c); the hold done (the last question); erasing */
+    uint8_t arm, fin, go;        /* K4 at Reset; the hold done (the last question); erasing */
     uint32_t hold, fin_ms, go_ms;   /* SAVE went down; the question came; the erase was asked */
 } cfr;
 #define CF_RESET_HOLD_MS 3000u
@@ -229,7 +230,6 @@ static void kpc(char *b, int pc)
 #include "cf_sequi.c"                            /* (the SEQUENCER screens' controls) */
 #include "cf_liveui.c"                           /* (Custom Edition: FX held, effects under the keys) */
 #include "cf_loopui.c"                           /* (.. the looper) */
-#include "cf_demo.c"                             /* (.. five loops to play with, when asked for) */
 #include "cf_find.c"                             /* (Custom Edition: SEL's second page, which chord is it?) */
 #include "cf_breath.c"                           /* (.. the breath they all go by) */
 #include "cf_drone.c"                            /* (Custom Edition: the drone) */
@@ -517,14 +517,10 @@ static void scr_knob_info(int k, cf_knob_t *o)   /* (cf_four.c ui_knob_info call
             if (k == 1) { kfmt(o->name, 12, "LOCK"); kfmt(o->val, 14, cs.chord.algo & 1u ? "On" : "Off"); }
             break;
         case GLO_ALGO: algo_pick_info(k, o); break;
-        case GLO_RESET: /* Reset: K4 the first step; K1: the new loops', the same steps */
-            if (k == 0) {
-                kfmt(o->name, 12, "LOOPS");
-                kfmt(o->val, 14, cfr.arm == 2u ? "New" : "Keep");
-            }
+        case GLO_RESET: /* Reset: K4 the first step */
             if (k == 3) {
                 kfmt(o->name, 12, "ACTION");
-                kfmt(o->val, 14, cfr.arm == 1u ? "Reset" : "Keep");
+                kfmt(o->val, 14, cfr.arm ? "Reset" : "Keep");
             }
             break;
         default: /* Play */
@@ -850,8 +846,8 @@ static void scr_knob_turn(int k, int d)
             break;
         case GLO_ALGO: algo_pick(k, d); break;
         case GLO_RESET:                                  /* Reset: K4 arms it (the steps after: SAVE) */
-            if ((k == 0 || k == 3) && !cfr.go) {
-                cfr.arm = (uint8_t)(d <= 0 ? 0 : k ? 1 : 2);
+            if (k == 3 && !cfr.go) {
+                cfr.arm = d > 0;
                 cfr.fin = 0;
                 cfr.hold = 0;
             }
@@ -950,7 +946,7 @@ static void ui_select(int d)                     /* SELECT: the bass sound, or a
             ui_open(SCR_FX);
         return;
     }
-    if (cu.scr == SCR_SEQ || cu.scr == SCR_SQ) { /* LOOP: which of the ten. SEQUENCER: the top row, the patterns A..J and
+    if (cu.scr == SCR_SEQ || cu.scr == SCR_SQ) { /* LOOP: its layer. SEQUENCER: the top row, the patterns A..J and
                                                   * the song (0.7, knob swap B: the upper knob turns the top row, the
                                                   * owner's pick) */
         sq_algo(d);
@@ -985,6 +981,10 @@ static void ui_select(int d)                     /* SELECT: the bass sound, or a
         cu.sel_btn = (uint8_t)wrapi(cu.sel_btn + d, cs.chord.algo >= CF_ALG_SIDE ? CF_SIDE_NBTN : CF_TOP_NBTN);
         return;
     }
+    if (sq_free()) {                             /* (over LOOP's own there is no bass: as PRESETS) */
+        sq_snd_say(SQ_FREE, sq_live_part(), d);
+        return;
+    }
     cf_snd_step(CF_PART_BASS, d);
     if (cs.env_link)
         cf_env_follow();
@@ -1004,6 +1004,10 @@ static void ui_presets(int d)                    /* PRESETS: the chord sound (a 
     }
     if (cu.scr == SCR_SQED || cu.scr == SCR_SEQ || (cu.scr == SCR_SQ && squ.pat < SQ_NPAT)) {
         sq_presets(d);                           /* (the pattern's own sound for the frame's track: 0.5) */
+        return;
+    }
+    if (sq_free()) {                             /* over LOOP's own the hands are on its next layer: the sound that gets */
+        sq_snd_say(SQ_FREE, sq_live_part(), d);
         return;
     }
     cf_snd_step(CF_PART_CHORD, d);
@@ -1173,6 +1177,8 @@ static void ui_ctx_from_track(uint32_t trk)
     } else if (p != CF_PART_LAYER && cu.env_tgt == 3u) {
         cu.env_tgt = cu_env_prev < 3u ? cu_env_prev : (cs.env_link ? 0u : 1u);
     }
+    if (p != CF_PART_LAYER && sq_free())
+        cu.env_tgt = (uint8_t)(p + 1u);          /* (LOOP's layers: each its own) */
 }
 
 static void ui_open(uint32_t scr)
@@ -1182,9 +1188,10 @@ static void ui_open(uint32_t scr)
     fnd_open(0);
     if (sq_page(was) && !sq_page(scr))
         ui_ctx_from_track(squ.trk);
-    cu.scr = (uint8_t)(scr == was && scr != SCR_HOME ? SCR_HOME : scr);
-    if (cu.scr == SCR_SEQ)
-        lp_open(was);
+    else if (scr == SCR_EDIT && scr != was && sq_free())
+        ui_ctx_from_track(sq_live_part());       /* (over LOOP's own: the sound the hands have) */
+    cu.scr = (uint8_t)(scr != was || scr == SCR_HOME ? scr : lpu.ed ? SCR_SEQ : SCR_HOME);
+    lp_open(was);
     if (cu.scr == SCR_DRONE && cf_sn.sq_on | sqk.on)
         sq_stop_all();                           /* (a loop that plays ends: here nothing is to be heard but what is here) */
     if (cu.scr == SCR_SEL && cf_is_off(&cs.chord, cu.sel_btn))
@@ -1252,11 +1259,6 @@ static void cf_reset_save(void)
         return;
     if (cfr.fin) {
         cfr.fin = 0;
-        if (cfr.arm == 2u) {
-            cfr.arm = 0;
-            dmo_put();
-            return;
-        }
         cfr.go = 1;
         cfr.go_ms = cu.now;
         cf_post(CFE_SEQ, 0, 0, 0);               /* (the sequencer stops) */
@@ -1364,11 +1366,14 @@ static void ui_button(uint32_t b)
             return;
         }
         if (cu.scr != SCR_SQED && b == B_SAVE) {   /* (nothing to do there; a pattern's copy is OCT+'s) */
-            cf_message(cu.scr == SCR_SEQ ? "Loops save themselves" : "Patterns save themselves");
+            cf_message(cu.scr == SCR_SEQ ? "The loop saves itself" : "Patterns save themselves");
             return;
         }
         if (cu.scr != SCR_SQED && b == B_EDIT) {
-            sq_edit();
+            if (cu.scr == SCR_SEQ)
+                ui_open(SCR_EDIT);               /* (the layer's sound; again: back) */
+            else
+                sq_edit();
             return;
         }
         if (cu.scr != SCR_SQED && b == B_SCL) {    /* SEL takes one thing out of the frame, never many: on the song its
@@ -1387,7 +1392,7 @@ static void ui_button(uint32_t b)
             return;
         }
         if (cu.scr == SCR_SQED && b == B_SAVE) {
-            ui_open(lpu.from ? SCR_SEQ : SCR_SQ);   /* (back to where it was opened) */
+            ui_open(SCR_SQ);                     /* (back to where it was opened) */
             return;
         }
         if (b == B_GLO) {
@@ -1432,8 +1437,8 @@ static void ui_button(uint32_t b)
     case B_GLO: ui_open(SCR_GLO); break;
     case B_ARP: ui_open(SCR_ARP); break;         /* (its ON/OFF is K1 there, as an effect's: the owner's) */
     case B_SEQ:                                  /* LOOP, again the SEQUENCER, again HOME */
-        if (cu.scr == SCR_SEQ && cf_sn.sq_on)    /* (what plays stays picked: the song too) */
-            squ.pat = (uint8_t)(cf_sn.sq_song ? SQ_SONGPG : cf_sn.sq_pat % SQ_NPAT);
+        if (cu.scr == SCR_SEQ && cf_sn.sq_on && cf_sn.sq_pat != SQ_FREE)   /* (what plays stays picked: the song too) */
+            lpu.seq = (uint8_t)(cf_sn.sq_song ? SQ_SONGPG : cf_sn.sq_pat);
         ui_open(cu.scr == SCR_SEQ ? SCR_SQ : sq_screen(cu.scr) ? SCR_HOME : SCR_SEQ);
         break;
     case B_SAVE:                                 /* on SAVE: held 1 s saves, a tap goes HOME (cf_save_poll) */
@@ -1453,7 +1458,7 @@ static void ui_button(uint32_t b)
         break;
     case B_OCTDN:
     case B_OCTUP:
-        if (b == B_OCTUP && (cu.scr == SCR_SQED || (sq_page(cu.scr) && squ.pat < SQ_NPAT)) &&
+        if (b == B_OCTUP && (cu.scr == SCR_SQED || (sq_page(cu.scr) && squ.pat < SQ_NSEQ)) &&
             !((fm1_in.buttons >> panel.btn[B_OCTDN]) & 1u)) {   /* held with SELECT turned (a track) it copies the
                                                   * frame's bar, with ALGORITHM turned (SEQUENCER) the pattern; a tap is
                                                   * OCT+ on its release (sq_oct_poll) */
@@ -2101,7 +2106,7 @@ static int sq_key_led(uint32_t k, uint8_t *lit, uint8_t *mid, uint8_t *dim, uint
         int u = cf_key_place((int)k);
         if (!cf_key_is_upper((int)k))
             return 1;
-        if (u < (int)SQ_NPAT)
+        if (u < (int)SQ_NSEQ)
             cf_led((cu.keys >> k) & 1u || (sq_st.song.n && sq_st.song.pat[squ.slot] == u) ? lit :
                    sq_has((uint32_t)u) ? dim : faint, id, 1);
         return 1;
@@ -2507,6 +2512,9 @@ static void cf_ui_init(void)
             squ.pat = SQ_SONGPG;
         else if (sqk.last < SQ_NPAT)
             squ.pat = sqk.last;
+        lpu.seq = squ.pat % SQ_FREE;
+        if (squ.pat == SQ_SONGPG)
+            lpu.seq = SQ_SONGPG;
     } else {
         sq_defaults();
     }

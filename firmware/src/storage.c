@@ -53,6 +53,7 @@ enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK 
        OBJ_CFSEQ6,                            /* seventh chunk: A2000/A3000, existing IDs stay fixed */
        OBJ_CFPRE0,                            /* Custom Edition's presets (cf_preset.c): 0xA4000 .. 0xB3FFF */
        OBJ_CFPRE7 = OBJ_CFPRE0 + 7,
+       OBJ_CFFREE,                            /* .. its loop (cf_sequi.c): 0xB4000 / 0xB5000, a session's in ChoralRoot */
 #endif
        OBJ_COUNT
 #endif
@@ -120,8 +121,8 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
         return 0xA2000u + copy * ST_SECTOR;
     if (obj >= OBJ_CFPRE0 && obj <= OBJ_CFPRE7)
         return 0xA4000u + (obj - OBJ_CFPRE0) * 2u * ST_SECTOR + copy * ST_SECTOR;
-    if (obj == OBJ_CFLOOP)
-        return 0xB6000u + copy * ST_SECTOR;
+    if (obj == OBJ_CFFREE || obj == OBJ_CFLOOP)
+        return (obj == OBJ_CFFREE ? 0xB4000u : 0xB6000u) + copy * ST_SECTOR;
     if (obj >= OBJ_CFSEQ0 && obj <= OBJ_CFSEQ5)
         return 0xB8000u + (obj - OBJ_CFSEQ0) * 2u * ST_SECTOR + copy * ST_SECTOR;
     if (obj >= OBJ_CFEDIT0 && obj <= OBJ_CFEDIT2)

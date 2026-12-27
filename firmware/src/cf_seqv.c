@@ -506,12 +506,13 @@ static void sq_letters(int x, int y0, int gap, int n)
     int i;
     for (i = 0; i < n; i++) {
         char b[6];
-        int w, cur = i == squ.pat, used = i < (int)SQ_NPAT && sq_has((uint32_t)i);   /* (steps in it: a pattern
-                                                  * cleared reads empty, not "opened once", the owner, 2026-10-20) */
-        int play = cf_sn.sq_on && (i < (int)SQ_NPAT ? !cf_sn.sq_song && i == cf_sn.sq_pat : cf_sn.sq_song);
+        int song = i == (int)SQ_NSEQ, w, cur = song ? squ.pat == SQ_SONGPG : i == squ.pat, used = !song && sq_has((uint32_t)i);
+                                                 /* (steps in it: a pattern cleared reads empty, not "opened once", the
+                                                  * owner, 2026-10-20) */
+        int play = cf_sn.sq_on && (!song ? !cf_sn.sq_song && i == cf_sn.sq_pat : cf_sn.sq_song);
         int next = cf_sn.sq_on && cf_sn.sq_next != 0xFFu &&
-                   (i < (int)SQ_NPAT ? cf_sn.sq_next == i : cf_sn.sq_next >= SQ_NPAT);
-        if (i < (int)SQ_NPAT) {
+                   (!song ? cf_sn.sq_next == i : cf_sn.sq_next >= SQ_NPAT);
+        if (!song) {
             b[0] = (char)('A' + i);
             b[1] = 0;
         } else {
@@ -520,7 +521,7 @@ static void sq_letters(int x, int y0, int gap, int n)
         w = fb_text_w(&CF_FONT_UI, b, 1) + 4;
         fb_rect(x, y0 + 12, w + gap, 2, FL_BG);  /* (the bars' line kept clear: the garden's dots there read as one) */
         fb_text_halo(&CF_FONT_UI, x + 2, y0, b, cur ? C_ACC(0) : used ? FL_C(sq_root_ink((uint32_t)i * 7u).ramp, 0) :
-                     i == (int)SQ_NPAT ? FL_INK2 : FL_INK3, FL_BG, 1);
+                     song ? FL_INK2 : FL_INK3, FL_BG, 1);
         if (cur)
             fb_rect(x, y0 + 12, w, 2, C_ACC(0));   /* (the tab's bar) */
         if (play)
@@ -533,7 +534,7 @@ static void sq_letters(int x, int y0, int gap, int n)
 static void sq_pat_row(int y0)                   /* the SEQUENCER's: the knob that turns them first, as a chip (the top bar
                                                   * has room for one hint). Ten letters, 11 px each, and SONG end at 223 */
 {
-    sq_letters(8 + draw_chip(8, y0, "SELECT") + 5, y0, 2, (int)SQ_NPAT + 1);
+    sq_letters(8 + draw_chip(8, y0, "SELECT") + 5, y0, 2, (int)SQ_NSEQ + 1);
 }
 
 #define SQT_Y (VIEW_Y - 4)
@@ -568,7 +569,7 @@ static void draw_sq_clearing(const sq_pat_t *p)
     if (!squ.sel_down || squ.cpy || tm < SQ_SEL_HOLD_MS || squ.pat >= SQ_NPAT || lp_click() || !sq_track_has(p, squ.trk))
         return;
     str_cpy(a, "Clear ", sizeof a);
-    str_cpy(a + 6, SQ_TRK_NAME[squ.trk % SQ_NTRK], sizeof a - 6u);
+    str_cpy(a + 6, sq_trk_name(squ.trk), sizeof a - 6u);
     draw_panel(8, Y_VIEW + 38, 224, 103);        /* (over the captions too) */
     fb_text_c(&CF_FONT_UI, 120, Y_VIEW + 44, a, warn, 1);
     d[0] = (char)('0' + (tm >= SQ_CLEAR_MS ? 0u : (SQ_CLEAR_MS - tm + 999u) / 1000u));
@@ -837,11 +838,11 @@ static void draw_sq_help(void)
                                      "REC on: upper keys are pads", "hold [REC]: undo last change",
                                      "[SAVE] back  [GLO] close", 0};
     static const char *const LP[] = {"[REC] record, again: done", "hold [REC]: undo", "[SEL] mute  hold [SEL]: clear",
-                                     "[ENV] tidy  hold [FX]: live", "[LFO] variation  [ARP] arpeggio",
-                                     "[EDIT] open it, note by note", "hold [OCT+], turn [SELECT]:", "   copy the loop there",
-                                     "[SEQ] sequencer  [GLO] close", 0};   /* (LOOP) */
+                                     "[ALGO] layer  [PRESETS] sound", "[OCT-] and a layer is the bass",
+                                     "[LFO] reverse, half, double", "[ENV] tidy  [ARP] arpeggio",
+                                     "[EDIT] sound  hold [FX]: live", "[SEQ] sequencer  [GLO] close", 0};   /* (LOOP) */
     static const char *const LD[] = {"upper: a drum  lower: steps", "hold a step: accent", "[REC] record  hold [REC]: undo",
-                                     "[SEL] mute  hold [SEL]: clear", "[ENV] tidy  [LFO] variation",
+                                     "[SEL] mute  hold [SEL]: clear", "[ENV] tidy  [LFO] reverse ..",
                                      "a drum with [OCT-] [OCT+] rolls", "a drum with [SEL]: cleared",
                                      "[SEQ] sequencer  [GLO] close", 0};   /* (.. its Drums) */
     static const char *const LC[] = {"[PLAY] a metronome", "[EDIT] tap the tempo", "[SEL] silent, or not",

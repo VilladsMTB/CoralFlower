@@ -82,6 +82,8 @@ static int pre_pair_ok(const pre_pair_t *p)      /* (a backup's: each a preset o
 {
     return (!p->r[0].magic || pre_ok(&p->r[0])) && (!p->r[1].magic || pre_ok(&p->r[1]));
 }
+/* the part whose sound is a preset's: what the keys play. Over LOOP's own loop that is a layer, and the bass is no part of it */
+static uint32_t pre_at(void) { return sq_free() ? sq_live_part() : 0u; }
 static void pre_build(pre_rec_t *r)              /* everything as it is now */
 {
     cf_own_t o = cx;
@@ -93,9 +95,21 @@ static void pre_build(pre_rec_t *r)              /* everything as it is now */
     o.flags &= CX_SUS;
     o.human = o.garden = o.night = o.preset = o.how = 0;
     cfs_own_put(&r->s, &o);
-    for (part = 0; part < 2u; part++) {
-        cfk_sound(part, &r->snd[part]);
-        r->snd[part].edited = (uint8_t)cfk_edited(part);
+    for (part = 0; part < 2u - (uint32_t)sq_free(); part++) {
+        cfk_sound(part ? part : pre_at(), &r->snd[part]);
+        r->snd[part].edited = (uint8_t)cfk_edited(part ? part : pre_at());
+    }
+    if (part == 1u) {                            /* (over the loop: HOME's bass, by its name) */
+        cfk_rec_t *q = &r->snd[1];
+        cf_snd_t m;
+        uint32_t e, pos;
+        sq_home_at(1, &e, &pos);
+        cf_snd_meta(e, pos, &m);
+        q->engine = m.engine;
+        q->kind = m.kind;
+        q->fk = m.fk;
+        q->slot = m.slot;
+        str_cpy(q->name, m.name, sizeof q->name);
     }
     r->arp_on = cu.arp_on;
     r->rings = dru.on;
@@ -198,7 +212,7 @@ static void pre_sound(uint32_t part, const cfk_rec_t *r)
     cf_pool_load(part, e, pos);
     ui_snd_heard(part);
     cf_glide_keep(0);
-    if (part && cs.env_link)                     /* (linked, the bass has the chords' envelope: no edit of it either) */
+    if (part && cs.env_link && !sq_free())       /* (linked, the bass has the chords' envelope: no edit of it either) */
         cf_env_follow();
     for (i = 0; i < r->np; i++)
         other |= !param_kept(i) && t->p[i] != r->p[i];
@@ -236,8 +250,9 @@ static void pre_apply(const pre_rec_t *r)
     cx.flags = (uint8_t)((cx.flags & ~CX_SUS) | (o.flags & CX_SUS));
     cu.arp_on = r->arp_on;
     cu.sel_btn = cs.chord.algo >= CF_ALG_SIDE ? 0u : sel_first();
-    pre_sound(CF_PART_CHORD, &r->snd[0]);
-    pre_sound(CF_PART_BASS, &r->snd[1]);
+    pre_sound(pre_at(), &r->snd[0]);
+    if (!sq_free())
+        pre_sound(CF_PART_BASS, &r->snd[1]);
     if (r->rings) {                              /* (the key stays: it rings in that) */
         pre.rang = pre.rang || !dru.on;
         drn_take(r->drone, 1, wrapi(cs.chord.tonic - r->s.chord.tonic + 5, 12) - 5);

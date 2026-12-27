@@ -489,9 +489,9 @@ static void draw_pop_sound(uint32_t part)
     draw_panel(x, y, w, h);
     fb_text(&CF_FONT_UI, x + 8, y + 5, part == 2u ? "LAYER SOUND" : part ? "BASS SOUND" : "CHORD SOUND", C_ACC(0), 1);
     if (sqp.on && cfk_own[part]) {               /* (the loop's own, that plays: this one turns) */
-        char l[8] = "LOOP A";
-        l[5] = (char)('A' + cfk_own[part] - 1u);
-        fb_text(&CF_FONT_UI, x + 92, y + 5, l, FL_INK2, 1);
+        char l[8] = "SEQ A";
+        l[4] = (char)('A' + cfk_own[part] - 1u);
+        fb_text(&CF_FONT_UI, x + 92, y + 5, cfk_own[part] == SQ_FREE + 1u ? "LOOP" : l, FL_INK2, 1);
     }
     snd_num(pos, a);
     snd_num(n ? n - 1u : 0u, b);
@@ -656,7 +656,7 @@ static void cf_ui_draw(void)
                 if (kind != LPQ_NONE)
                     x = lp_plaque_chip(x, b, kind) - 4;
             }
-            draw_top_sound(CF_PART_CHORD, x);    /* (after the chips: the name fits before them) */
+            draw_top_sound(sq_free() ? sq_live_part() : CF_PART_CHORD, x);   /* (after the chips: the name fits before them) */
         }
         (void)top;
     } else {

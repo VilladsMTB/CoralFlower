@@ -626,11 +626,10 @@ static void view_reset(int x0)
     int i, j, k;
     for (k = 0; k < 3; k++) {
         int cx = x0 + 44 + k * 64, y = VIEW_Y - 4;   /* (64 apart, centred in the view) */
-        uint8_t c = cfr.arm == 2u && k != 1 ? FL_INK3 : ink;   /* (the new loops: the patterns alone) */
         for (j = 0; j < 7; j++)
             for (i = 0; i < 7; i++)
                 if (IC[k][j][i] == '#')
-                    fb_rect(cx - 7 + i * 2, y + j * 2, 2, 2, c);
+                    fb_rect(cx - 7 + i * 2, y + j * 2, 2, 2, ink);
         fb_text_c(&CF_FONT_UI, cx, y + 18, NM[k], FL_INK3, 1);
     }
     if (cfr.go) {
@@ -653,11 +652,10 @@ static void view_reset(int x0)
         fb_rect(x0 + 8, VIEW_Y + 74, (int)(t >= CF_RESET_HOLD_MS ? 200u : t * 200u / CF_RESET_HOLD_MS), 6, warn);
     } else if (cfr.arm) {
         draw_chip_text_c(VIEW_Y + 40, "hold [SAVE] 3 seconds", warn);
-        draw_chip_text_c(VIEW_Y + 56, cfr.arm == 2u ? "replaces loops A to E" : "erases all you made", FL_INK3);
+        draw_chip_text_c(VIEW_Y + 56, "erases all you made", FL_INK3);
     } else {
-        draw_chip_text_c(VIEW_Y + 34, "[KNOB1] five new loops", FL_INK2);
-        draw_chip_text_c(VIEW_Y + 50, "[KNOB4] reset it all", FL_INK2);
-        draw_chip_text_c(VIEW_Y + 66, "back up first: the site", FL_INK3);
+        draw_chip_text_c(VIEW_Y + 40, "[KNOB4] reset it all", FL_INK2);
+        draw_chip_text_c(VIEW_Y + 56, "back up first: the site", FL_INK3);
     }
 }
 
@@ -735,7 +733,7 @@ static void view_bass(int x0)
     if (!cs.bass_on) {
         const sq_pat_t *p = &sq_st.pat[cf_sn.sq_pat % SQ_NPAT];
         fb_text_c(&CF_FONT_UI, xa + w / 2, ym - 16, "the bass is off", FL_INK3, 1);
-        if (cf_sn.sq_on && sq_own(p, SQ_BASS) && !((p->mute >> SQ_BASS) & 1u)) {
+        if (cf_sn.sq_on && cf_sn.sq_pat != SQ_FREE && sq_own(p, SQ_BASS) && !((p->mute >> SQ_BASS) & 1u)) {
             char b[32];                        /* a playing pattern's Bass row plays on under Off (its own MUTE stops
                                                 * it): said here, so Off never seems broken (the owner, 0.6-rc2) */
             str_cpy(b, "Pattern ? Bass row plays", sizeof b);

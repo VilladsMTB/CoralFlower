@@ -819,6 +819,10 @@ static void cf_out_init(void)                    /* power-on (the audio ISR may 
     xf_defaults();                               /* cr_fx.c: the delay's and the reverb's parameters */
 #endif
     cfp_init();
+    cfa_k.part = sqp.next = sqp.rec = 0xFF;      /* (said here, not where they are: what begins as something else than 0 is
+                                                  * kept in the program as well, 1300 bytes of it) */
+    cfa_sq[1].part = 1;
+    cfa_sq[2].part = 2;
     cf_now_ms = cf_ms_rem = 0;
     cf_evq_r = cf_evq_w = 0;
     cf_ready = 1;

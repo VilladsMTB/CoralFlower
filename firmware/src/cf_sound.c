@@ -114,10 +114,13 @@ static void cf_list_build(void)
         }
     }
 }
+/* which list a part's sounds are in: the bass has its own, but as a layer of LOOP's it takes any, as the others */
+static uint8_t cfk_own[3];                      /* (cf_settings.c) */
+static uint32_t cf_list_of(uint32_t part) { return part == 1u && cfk_own[1] != SQ_FREE + 1u; }
 static uint32_t cf_snd_count(uint32_t part)
 {
     cf_list_build();
-    return cf_lst.n[part & 1u];
+    return cf_lst.n[cf_list_of(part)];
 }
 static void cf_snd_at(uint32_t part, uint32_t idx, uint32_t *e, uint32_t *pos)
 {
@@ -127,8 +130,8 @@ static void cf_snd_at(uint32_t part, uint32_t idx, uint32_t *e, uint32_t *pos)
         *pos = 0;
         return;
     }
-    *e = cf_lst.at[part & 1u][idx % n].e;
-    *pos = cf_lst.at[part & 1u][idx % n].pos;
+    *e = cf_lst.at[cf_list_of(part)][idx % n].e;
+    *pos = cf_lst.at[cf_list_of(part)][idx % n].pos;
 }
 static uint32_t cf_eng_ord(uint32_t e)
 {
@@ -141,9 +144,10 @@ static uint32_t cf_eng_ord(uint32_t e)
 static uint32_t cf_snd_index(uint32_t part, uint32_t e, uint32_t pos)
 {
     uint32_t i, n = cf_snd_count(part), o = cf_eng_ord(e);
+    const cf_ent_t *at = cf_lst.at[cf_list_of(part)];
     for (i = 0; i < n; i++) {
-        uint32_t oi = cf_eng_ord(cf_lst.at[part & 1u][i].e);
-        if (oi > o || (oi == o && cf_lst.at[part & 1u][i].pos >= pos))
+        uint32_t oi = cf_eng_ord(at[i].e);
+        if (oi > o || (oi == o && at[i].pos >= pos))
             break;
     }
     return i;

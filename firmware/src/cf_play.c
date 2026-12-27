@@ -284,7 +284,8 @@ static void cfp_fade_note(uint32_t part, uint32_t note)   /* .. one note's, let 
 /* part's notes old[n] -> new[m]: restart, keep the shared ones, or glide */
 static void cfp_change(uint32_t part, uint8_t *old, uint8_t *pn, const uint8_t *nw, int m, int mode)
 {
-    int n = *pn, i, bass = part == 1u;           /* (the bass part: part 2 is the LAYER, a chord sound) */
+    int n = *pn, i, bass = part == 1u && cfp_cp != 1u;   /* (the bass part: part 2 is the LAYER, a chord sound; the bass's
+                                                      * too as a layer of LOOP's) */
     uint32_t vel = cfp_cfg.vel, ticks = cfp_ticks();
     if (bass && m)                                   /* the tails of bass notes let go before */
         cfp_bass_mono();
@@ -619,7 +620,7 @@ static void cfp_config(void)                         /* CFE_CONFIG: the UI's set
             cfp_off(1, cfp.bass[i]);
         cfp.n = cfp.nb = 0;
         cfp.slast = 0;                               /* (another part: no slide from the old one's note) */
-        cfp_cp = (uint8_t)(cfp_cfg.cpart == 2u ? 2u : 0u);
+        cfp_cp = (uint8_t)(cfp_cfg.cpart % 3u);
         cfp_bo = cfp_cfg.bass_only;
     }
     cfc.keep = cfp_cfg.retrig == CF_RT_WAIT;

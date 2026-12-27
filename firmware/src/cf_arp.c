@@ -54,7 +54,7 @@ typedef struct {
 /* the keys' arpeggiator, and the sequencer's CHORDS and LAYER tracks' (ARP in a track's editor: the owner,
  * 2026-10-19, "ARP у дорожки"; the same settings, the ARP page's). The functions below work on cfa, the one cfa_at
  * points to: the keys' but while the sequencer runs one of its own (cf_seqp.c sqp_arp_*), then back at once */
-static cfa_t cfa_k = {.part = 0xFF}, cfa_sq[2] = {{.part = 0}, {.part = 2}};
+static cfa_t cfa_k, cfa_sq[3];                   /* (.. their parts: cf_out.c cf_out_init. The Bass's: LOOP's layer) */
 static cfa_t *cfa_at = &cfa_k;
 #define cfa (*cfa_at)
 
