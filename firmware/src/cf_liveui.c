@@ -15,7 +15,7 @@ static struct {
     uint8_t now[2];              /* each half's effect: 1 .. 8 */
     uint8_t g[16];               /* the flowers, how far open */
 } lvu;
-static struct { uint8_t on, keep; } four;         /* FX tapped (cf_four.c): the knobs are BLOOM, EMBER, TIDE and ECHO; the drone's
+static struct { uint8_t on, keep; } four;         /* FX tapped (cf_four.c): the knobs are BLOOM, EMBER, ECHO and TIDE; the drone's
                                                   * picture is not to go */
 static void four_tap(void);
 static void four_still(void);

@@ -1062,3 +1062,64 @@ static void sqp_roll_tick(uint32_t n)            /* every audio block */
         if ((sqo.on >> l) & 1u && cf_now_ms - sqp.lane_t[l] > 7500u * sqo.every / cfm.bpm)
             sqp_audition(l, sqo.kit[l]);
 }
+
+/* ----------------------------------------------- the DRONE's own drums --- */
+/* (Custom Edition, cf_drone.c.) One pattern, the drone's alone, on the drone's clock: no loop and no track of the
+ * sequencer has to do with it. It is a loop's pattern in form, so the pads, the kits and the rhythms work on it as they
+ * are; it never has a note, and where those would be LOOP's picture has its map (cf_loopv.c) */
+static union {
+    sq_pat_t p;
+    struct { uint8_t head[__builtin_offsetof(sq_pat_t, ev)], map[6][256]; } room;
+} sq_drn __attribute__((section(".ble_bss"), aligned(4)));
+_Static_assert(sizeof(((sq_pat_t *)0)->ev) >= 6u * 256u, "LOOP's map, where a pattern has its notes");
+static struct {
+    volatile uint8_t on, vol, now;               /* the drone rings; how loud, %; the step it is on, both bars' counted, + 1 */
+    volatile int8_t amt;                         /* HITS: -12 only what carries it .. 0 as it was set .. 12 */
+    uint8_t used;                                /* (the UI's: there is something to keep) */
+    uint32_t t0;
+} sqd = {.vol = 100};
+#define SQD_MAX 12
+/* what drum l does on step i of bar b, as HITS has it: how hard, 0 nothing. To the left the light steps go first, what
+ * stands on the beat last; to the right soft ones come in between, the same ones each time. The steps set stay as set */
+static uint32_t sqd_hit(const sq_pat_t *p, uint32_t l, uint32_t b, uint32_t i)
+{
+    static const uint8_t MORE[SQ_NLANE] = {12, 24, 0, 84, 12, 20, 24, 24, 36, 28, 0};
+    uint32_t sd = sq_dsteps(), beat = sd / sq_beats, h = p->hit[l][b], x;
+    int light = !i ? 0 : i % beat ? i * 2u % beat ? 5 : 4 : (l == 1u || l == 2u || i * 2u == sd) ? 1 : 2;
+    if (h & SQ_HIT(i)) {
+        light += (l > 2u) - (h & SQ_ACC(i) ? 2 : 0);
+        return light * 2 > 14 + sqd.amt ? 0u : h & SQ_ACC(i) ? 127u : h > SQ_HITS ? 76u : 100u;
+    }
+    x = (l * 37u + b * 101u + i * 59u + 7u) * 2654435761u >> 16;
+    if (sqd.amt <= 0 || (light < 4 && l != 3u) || (l != 3u && !(p->hit[l][0] | p->hit[l][1])) ||
+        (x & 1023u) * 12u >= MORE[l] * 10u * (uint32_t)sqd.amt)
+        return 0;
+    return 34u + (x >> 10 & 15u);
+}
+static void sqd_tick(void)                       /* every audio block */
+{
+    const sq_pat_t *p = &sq_drn.p;
+    uint32_t sd = sq_dsteps(), per = sq_beats * 24u / sd, t, k, l, v;
+    if (!sqd.on) {
+        sqd.now = 0;
+        return;
+    }
+    if (!sqd.now)
+        sqd.t0 = drb.tick;
+    t = drb.grid ? drb.pos : drb.tick - sqd.t0;
+    k = t / per;
+    if (k & 1u && t % per < (p->swing * per + 100u) / 200u)
+        k--;                                     /* (SWING: not yet) */
+    k %= sq_tbars(p, SQ_DRUMS) * sd;
+    if (sqd.now == k + 1u)
+        return;
+    sqd.now = (uint8_t)(k + 1u);
+    if (!sq_drums(p))
+        return;
+    for (l = 0; l < SQ_NLANE; l++)
+        if ((v = sqd_hit(p, l, k / sd, k % sd)) != 0u) {
+            sqp_lane_kit(l, p->dkit[l], p->dlev[l] * sqd.vol / 100u);
+            trk_note_on(&trk[CF_PART_DRUM], SQ_LANE_NOTE[l], v);
+            sqp.lane_t[l] = cf_now_ms;
+        }
+}

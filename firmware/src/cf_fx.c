@@ -178,8 +178,8 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
  *          old radio
  *   TIDE   movement, the phaser and the chorus, and a wave from one side to the other: right slow and deep, left a fast
  *          flutter
- *   ECHO   the delay, in time with the tempo: right long, with many repeats, left short and tight; on its way it
- *          clicks from one note value to the next (cfx_echo_zone)
+ *   ECHO   the delay, in time with the tempo: right clearer, longer and faster and faster; on its way it clicks from
+ *          one note value to the next (cfx_echo_zone). Left what was just played comes back backwards (cr_fx.c d_rev)
  * In the middle the chain is as the player set it. It works on the copy the audio side gets: the effects' own settings are
  * never touched, and where the four are is kept (cx.amt). What the knob asks for is gone to in small steps (cfx_ease), so
  * none is heard */
@@ -206,14 +206,14 @@ static int cfx_ease(uint32_t dt)                  /* once a frame: 1 while one o
     }
     return moved != 0;
 }
-/* ECHO's note values from its left end to its right one, by their place in the delay's table (cr_fx.c XF_DIV). One too
+/* ECHO's note values from its middle to its right end, by their place in the delay's table (cr_fx.c XF_DIV). One too
  * long for the delay's line at a slow tempo is played at half (xf_delay_times), and named so */
-#define CFX_NZONE 6
-static const uint8_t CFX_ZONE_DIV[CFX_NZONE] = {0, 1, 3, 6, 8, 9};
-static int cfx_echo_zone(void)                    /* where ECHO stands, -1 in the middle: the delay as it is set */
+#define CFX_NZONE 4
+static const uint8_t CFX_ZONE_DIV[CFX_NZONE] = {9, 8, 6, 3};
+static int cfx_echo_zone(void)                    /* where ECHO stands, -1 in the middle (the delay as it is set) and to the left */
 {
     int m = cfx_amt[CFX_H_ECHO];
-    return !m ? -1 : m > 0 ? 3 + (m - 1) / 4 : 2 - (-m - 1) / 4;
+    return m > 0 ? (m - 1) / 3 : -1;
 }
 static const char *cfx_echo_name(void)
 {
@@ -225,6 +225,7 @@ static const char *cfx_echo_name(void)
            d == 9u ? "1/32." : d == 8u ? "1/16T" : "1/32";
 }
 static volatile uint8_t cfx_div;                  /* the delay follows the tempo: its division + 1, 0: free, in ms */
+static volatile uint8_t cfx_back;                 /* .. it plays backwards */
 static int16_t cfx_tide, cfx_ember;               /* TIDE and EMBER as the ISR has them, in 1/16 */
 static uint8_t cfx_to(uint8_t v, int to, int m) { return (uint8_t)(v + (to - v) * m / CFX_FULL); }
 static uint8_t cfx_toward(uint8_t v, int to, int m) { return v >= to ? v : cfx_to(v, to, m); }   /* (only up) */
@@ -274,8 +275,8 @@ static void cfx_bloomed(cf_fx_t *s)               /* BLOOM first: TIDE and ECHO 
     m = cfx_at[CFX_H_ECHO], a = m < 0 ? -m : m;
     if (m) {
         v = cfx_wake(s, CFX_DELAY);
-        v[1] = cfx_toward(v[1], m > 0 ? 80 : 50, a);
-        v[2] = cfx_toward(v[2], m > 0 ? 65 : 60, a);
+        v[1] = cfx_toward(v[1], m > 0 ? 80 : 40, a);
+        v[2] = cfx_toward(v[2], m > 0 ? 65 : 62, a);
     }
 }
 /* the UI's chain -> the ISR's (after any change, and at power-on) */
@@ -287,6 +288,7 @@ static void cf_fx_apply(const cf_fx_t *s)
     fm1_irq_off();
     cfx_set = b;
     cfx_div = (uint8_t)(z < 0 ? 0 : CFX_ZONE_DIV[z] + 1);
+    cfx_back = cfx_at[CFX_H_ECHO] < 0;
     cfx_tide = cfx_at[CFX_H_TIDE];
     cfx_ember = cfx_at[CFX_H_EMBER];
     cfx_ready = 1;
@@ -314,7 +316,7 @@ static void cfx_coefs(void)
         xfp[XP_DDIV] = (int16_t)(cfx_div - 1);
         xfp[XP_DRATIO] = 0;
     }
-    xfp[XP_DMODE] = 1;                                  /* ping-pong */
+    xfp[XP_DMODE] = (int16_t)(1 + cfx_back);            /* ping-pong */
     xfp[XP_DTIME] = (int16_t)(dl[0] * 127u / 100u);
     xfp[XP_DFDBK] = (int16_t)(dl[1] * 118u / 100u);     /* (to 0.92: a long tail, never a runaway) */
     song.g[G_CRATE] = (int16_t)(8 + ch[0] * 100u / 100u);
@@ -1028,11 +1030,13 @@ static struct {
     uint32_t ph;
     int32_t em, hp[2], hi[2], low[2];            /* EMBER: how far, now, 64 for each of cfx_ember's; its filters, .. */
     int32_t was, is;                             /* .. how loud it was before and is after, slowly followed */
+    int32_t pop;                                 /* .. dusty: the crackle now */
+    uint32_t rng;
 } cfw;
 /* EMBER, over all that sounds, before the effects: so the room round it stays clear */
 static void cfw_ember(int32_t *l, int32_t *r, uint32_t n)
 {
-    int32_t a, hot, g, k, v, w, wet, was = 0, is = 0;
+    int32_t a, hot, g, k, v, w, wet, was = 0, is = 0, cut, f, dust;
     uint32_t c, i;
     if (!(cfw.em | cfx_ember))
         return;
@@ -1040,21 +1044,39 @@ static void cfw_ember(int32_t *l, int32_t *r, uint32_t n)
     hot = cfw.em > 0;
     a = hot ? cfw.em : -cfw.em;                  /* (to 12288) */
     g = 256 + a * (hot ? 7 : 5) / 48;            /* driven, Q8: to 7.0, to 5.0 */
-    k = 32768 - a * (hot ? 3 : 2) / 2;           /* rounded off: down to 4.0 kHz, to 6.9 */
+    k = 32768 - a * (hot ? 24 : 27) / 16;        /* rounded off: down to 4.0 kHz, to 3.2 */
+    cut = a > 8192 ? 8192 : a;                   /* dusty, all of the bass goes, twice over, never more than there is: under
+                                                  * 300 Hz, at the end 550; and it crackles as loud as what plays */
+    f = 1500 + a / 10;
+    dust = cfw.was * 32 / (int32_t)n * a / 12288;
     v = cfw.is > 16 ? (cfw.was << 10) / cfw.is : 1024;   /* as loud as before, whatever the drive makes of it */
     v = v > 1200 ? 1200 : v < 100 ? 100 : v;
+    v -= hot ? 0 : v * a >> 16;                  /* (dust is no louder than what it lies on) */
     w = a / 24;                                  /* the body, 256ths: half of what is under 270 Hz more */
     wet = a > 1536 ? 256 : a / 6;                /* (in and out without a step) */
     for (c = 0; c < 2u; c++) {
         int32_t *b = c ? r : l, hp = cfw.hp[c], hi = cfw.hi[c], low = cfw.low[c];
         for (i = 0; i < n; i++) {
-            int32_t x = b[i], y;
-            hp += CFX_MUL(x - hp, 1500, 15);     /* (300 Hz: what is under it goes, dusty) */
-            y = CFX_MUL(hot ? x : x - CFX_MUL(hp, a, 13), g, 8);
+            int32_t x = b[i], y = x;
+            if (!hot) {
+                hp += CFX_MUL(x - hp, f, 15);
+                y -= CFX_MUL(hp, cut, 13);
+                low += CFX_MUL(y - low, f, 15);
+                y -= CFX_MUL(low, cut, 13);
+                cfw.rng = cfw.rng * 1664525u + 1013904223u;
+                if (cfw.rng < 700000u)           /* (some seven a second) */
+                    cfw.pop = cfw.rng & 64u ? dust * 5 : dust * -4;
+                cfw.pop -= cfw.pop / 6;
+                y += cfw.pop + CFX_MUL((int32_t)(cfw.rng >> 16) - 32768, dust, 18);
+            }
+            y = CFX_MUL(y, g, 8);
             y = softclip(y < -(1 << 20) ? -(1 << 20) : y > (1 << 20) ? (1 << 20) : y);
             hi += CFX_MUL(y - hi, k, 15);
-            low += CFX_MUL(hi - low, 1240, 15);
-            y = hot ? hi + CFX_MUL(low, w, 8) : hi;
+            y = hi;
+            if (hot) {
+                low += CFX_MUL(hi - low, 1240, 15);
+                y += CFX_MUL(low, w, 8);
+            }
             was += (x < 0 ? -x : x) >> 6;
             is += (y < 0 ? -y : y) >> 6;
             y = CFX_MUL(y, v, 10);
@@ -1108,7 +1130,7 @@ static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
     drn_mix(l, r, n);
     cfw_breath(l, r, n);
     cfw_ember(l, r, n);
-    h = cfx_fnv(&cfx_set, sizeof cfx_set) + cfx_div;
+    h = cfx_fnv(&cfx_set, sizeof cfx_set) + cfx_div + cfx_back * 64u;
     if (h != cfx.hash || !cfx.fa[0]) {
         cfx.hash = h;
         cfx_coefs();

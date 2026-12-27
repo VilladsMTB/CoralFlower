@@ -237,10 +237,10 @@ static void draw_home(void)
     name_update();
     if (dru.veil >= 120)
         return;
-    {                                            /* (let go it stays for a moment, then it is gone in three steps) */
+    {                                            /* (let go it is gone within half a second, in three steps) */
         uint32_t ago = cu.now - cu_name_ms;
-        if (cu_name[0] && ago < 1300u)
-            draw_chord_name(6, Y_VIEW + 7, cu_name, cu_name_sub, cu_name_single, ago < 500u ? 0 : 1 + (int)(ago - 500u) / 270);
+        if (cu_name[0] && ago < 500u)
+            draw_chord_name(6, Y_VIEW + 7, cu_name, cu_name_sub, cu_name_single, ago < 260u ? 0 : 1 + (int)(ago - 260u) / 80);
     }                                            /* (C MAJ's caps are at + 7) */
     /* the key in the corner */
     if (ui_quantize() != CF_Q_OFF) {
@@ -609,7 +609,7 @@ static void cf_ui_draw(void)
     {                                            /* the drone, playing by itself: its picture grows over the screen */
         int y0, h;
         if (drn_opened(&y0, &h)) {
-            if (h < FB_H) {
+            if (dru.open < 256u) {
                 draw_topbar(SCR_NAME[cu.scr], 0);
                 fb_rect(0, Y_VIEW + H_VIEW, FB_W, Y_KEYS - Y_VIEW - H_VIEW, FL_BG);
                 draw_keys();

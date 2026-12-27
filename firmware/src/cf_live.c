@@ -303,13 +303,25 @@ static void lv_colour(int32_t *l, int32_t *r, uint32_t n)
         lv.m = m;
     }
 }
+/* ECHO backwards: a slice is a beat, a half or a quarter of one, what the delay's line has room for */
+static void lv_slices(uint32_t bpm)
+{
+    uint32_t t = FS * 60u / bpm, bits = 24;
+    for (; t > XD_RMAX; t >>= 1)
+        bits--;
+    xf.d_rt = t;
+    xf.d_rg = drb.grid ? (((1u << bits) - (lv.ph & ((1u << bits) - 1u))) >> 12) * (FS * 60u / bpm) >> 12 : 0u;
+}
 static void lv_run(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t bpm = xf_bpm < 20u ? 20u : xf_bpm > 300u ? 300u : xf_bpm, any = lv_time | lv_tone | lv.own | lv.tone;
     if (drb.grid) {                               /* (the transport's: 24 a beat, and between them on its own) */
         if (lv.g24 != drb.g24)
             lv.ph = (lv.g24 = drb.g24) * 699051u;
-    } else if (!any) {
+    }
+    if (cfx_back)
+        lv_slices(bpm);
+    if (!drb.grid && !any) {
         lv.ph = 0;
         return;
     }

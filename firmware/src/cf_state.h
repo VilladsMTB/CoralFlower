@@ -361,8 +361,8 @@ static void cf_palette_show(void)
 static void cf_palette_build(void)
 {
     static const uint32_t GOLD[8] = {0xFFF6D2u, 0xFFE08Au, 0xFFC443u, 0xE39B1Eu, 0xB06E12u, 0x784608u, 0x472704u, 0x221202u};
-    static const uint32_t FOUR[16] = {0xFFE0ECu, 0xFF8FB8u, 0xC2407Eu, 0x5A1438u, 0xFFE79Au, 0xFF9A3Du, 0xC4400Eu, 0x4E1204u,
-                                      0xC8F6FFu, 0x4FC3E8u, 0x1B72B0u, 0x0A2A58u, 0xEADCFFu, 0xAE86FFu, 0x6B40C4u, 0x2A1460u};
+    static const uint32_t FOUR[16] = {0xFFE3E6u, 0xFF7F96u, 0xCC3558u, 0x481022u, 0xFFEBA0u, 0xFFA238u, 0xC9560Cu, 0x451A08u,
+                                      0xC8F0FFu, 0x4FB4F2u, 0x1B62B4u, 0x0A2450u, 0xDCFBD6u, 0x66DA8Cu, 0x1F8C5Au, 0x08342Au};
     static const uint32_t PLAIN[7] = {0, 0x101010u, 0x1E1E1Eu, 0x3A3A3Au, 0xFFFFFFu, 0xF0F0F0u, 0xC8C8C8u};   /* (FL_BG ..
                                                   * FL_INK3 in Contrast) */
     static const uint8_t FLOWER[3] = {FL_R_PEACH, FL_R_ROSE, FL_R_SAND}, BLOOM[3] = {FL_R_FIRE, FL_R_ORCHID, FL_R_SEA};

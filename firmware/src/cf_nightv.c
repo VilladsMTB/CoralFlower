@@ -266,6 +266,18 @@ static void gld_draw(uint32_t t)
 }
 
 /* ------------------------------------------------------------ the night --- */
+/* the plant's picture ends in the middle of the dark: what it stands on there is a little island, not green as its stem,
+ * that fades away under it */
+static void ngt_island(int y0)
+{
+    int i, j;
+    for (i = -31; i <= 31; i++) {
+        int top = 7 + i * i / 80 - (int)(fl_hash32((uint32_t)(i + 99)) % 7u < 3u) * (1 + (i & 1)), deep = 10 - i * i / 100;
+        for (j = 0; j < deep; j++)
+            if (17 - j * 16 / deep - (i < 0 ? -i : i) / 3 > fl_bayer[(j & 3) * 4 + (i & 3)])
+                fb_rect(120 + 2 * i, y0 + 2 * (FLH - 10 + top + j), 2, 2, FL_C(FL_R_ROSE, j < 2 ? 1 : j < 5 ? 2 : 3));
+    }
+}
 static int ngt_draw(void)                        /* 1: this is all there is on the screen */
 {
     if (ngt.gold > GLD_OUT)
@@ -276,7 +288,9 @@ static int ngt_draw(void)                        /* 1: this is all there is on t
         flora_render(&flo, &fl_cv);
         drn_head();                              /* (where they come to rest) */
         draw_plant(NGT_Y);
-        ngt_guest(NGT_Y);
+        ngt_island(NGT_Y);
+        if (ngt_frog())
+            draw_frog(76, NGT_Y + 2 * FLH - 20);
         ngt_flies();
     } else
         return 0;

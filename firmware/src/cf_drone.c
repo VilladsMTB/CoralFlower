@@ -123,13 +123,15 @@ static struct {
     uint8_t show, veil, there;                   /* the way in and out: how far the picture has come, the keys have gone; was
                                                   * the DRONE's screen up */
     uint16_t open;                               /* the picture growing over the keys, 0 .. 256 */
+    uint16_t room;                               /* .. making room for the four's panel under it, 0 .. 256 */
     uint8_t live, turns;                         /* AUTO: 1 at work, 2 on the way back; the breaths seen */
     uint8_t mine[DV_N];                          /* .. the player's own knobs, .. */
     int8_t mhand[CFX_H_N];                       /* .. and where ALGORITHM's four were */
     struct { uint32_t t; uint8_t i; int8_t to; } go[DRN_NGO];   /* .. a knob on its way (i 0: none), its next step */
     uint32_t turn;                               /* .. when it picks another sound, look, beat; Sleep: when it is silent */
     uint16_t hush;                               /* .. how much of it Sleep has taken away already, 0 .. 256 */
-    uint32_t pads, struck;                       /* the page of drums: up since (0: not); the last stroke seen */
+    uint32_t struck;                             /* the drums' last stroke seen */
+    uint8_t dvol;                                /* .. the page of drums: VOLUME */
 } dru __attribute__((section(".ble_bss"), aligned(4)));   /* (zeroed at power-on: app.ld) */
 static uint32_t cu_home_ms;                      /* (cf_ui.c: HOME held since) */
 static void ui_say(const char *a, const char *b);
@@ -790,9 +792,11 @@ static void drn_ways(uint32_t dt)
         dru.show = drn_to(dru.show, there ? 255 : held * 90 / 256, dt, there ? 1100 : held ? 300 : 650);
     o = drn_full() ? dru.open + (int)dt * 256 / 900 + 1 : dru.open - (int)dt * 256 / 260 - 1;
     dru.open = (uint16_t)(!there || dru.help || cu.upd_left ? 0 : clampi(o, 0, 256));
+    dru.room = (uint16_t)(dru.open < 256u ? four.on * 256 : clampi(dru.room + (four.on ? 1 : -1) * (int)(dt * 256u / 320u + 1u), 0, 256));
 }
 static void drn_auto(void);
-static void drn_pads_poll(void);
+static void drd_keep(void);
+static void drd_recall(void);
 static void drn_tick(void)                       /* once a frame, on every screen */
 {
     static const uint8_t EVEN[DRN_N + 1] = {0, 100, 80, 68, 60};   /* (more notes: each a little softer) */
@@ -807,16 +811,19 @@ static void drn_tick(void)                       /* once a frame, on every scree
         dru.rng = 2463534242u;
         dru.morph = 1;
         drn_recall();
+        drd_recall();
     }
     if (cu.scr != SCR_DRONE)
         dru.help = 0;
-    drn_pads_poll();
     drn_auto();
     drn_keep();
+    drd_keep();
     drn_waves();
     n = drn_count();
     if (!n)
         dru.on = 0;
+    sqd.on = dru.on;
+    sqd.vol = (uint8_t)(dru.dvol * (256u - dru.hush) >> 8);   /* (as far as it is awake) */
     low = drn_lowest();
     motion = dru.v[DV_MOTION];
     lungs = dru.v[DV_BREATH];
@@ -1195,72 +1202,98 @@ static void drn_dice(void)                       /* REC: everything at once, som
     drn_scened();
     ui_say("Surprise: ", DRN_LOOK[dru.v[DV_LOOK]]);
 }
-/* the page of drums. The kit and the rhythm are a loop's (LOOP's own: cf_loopui.c), the one that plays or did last; its
- * LOOP turns to any of them, to go round under the drone */
+/* the page of drums: its own (cf_seqp.c sq_drn), one pattern there is always, changed as it goes; they start and stop with
+ * the drone, no loop knows of them */
 static int drn_pads(void) { return cu.scr == SCR_DRONE && dru.page == DRN_PADS; }
-static void drn_pads_poll(void)                  /* every frame */
-{
-    if (!drn_pads())
-        dru.pads = 0;
-    if (!drn_pads() || dru.pads)
-        return;
-    dru.pads = cu.now | 1u;
-    squ.pat = (uint8_t)(cf_sn.sq_on ? cf_sn.sq_pat % SQ_NPAT : sqk.last < SQ_NPAT ? sqk.last : 0u);
-    squ.trk = SQ_DRUMS;
-    lpu.click = 0;
-}
 static void drn_pads_turn(int k, int d)
 {
-    uint32_t i, n = 0;
-    int at = 0;
-    uint8_t l[SQ_NPAT];
-    if (k == 0) {
-        sq_level_set(SQ_DRUMS, (int)sq_level(SQ_DRUMS) + d * 2);
-    } else if (k == 1) {
-        if (sq_empty(sq_cur()))
-            sq_fresh_kept(sq_cur());
+    if (k == 0)
+        dru.dvol = (uint8_t)clampi(dru.dvol + d * 2, 0, 100);
+    else if (k == 1)
         sq_kit_turn(sq_cur(), d);
-    } else if (k == 2) {
+    else if (k == 2)
         lp_beat_turn(d);
-    } else {
-        for (i = 0; i < SQ_NPAT; i++)
-            if (sq_has(i)) {
-                l[n++] = (uint8_t)i;
-                at = cf_sn.sq_on && squ.pat == i ? (int)n : at;
-            }
-        if (!n) {
-            cf_message("No loop yet:\n[REC] records one");
-            return;
-        }
-        at = wrapi(at + d, (int)n + 1);
-        if (at) {
-            squ.pat = sqk.last = l[at - 1];
-            sqk.song = 0;
-        }
-        cf_post(CFE_SEQ, !at ? 0 : cf_sn.sq_on ? 3 : 1, squ.pat, 0);
-    }
+    else
+        sqd.amt = (int8_t)clampi(sqd.amt + d, -SQD_MAX, SQD_MAX);
+    sqd.used = 1;
 }
 static void drn_pads_info(int k, cf_knob_t *o)
 {
     if (k == 0) {
         kfmt(o->name, 12, "VOLUME");
-        kint(o->val, (int)(sq_level(SQ_DRUMS) * 100u / 127u), "%");
-        o->bar = (int16_t)(sq_level(SQ_DRUMS) * 255u / 127u);
+        kint(o->val, dru.dvol, "%");
+        o->bar = (int16_t)(dru.dvol * 255 / 100);
     } else if (k == 1) {
         kfmt(o->name, 12, "KIT");
         kfmt(o->val, 14, sq_kit_name(sq_cur()));
     } else if (k == 2) {
         lp_beat_info(o);
     } else {
-        kfmt(o->name, 12, "LOOP");
-        kfmt(o->val, 14, cf_sn.sq_on ? "A" : "Off");
-        if (cf_sn.sq_on)
-            o->val[0] = (char)('A' + squ.pat % SQ_NPAT);
-        if (cf_sn.sq_on && cf_sn.sq_pat != squ.pat)
-            str_cpy(o->val + 1, " next", 8);
+        kfmt(o->name, 12, "HITS");
+        kfmt(o->val, 14, sqd.amt ? sqd.amt < 0 ? "Fewer" : "More" : "As set");
+        o->bar = (int16_t)((sqd.amt + SQD_MAX) * 255 / (2 * SQD_MAX));
     }
 }
-static void drn_knob_turn(int k, int d)
+static void drn_pads_rec(void)                   /* REC: away with them, and once more: back */
+{
+    sq_pat_t *p = &sq_drn.p;
+    if (!sq_drums(p)) {
+        lp_beat_turn(0);                         /* (RHYTHM's first place: what was there before) */
+        cf_message(sq_drums(p) ? "Your drums are back" : "No drums yet:\n[KNOB3] a rhythm");
+        return;
+    }
+    lp_was = *p;
+    memset(p->hit, 0, sizeof p->hit);
+    lpu.kind = LP_BEAT;
+    lpu.pat = SQ_NPAT;
+    lpu.trk = SQ_DRUMS;
+    lpu.sum = lp_sum(p, SQ_DRUMS);
+    sq_changed(p);
+    cf_message("Drums cleared:\n[REC] brings them back");
+}
+/* kept in the drone's record, in the places 8.1 has its rhythm machine's kits, swings and positions: the steps of both
+ * bars, the drums' levels, SWING, VOLUME, HITS, and the kit (with a mark that these are the drone's) */
+static uint8_t *drd_at(uint32_t i) { return i < 48u ? &drk.kit[i] : i < 96u ? &drk.swing[i - 48u] : &drk.pos[i - 96u]; }
+static uint8_t *drd_more(uint32_t n) { return drd_at(n < 4u ? 44u + n : 88u + n); }
+static void drd_steps(int out)
+{
+    uint32_t i, l;
+    for (i = 0; i < 2u * 4u * SQ_NLANE; i++) {
+        uint32_t b = i / (4u * SQ_NLANE), k = i % (4u * SQ_NLANE);
+        uint8_t *h = (uint8_t *)&sq_drn.p.hit[k / 4u][b] + k % 4u, *r = drd_at(b * 48u + k);
+        *(out ? r : h) = *(out ? h : r);
+    }
+    for (l = 0; l < SQ_NLANE; l++)
+        *(out ? drd_more(l) : &sq_drn.p.dlev[l]) = *(out ? &sq_drn.p.dlev[l] : drd_more(l));
+}
+static void drd_keep(void)                       /* every frame */
+{
+    sq_pat_t *p = &sq_drn.p;
+    if (!sqd.used)
+        return;
+    drd_steps(1);
+    *drd_more(11) = p->swing;
+    *drd_more(12) = dru.dvol;
+    *drd_more(13) = (uint8_t)(sqd.amt + SQD_MAX);
+    *drd_more(14) = (uint8_t)(0xA0u | (sq_tbars(p, SQ_DRUMS) > 1u) << 4 | p->kit);
+}
+static void drd_recall(void)                     /* power-on */
+{
+    sq_pat_t *p = &sq_drn.p;
+    uint32_t tag = *drd_more(14), kit = tag & 15u, l;
+    int ours = tag >> 5 == 5u && kit < SQ_NKIT && *drd_more(11) <= 100u && *drd_more(12) <= 100u && *drd_more(13) <= 2u * SQD_MAX;
+    sq_fresh(p, cs.beats);
+    if (ours)
+        drd_steps(0);
+    p->swing = ours ? *drd_more(11) : 0u;
+    dru.dvol = ours ? *drd_more(12) : 100u;
+    sqd.amt = (int8_t)(ours ? *drd_more(13) - SQD_MAX : 0);
+    p->tb[SQ_DRUMS] = (uint8_t)(!ours || tag & 16u ? 2 : 1);
+    p->kit = (uint8_t)(ours ? kit : SQ_KIT_DRONE);
+    for (l = 0; l < SQ_NLANE; l++)
+        p->dkit[l] = p->kit;
+    sqd.used = (uint8_t)ours;
+}static void drn_knob_turn(int k, int d)
 {
     int i, n, was, s = d > 0 ? 1 : -1;
     const char *name;
@@ -1366,15 +1399,20 @@ static void drn_picture(int y0, int h);           /* (cf_dronev.c: h lines of it
 /* playing and left alone: the whole screen (VIEW Full); the first touch brings the keys and the knobs back */
 static int drn_full(void)
 {
-    return cu.scr == SCR_DRONE && dru.on && !dru.v[DV_VIEW] && !drn_pads() && !dru.help && (!cu.pop || cu.pop == POP_KNOB) && !cu.upd_left &&
+    return cu.scr == SCR_DRONE && dru.on && !dru.v[DV_VIEW] && !drn_pads() && !dru.help && (!cu.pop || cu.pop == POP_KNOB || four.on) && !cu.upd_left &&
            cu.idle_ms > DRN_FULL_MS;
+}
+static int drn_foot(void)                       /* where the whole picture ends: at the four's panel, while that is up */
+{
+    int r = dru.room;
+    return (FB_H - (FB_H - 1 - Y_KNOBS) * (r * r / 256 * (768 - 2 * r) / 256) / 256) & ~1;
 }
 static int drn_opened(int *y0, int *h)           /* the picture on its way there and back: slow, faster, slow */
 {
     int o = dru.open;
     o = o * o / 256 * (768 - 2 * o) / 256;
     *y0 = (Y_VIEW * (256 - o) / 256) & ~1;
-    *h = (H_VIEW + (FB_H - H_VIEW) * o / 256) & ~1;
+    *h = (H_VIEW + (drn_foot() - H_VIEW) * o / 256) & ~1;
     return cu.scr == SCR_DRONE && dru.open;
 }
 static void drn_spell(cf_spell_t *sp)            /* in HOME's key its way; else as its own lowest note's, major or minor */
@@ -1391,11 +1429,11 @@ static void draw_help(const char *const *l);     /* (cf_seqv.c) */
 static void drn_help(void)                       /* GLO, as on the SEQUENCER */
 {
     static const char *const L[] = {"[PLAY] start, stop", "keys: a note in or out", "[PRESETS] scenes",
-                                    "[SELECT] more knobs, drums", "[FX] Bloom, Ember, Tide, Echo", "[REC] surprise  hold [FX]: live",
-                                    "[HOME] play  [SEQ] drum over it", "[OCT-] with [OCT+]: all stops", "[GLO] close", 0};
-    static const char *const LP[] = {"upper: a drum  lower: steps", "hold a step: accent", "[KNOB2] the kit: try Drone",
-                                     "[KNOB3] a ready rhythm", "[PLAY] stops only the drone",
-                                     "a drum with [OCT-] [OCT+] rolls", "[REC] record what you play",
+                                    "[SELECT] more knobs, drums", "[FX] Bloom, Ember, Echo, Tide", "[REC] surprise  hold [FX]: live",
+                                    "[HOME] play over it", "[OCT-] with [OCT+]: all stops", "[GLO] close", 0};
+    static const char *const LP[] = {"upper: a drum  lower: steps", "hold a step: accent", "[KNOB3] a ready rhythm",
+                                     "[KNOB4] fewer hits, or more", "[REC] clears, again: back",
+                                     "a drum with [OCT-] [OCT+] rolls", "[PLAY] drone and drums",
                                      "[SELECT] back to its knobs", "[GLO] close", 0};
     draw_help(drn_pads() ? LP : L);
 }
@@ -1484,11 +1522,9 @@ static void draw_drone(void)
     if (dru.v[DV_AUTO])
         drn_corner(row, drn_sleeps() ? b : "AUTO", C_ACC(dru.on && brt.lung > 120 ? 0 : 1));
     if (!dru.on)
-        drn_caption(drn_pads() ? "[PLAY] starts the drone" : "[PLAY] or a key starts it");
+        drn_caption(drn_pads() ? "[PLAY] the drone, its drums with it" : "[PLAY] or a key starts it");
     else if (drn_pads() && sq_roll_says())
         drn_caption(sq_roll_says());
-    else if (drn_pads() && cu.now - dru.pads < 5000u)
-        drn_caption("[REC] a loop of your drums");
     {
         static const char *const H[2] = {"SELECT", "page"};
         draw_hints(H, 1);

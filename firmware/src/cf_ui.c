@@ -137,7 +137,7 @@ static void cu_spell_update(void)
 /* GLOBAL > Reset's steps (cf_reset_poll below) */
 static void cf_factory_erase(void);
 static struct {
-    uint8_t arm, fin, go;        /* K4 at Reset; the hold done (the last question); erasing */
+    uint8_t arm, fin, go;        /* K4 at Reset (2: K1 at New, the loops of cf_demo.c); the hold done (the last question); erasing */
     uint32_t hold, fin_ms, go_ms;   /* SAVE went down; the question came; the erase was asked */
 } cfr;
 #define CF_RESET_HOLD_MS 3000u
@@ -229,6 +229,7 @@ static void kpc(char *b, int pc)
 #include "cf_sequi.c"                            /* (the SEQUENCER screens' controls) */
 #include "cf_liveui.c"                           /* (Custom Edition: FX held, effects under the keys) */
 #include "cf_loopui.c"                           /* (.. the looper) */
+#include "cf_demo.c"                             /* (.. five loops to play with, when asked for) */
 #include "cf_find.c"                             /* (Custom Edition: SEL's second page, which chord is it?) */
 #include "cf_breath.c"                           /* (.. the breath they all go by) */
 #include "cf_drone.c"                            /* (Custom Edition: the drone) */
@@ -516,10 +517,14 @@ static void scr_knob_info(int k, cf_knob_t *o)   /* (cf_four.c ui_knob_info call
             if (k == 1) { kfmt(o->name, 12, "LOCK"); kfmt(o->val, 14, cs.chord.algo & 1u ? "On" : "Off"); }
             break;
         case GLO_ALGO: algo_pick_info(k, o); break;
-        case GLO_RESET: /* Reset: K4 the first step */
+        case GLO_RESET: /* Reset: K4 the first step; K1: the new loops', the same steps */
+            if (k == 0) {
+                kfmt(o->name, 12, "LOOPS");
+                kfmt(o->val, 14, cfr.arm == 2u ? "New" : "Keep");
+            }
             if (k == 3) {
                 kfmt(o->name, 12, "ACTION");
-                kfmt(o->val, 14, cfr.arm ? "Reset" : "Keep");
+                kfmt(o->val, 14, cfr.arm == 1u ? "Reset" : "Keep");
             }
             break;
         default: /* Play */
@@ -845,8 +850,8 @@ static void scr_knob_turn(int k, int d)
             break;
         case GLO_ALGO: algo_pick(k, d); break;
         case GLO_RESET:                                  /* Reset: K4 arms it (the steps after: SAVE) */
-            if (k == 3 && !cfr.go) {
-                cfr.arm = (uint8_t)(d > 0);
+            if ((k == 0 || k == 3) && !cfr.go) {
+                cfr.arm = (uint8_t)(d <= 0 ? 0 : k ? 1 : 2);
                 cfr.fin = 0;
                 cfr.hold = 0;
             }
@@ -1180,6 +1185,8 @@ static void ui_open(uint32_t scr)
     cu.scr = (uint8_t)(scr == was && scr != SCR_HOME ? SCR_HOME : scr);
     if (cu.scr == SCR_SEQ)
         lp_open(was);
+    if (cu.scr == SCR_DRONE && cf_sn.sq_on | sqk.on)
+        sq_stop_all();                           /* (a loop that plays ends: here nothing is to be heard but what is here) */
     if (cu.scr == SCR_SEL && cf_is_off(&cs.chord, cu.sel_btn))
         cu.sel_btn = sel_first();
     if (sq_page(was) != sq_page(cu.scr))
@@ -1245,6 +1252,11 @@ static void cf_reset_save(void)
         return;
     if (cfr.fin) {
         cfr.fin = 0;
+        if (cfr.arm == 2u) {
+            cfr.arm = 0;
+            dmo_put();
+            return;
+        }
         cfr.go = 1;
         cfr.go_ms = cu.now;
         cf_post(CFE_SEQ, 0, 0, 0);               /* (the sequencer stops) */
@@ -1334,7 +1346,7 @@ static void ui_button(uint32_t b)
         if (b == B_PLAY)
             drn_play();
         else if (b == B_REC && drn_pads())
-            sq_take_from(squ.pat, SQ_DRUMS);
+            drn_pads_rec();
         else if (b == B_REC)
             drn_dice();
         else

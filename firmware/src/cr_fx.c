@@ -92,7 +92,7 @@ enum { XP_DTIME,                 /* the delay's time, free: 0..127 = 16 ms .. XD
        XP_DRATIO,                /* .. synced: 0 1:1, 1 3:4, 2 2:3, 3 1:2 */
        XP_DFDBK,                 /* feedback 0..127 = 0 .. 0.988 */
        XP_DSYNC,                 /* 0 free (ms), 1 the tempo's divisions */
-       XP_DMODE,                 /* 0 stereo, 1 ping-pong */
+       XP_DMODE,                 /* 0 stereo, 1 ping-pong; Custom Edition: 2 the same, backwards */
        XP_DTONE,                 /* the loop's low-pass: 0..127 = 400 Hz .. 22 kHz (an octave every 22) */
        XP_DWOW,                  /* the time's wobble: 0..127 = 0 .. 2 ms */
        XP_RSIZE,                 /* the lines' lengths: 0..127 = 1/4 .. 1 of XR_LEN */
@@ -219,6 +219,11 @@ static struct {
                                            * ping-pong's part of the routing, 0 .. 256 (eased a sample at a time: a
                                            * mode change writes no step into the lines) */
     uint32_t d_ph[2];
+    /* .. backwards (Custom Edition, ECHO to the left): what was just played, a slice at a time, read from its end to its
+     * beginning, swelling up and then gone. The same two lines: the read runs away from the write at twice its pace */
+    uint8_t d_rev, d_rv, d_rx;            /* asked for; so now; the hush between the two, 0 .. 8 blocks */
+    uint32_t d_rt, d_rg;                  /* a slice (cf_live.c lv_slices); samples to the beat's next line, 0: no beat */
+    uint32_t d_rs, d_rc, d_rn;            /* where this one is read from, how far, how long it is */
     /* the reverb */
     uint32_t r_w0, r_pw, r_live;
     int32_t r_cur[8], r_mv[4], r_mt[4];   /* the gliding lengths; the four swings now, their targets */
@@ -364,6 +369,7 @@ static __attribute__((noinline)) void xf_coefs(void)   /* (when a parameter move
     xf.d_kh = xf_k(40, XD_FS);
     xf.d_wow = xfp[XP_DWOW] * (int32_t)(XD_FS * 2u * 256u / 1000u / 127u);   /* 0 .. 2 ms, Q8 samples */
     xf.d_ping = xfp[XP_DMODE] != 0;
+    xf.d_rev = xfp[XP_DMODE] == 2;
 
     for (i = 0; i < 8u; i++) {
         int32_t t = (int32_t)((XR_LEN[i] * XR_X * sz + 128u) & ~255u);   /* whole samples: a line at rest reads one
@@ -441,6 +447,12 @@ XF_AI uint32_t xf_seg(uint32_t p, uint32_t m, uint32_t left)
  * own writes: the samples are the per-sample loop's. A side at rest (its time reached, no wow, a whole number of
  * samples) reads straight from the line; a side that moves reads between two samples (linear: the first builds' cubic
  * was 35 instructions a read), its time a ramp over the block: the glide's step and the wow's, once a block */
+#define XD_RMAX 15296u                    /* the longest slice: with 1024 on top its beginning is still in the line */
+static uint32_t xd_slice(void)            /* the next one: to the beat's line, so that they all end on one */
+{
+    uint32_t t = xf.d_rt < 1024u ? 1024u : xf.d_rt > XD_RMAX ? XD_RMAX : xf.d_rt, g = xf.d_rg;
+    return !g ? t : g < 1024u ? g + t : g > XD_RMAX ? t : g;
+}
 XF_HOT void xd_run(const int32_t *in, int32_t *ol, int32_t *orr, uint32_t n, uint32_t sh)
 {
     uint32_t w = xf.d_w, j, k, e;
@@ -452,6 +464,18 @@ XF_HOT void xd_run(const int32_t *in, int32_t *ol, int32_t *orr, uint32_t n, uin
     kc = xf.d_kc;
     xf.d_wv = xf.d_wt;
     in = xf_reg(in);
+    int32_t hush = xf.d_rx;
+    uint32_t rs = 0, rc = 0, rn = 0;
+    if (xf.d_rv == xf.d_rev) {
+        xf.d_rx -= xf.d_rx > 0;
+    } else if (xf.d_rx < 8u) {
+        xf.d_rx++;
+    } else {
+        xf.d_rv = xf.d_rev;
+        xf.d_rn = 0;
+    }
+    if (!xf.d_live)                                     /* (from silence: a slice begins with the sound) */
+        xf.d_rn = 0;
     for (k = 0; k < 2u; k++) {
         const int16_t *b = xf_reg(xd_buf[k]);
         int32_t *f = xf_reg(xf.tf[k]), lp = xf.d_lp[k], hp = xf.d_hp[k], e0 = xf.d_e[k][0], e1 = xf.d_e[k][1];
@@ -465,7 +489,29 @@ XF_HOT void xd_run(const int32_t *in, int32_t *ol, int32_t *orr, uint32_t n, uin
         }
         s = d + dw;                                     /* the read's whole move over this block, Q8 */
         cur += wv;
-        if (!s && !(cur & 255) && cur >= XD_DMIN) {     /* at rest */
+        if (xf.d_rv) {                                  /* backwards */
+            uint32_t up;
+            rs = xf.d_rs, rc = xf.d_rc, rn = xf.d_rn;
+            up = (3u << 19) / (rn ? rn : 1u);
+            for (j = 0; j < n; j++, rc++) {
+                if (!rn || rc >= rn) {
+                    rs = w + j - ((uint32_t)XD_DMIN >> 8);
+                    rn = xd_slice();
+                    rc = 0;
+                    up = (3u << 19) / rn;               /* (from nothing to 1.5: as loud as an echo, all in all) */
+                }
+                a = (b[(rs - rc) & XD_M] * (int32_t)((rc * up) >> 8)) >> 12;
+                if (rn - rc <= 128u)
+                    a = a * (int32_t)(rn - 1u - rc) >> 7;
+                t = (a - lp) * kc + e0;
+                e0 = t & 32767;
+                lp += t >> 15;
+                t = (lp - hp) * kh + e1;
+                e1 = t & 32767;
+                hp += t >> 15;
+                f[j] = lp - hp;
+            }
+        } else if (!s && !(cur & 255) && cur >= XD_DMIN) {   /* at rest */
             uint32_t p = w - ((uint32_t)cur >> 8);
             for (j = 0; j < n;) {
                 const int16_t *bp = b + ((p + j) & XD_M) - j;
@@ -524,12 +570,16 @@ XF_HOT void xd_run(const int32_t *in, int32_t *ol, int32_t *orr, uint32_t n, uin
                 f[j] = lp - hp;
             }
         }
+        if (hush | xf.d_rx)                             /* (from forwards to backwards, and back) */
+            for (j = 0; j < n; j++)
+                f[j] = xf_tz8(f[j] * (256 - hush * 32 - ((int32_t)xf.d_rx - hush) * (int32_t)((j + 1u) * 32u / n)));
         xf.d_lp[k] = lp;
         xf.d_hp[k] = hp;
         xf.d_e[k][0] = e0;
         xf.d_e[k][1] = e1;
         st |= lp | hp;
     }
+    xf.d_rs = rs, xf.d_rc = rc, xf.d_rn = rn;           /* (both sides went the same way; forwards: none) */
     {
         const int32_t *f0 = xf_reg(xf.tf[0]), *f1 = f0 + CTL;
         int16_t *b0 = xf_reg(&xd_buf[0][w & XD_M]), *b1 = b0 + XD_N;

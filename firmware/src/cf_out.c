@@ -879,6 +879,7 @@ static void cf_audio_block(uint32_t n)
     drb.g24 = cf_grid.g24;                       /* (the drone's clock, cf_fx.c; not a transport that stands still) */
     drb.grid = cf_grid.on && !(cf_clock_external() && (!cfm.running || cfx_in.wait));
     sqp_roll_tick(n);
+    sqd_tick();
     cf_clock_out();
     CF_SEG(VLS_PLAY);
 #undef CF_SEG

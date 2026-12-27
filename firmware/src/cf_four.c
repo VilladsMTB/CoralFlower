@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * CoralFlower Custom Edition: the four that matter most, at hand on every screen, and ALGORITHM, the player's own knob.
  *
- * FX tapped: the knobs are BLOOM, EMBER, TIDE and ECHO (cf_fx.c cfx_amt), in a picture of their own where the knobs' cells
+ * FX tapped: the knobs are BLOOM, EMBER, ECHO and TIDE (cf_fx.c cfx_amt), in a picture of their own where the knobs' cells
  * were (cf_fourv.c), and stay so on every screen until FX is tapped again. SAVE lets all four rest, SELECT goes on to the
  * chain of effects. FX held: the live effects (cf_liveui.c), KNOB 1 and 2 theirs.
  *
@@ -9,13 +9,13 @@
  * chords, in Keys and in the drone if they like. It is turned at once, no page opens. Most of them are a knob on some screen:
  * that screen's own code turns it, called as if it were up (algo_via). Included by cf_ui.c before its knobs. */
 
-static const uint8_t FOUR_H[4] = {CFX_H_BLOOM, CFX_H_EMBER, CFX_H_TIDE, CFX_H_ECHO};   /* KNOB 1 .. 4 */
+static const uint8_t FOUR_H[4] = {CFX_H_BLOOM, CFX_H_EMBER, CFX_H_ECHO, CFX_H_TIDE};   /* KNOB 1 .. 4 */
 static const char *const FOUR_NAME[CFX_H_N] = {"BLOOM", "TIDE", "ECHO", "EMBER", "BREATH"};
 static const char *four_word(int h)              /* where it stands, in a word */
 {
-    static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"", ""}, {"dusty", "warm"}, {"light", "deep"}};
+    static const char *const SIDE[CFX_H_N][2] = {{"closed", "open"}, {"fast", "slow"}, {"reverse", ""}, {"dusty", "warm"}, {"light", "deep"}};
     int m = cfx_amt[h];
-    return !m ? "off" : h == CFX_H_ECHO ? cfx_echo_name() : SIDE[h][m > 0];
+    return !m ? "off" : h == CFX_H_ECHO && m > 0 ? cfx_echo_name() : SIDE[h][m > 0];
 }
 static void four_hand(int h, int d)              /* one of them by hand (AUTO leaves it there) */
 {
@@ -69,7 +69,7 @@ static uint32_t algo_next(uint32_t c, int d, int place)
     while (!algo_fits(c, place));
     return c;
 }
-static int algo_hand(uint32_t c) { return c == AC_BREATH ? CFX_H_BREATH : c >= AC_BLOOM && c <= AC_ECHO ? FOUR_H[c - AC_BLOOM] : -1; }
+static int algo_hand(uint32_t c) { return c == AC_BREATH ? CFX_H_BREATH : c < AC_BLOOM || c > AC_ECHO ? -1 : FOUR_H[c < AC_TIDE ? c - AC_BLOOM : 3u - (c - AC_TIDE)]; }
 static int algo_fx(uint32_t c) { return c == AC_FILTER ? CFX_FILTER : c == AC_REVERB ? CFX_REVERB : c == AC_DELAY ? CFX_DELAY : -1; }
 static void algo_via(uint32_t v, int d, cf_knob_t *o)   /* that screen's knob: turned, or what it says */
 {

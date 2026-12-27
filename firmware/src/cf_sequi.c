@@ -528,7 +528,15 @@ static void sq_arp_toggle(void)
     cf_message(m);
     cf_send_config();
 }
-static sq_pat_t *sq_cur(void) { return &sq_st.pat[squ.pat < SQ_NPAT ? squ.pat : 0]; }
+static sq_pat_t *sq_cur(void) { return drn_pads() ? &sq_drn.p : &sq_st.pat[squ.pat < SQ_NPAT ? squ.pat : 0]; }
+static int sq_goes(const sq_pat_t *p) { return p == &sq_drn.p ? sqd.on && sq_drums(p) : cf_sn.sq_on; }   /* (it is heard) */
+static void sq_changed(const sq_pat_t *p)        /* (the drone's drums: kept with it, cf_drone.c, no undo) */
+{
+    if (p == &sq_drn.p)
+        sqd.used = 1;
+    else
+        sq_touch();
+}
 
 /* the drums' names as the kit plays them (eng_drum.c drum_lane_name's), short for a knob */
 static const char *sq_lane_name(uint32_t l)
@@ -579,7 +587,7 @@ static void sq_strike(const sq_pat_t *p, uint32_t l, int hard)
     uint32_t kit = SQ_KIT_ORDER[0] | 100u << 8;
     l %= SQ_NLANE;
     if (!sq_empty(p))
-        kit = p->dkit[l] | (uint32_t)(p->dlev[l] > 100u ? 100u : p->dlev[l]) << 8;
+        kit = p->dkit[l] | (uint32_t)(p->dlev[l] > 100u ? 100u : p->dlev[l]) * (p == &sq_drn.p ? sqd.vol : 100u) / 100u << 8;
     cf_post(CFE_SEQ, 2, hard ? l | 128u : l, (int)kit);
 }
 static void sq_hear(const sq_pat_t *p, uint32_t l) { sq_strike(p, l, 0); }
@@ -590,8 +598,8 @@ static void sq_kit_turn(sq_pat_t *p, int d)
     p->kit = (uint8_t)sq_kit_step(p->kit, d);   /* (X Lo-Fi first: cf_seqd.c SQ_KIT_ORDER) */
     for (l = 0; l < SQ_NLANE; l++)
         p->dkit[l] = p->kit;
-    sq_touch();
-    if (!cf_sn.sq_on)
+    sq_changed(p);
+    if (!sq_goes(p))
         sq_hear(p, squ.lane);
 }
 /* the drum picked in another kit (K1 in DRUMS: kits mixed, a kick of 808 under a snare of 909), heard */
@@ -1282,6 +1290,8 @@ static uint32_t sq_step_hits(const sq_pat_t *p, uint32_t l, uint32_t bar, uint32
 static uint32_t sq_steps_bar(void) { return sq_pads() ? SQ_ALL : squ.bar % SQ_BARS; }
 static int sq_steps_at(const sq_pat_t *p)        /* the step that sounds now, -1: none of those shown */
 {
+    if (drn_pads())
+        return sqd.now ? (int)((sqd.now - 1u) % sq_dsteps()) : -1;
     return cf_sn.sq_on && cf_sn.sq_pat == squ.pat && cf_sn.sq_bt && (sq_pads() || sq_trk_bar(p, SQ_DRUMS, cf_sn.sq_n) == squ.bar) ?
            (int)(cf_sn.sq_t * sq_dsteps() / cf_sn.sq_bt) : -1;
 }/* the step's key down now (DRUMS): what it does to a step already set is known when it is let go, or held on */
@@ -1296,7 +1306,7 @@ static void sq_step_put(uint32_t clear, uint32_t set)    /* on the step down */
     uint32_t b, e;
     for (sq_step_bars(sq_cur(), sqs.bar, &b, &e); b < e; b++)
         sq_cur()->hit[sqs.lane][b] = (sq_cur()->hit[sqs.lane][b] & ~clear) | set;
-    sq_touch();
+    sq_changed(sq_cur());
 }
 static void sq_step_up(void)                     /* let go, or another pressed: tapped, a step set before is cleared */
 {
@@ -1319,7 +1329,7 @@ static void sq_step_down(int key, uint32_t i)
     if (sqs.was)
         return;
     sq_step_put(0, SQ_HIT(i));
-    if (!cf_sn.sq_on)
+    if (!sq_goes(sq_cur()))
         sq_hear(sq_cur(), squ.lane);             /* (a step set: heard, while nothing plays) */
 }
 static void sq_step_poll(void)                   /* every frame: held on, its accent on or off */
@@ -1332,7 +1342,7 @@ static void sq_step_poll(void)                   /* every frame: held on, its ac
         return;
     acc = sq_step_hits(sq_cur(), sqs.lane, sqs.bar, &any) & acc ? 0u : acc;
     sq_step_put(SQ_ACC(sqs.step), SQ_HIT(sqs.step) | acc);
-    if (!cf_sn.sq_on)
+    if (!sq_goes(sq_cur()))
         sq_strike(sq_cur(), squ.lane, acc != 0u);
 }/* A pad held while OCT+ or OCT- is down rolls, in sixteenths or in eighths (cf_seqp.c sqp_roll_tick keeps the time).
  * An OCT tapped alone says so. Every frame, and as a key goes down or up */

@@ -11,7 +11,8 @@
 #define LR_Y (Y_VIEW + 64)
 #define LR_N 29
 enum { LB_CHORDS, LB_BASS, LB_LAYER, LB_RING, LB_CRACK, LB_THUMP, LB_N };
-static uint8_t lpv_map[LB_N][256] __attribute__((section(".ble_bss")));   /* a band's colour by the angle, 256 round */
+#define lpv_map sq_drn.room.map                  /* a band's colour by the angle, 256 round (cf_seqp.c) */
+_Static_assert(LB_N == 6, "its bands");
 static struct {
     uint32_t all;                                /* the time once round, as drawn: it glides to the loop's own */
     uint32_t bars, at, first;                    /* the loop's bars; where it is now (1/24 of a beat); this time round

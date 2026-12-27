@@ -21,15 +21,16 @@ static uint32_t lp_sum(const sq_pat_t *p, uint32_t trk)
     return (trk == SQ_DRUMS ? cfs_fnv(p->hit, sizeof p->hit) : cfs_fnv(p->ev, p->nev * sizeof p->ev[0])) ^
            ((uint32_t)p->ts[trk] << 8 | p->tb[trk]) * 257u;
 }
+static sq_pat_t *lp_of(uint32_t pat) { return pat < SQ_NPAT ? &sq_st.pat[pat] : &sq_drn.p; }   /* (SQ_NPAT: the drone's drums) */
 static int lp_same(uint32_t kind, uint32_t pat, uint32_t trk)
 {
-    return lpu.kind == kind && lpu.pat == pat && lpu.trk == trk && lpu.sum == lp_sum(&sq_st.pat[pat], trk);
+    return lpu.kind == kind && lpu.pat == pat && lpu.trk == trk && lpu.sum == lp_sum(lp_of(pat), trk);
 }
 static void lp_begin(uint32_t kind, uint32_t pat, uint32_t trk)
 {
     if (lp_same(kind, pat, trk))
         return;
-    lp_was = sq_st.pat[pat];
+    lp_was = *lp_of(pat);
     lpu.kind = (uint8_t)kind;
     lpu.pat = (uint8_t)pat;
     lpu.trk = (uint8_t)trk;
@@ -62,14 +63,14 @@ static uint32_t lp_beat_at(const sq_pat_t *p)
 static void lp_beat_put(sq_pat_t *p, uint32_t r)
 {
     const dm_rhythm_t *y = &DM_RHY[r % DM_N];
-    uint32_t l, b;
+    uint32_t l, b, kit = p == &sq_drn.p ? p->kit : y->kit;   /* (the drone's stay in the kit they are in) */
     for (l = 0; l < SQ_NLANE; l++) {
         for (b = 0; b < SQ_BARS; b++)
             p->hit[l][b] = dm_mask(r, l, b);     /* (past its bars: 0) */
-        p->dkit[l] = y->kit;
-        p->dlev[l] = y->lev[l] ? y->lev[l] : 100u;
+        p->dkit[l] = (uint8_t)kit;
+        p->dlev[l] = dm_row(r, l) ? dm_row(r, l)->lev : 100u;
     }
-    p->kit = y->kit;
+    p->kit = (uint8_t)kit;
     p->swing = y->swing;
     p->ts[SQ_DRUMS] = 0;
     p->tb[SQ_DRUMS] = y->bars;
@@ -86,14 +87,14 @@ static void lp_beat_info(cf_knob_t *o)
 static void lp_beat_turn(int d)
 {
     sq_pat_t *p = sq_cur();
-    uint32_t at;
+    uint32_t at, pat = drn_pads() ? SQ_NPAT : squ.pat;
     if (sq_busy())
         return;
     if (sq_empty(p))
         sq_fresh_kept(p);
     at = lp_beat_at(p);
-    if (!lp_same(LP_BEAT, squ.pat, SQ_DRUMS)) {
-        lp_begin(LP_BEAT, squ.pat, SQ_DRUMS);
+    if (!lp_same(LP_BEAT, pat, SQ_DRUMS)) {
+        lp_begin(LP_BEAT, pat, SQ_DRUMS);
         if (at)                                  /* (a ready one already: before it, nothing) */
             memset(lp_was.hit, 0, sizeof lp_was.hit);
     }
@@ -111,7 +112,9 @@ static void lp_beat_turn(int d)
     }
     p->mute &= (uint8_t)~(1u << SQ_DRUMS);
     lpu.sum = lp_sum(p, SQ_DRUMS);
-    sq_touch();
+    sq_changed(p);
+    if (pat == SQ_NPAT)
+        return;
     if (!cf_sn.sq_on && at) {
         cf_post(CFE_SEQ, 1, squ.pat, 0);
         lpu.ran = cu.now;
