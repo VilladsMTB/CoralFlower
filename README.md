@@ -49,7 +49,7 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
   again and they are single notes.
 - **Everything stays as you set it,** glide, sustain and the four included, after a power-off too.
 
-### Bloom, Ember, Tide and Echo
+### Bloom, Ember, Echo and Tide
 
 Tap FX, on any screen, and the four knobs under it become four living pictures. Tap FX again and the screen's own knobs are
 back. The sound stays where you leave it, and the four sound together:
@@ -59,9 +59,9 @@ back. The sound stays where you leave it, and the four sound together:
 - **Bloom:** right, the sound opens into a huge room with echoes and a wide chorus, and the flower with it; left, it closes
   and darkens. In the middle your effects are as you set them.
 - **Ember:** right, it glows, warm and full; left, it is dusty and worn.
+- **Echo:** right, clearer and faster and faster: it clicks from 1/4 to 1/8 dotted, 1/8 and 1/16, and follows the tempo. Left,
+  what you just played comes back backwards: it swells up and stops on the beat.
 - **Tide:** movement, and a wave from one side to the other: right, slow and deep; left, a fast flutter.
-- **Echo:** long or short. It clicks to note values (1/32, 1/16T and 1/16 to the left; 1/8, 1/8 dotted and 1/4 to the right)
-  and follows the tempo.
 
 SAVE lets all four rest at once, SELECT goes on to the whole chain of effects.
 
@@ -105,6 +105,8 @@ layer (Chords, Bass, Layer, Drums or the Click), SELECT one of ten loops.
   opens it, note by note.
 - **The Click** is a metronome: its sound, tempo and time signature on the knobs, and EDIT taps the tempo.
 - Press SEQ again for the sequencer: the loops are its patterns, and ENV, LFO and ARP do the same there.
+- **Five loops to start with,** if you like: GLO > Reset, KNOB1 to *New*, hold SAVE, SAVE again. A lo-fi, a night drive, a neo-soul,
+  a dembow and a piano piece, in your key, take the place of loops A to E. Back up first if you want to keep yours.
 
 ### Drone
 
@@ -120,10 +122,11 @@ SELECT turns the knobs' pages:
 | Life | SPARKS, MELODY (Sparks, Phrases or an Arp), SPACE (the reverb), GARDEN (how overgrown the picture may get) |
 | Sound | WIDE, SUB, WIND, AIR (the breath itself) |
 | Picture | LOOK (seven of them, or Auto), COLOR (Mood goes from cool to hot with the music), SPEED, VIEW |
-| Drums | your own drums over it: the upper keys are drums, the lower ones the steps; VOLUME, KIT (*Drone* has soft ones: heart, taiko, frame drum, rain, wood, bowl, wind), RHYTHM, LOOP; REC records |
+| Drums | your own drums over it: the upper keys are drums, the lower ones the steps; VOLUME, KIT (*Drone* has soft ones: heart, taiko, frame drum, rain, wood, bowl, wind), RHYTHM, HITS (fewer or more of them, your own steps stay); REC clears them, and again brings them back |
 
 - **AUTO** turns the knobs and the four for you: Calm, Free or Wild. Switch it off and all of it goes back to where you had
   it. **Sleep** gets softer and slower and is silent after twenty minutes.
+- Its drums are its own: they start and stop with it, stay as you left them and have nothing to do with the loops.
 - What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often over
   a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
 - The rings open like a flower round the plant, an oval seen a little from above, as Saturn's are: they go behind it and
