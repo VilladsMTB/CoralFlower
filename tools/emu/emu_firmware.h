@@ -133,6 +133,7 @@ static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n);
 #include "emu_hal_fw.h"
 #include "../../firmware/src/cf_diag.c"
 #include "../../firmware/src/cf_fx.c"
+#include "../../firmware/src/cf_live.c"
 /* ------------------------------------------------- the instrument --- */
 #include "../../firmware/src/cf_theory.c"
 #include "../../firmware/src/cf_chord.c"

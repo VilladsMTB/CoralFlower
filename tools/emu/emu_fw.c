@@ -406,7 +406,7 @@ void emu_fw_dump(void)
         printf("\n");
         emu_model_over85 = emu_model_over100 = emu_model_max = 0;
     }
-    printf("  plant: %s, segments %u, tiles sent %u\n", flo.species ? "coral" : "plant", (unsigned)flo.nseg,
+    printf("  plant: segments %u, tiles sent %u\n", (unsigned)flo.nseg,
            (unsigned)fb_tiles_sent);
     printf("  chord: root %u, notes", (unsigned)cf_sn.out.root_note);
     for (i = 0; i < cf_sn.n; i++)
