@@ -71,6 +71,16 @@ static void fl_air(flc_t *c, int x, int y, int32_t more)   /* the sky there, tha
     if ((unsigned)(y + fl_bg.top) < (unsigned)c->h)
         fl_put(c, x, y, fl_tone(fl_bg.sky[y + fl_bg.top] + more, x, y));
 }
+/* .. with a thin cloud before it: the moon and the stars shine through, a shade darker */
+static void fl_veil(flc_t *c, int x, int y, int32_t more)
+{
+    int at = (y + fl_bg.top) * c->w + x;
+    if ((unsigned)x < (unsigned)c->w && (unsigned)(y + fl_bg.top) < (unsigned)c->h && c->px[at] >= FL_C(FL_R_SAND, 0) &&
+        c->px[at] < FL_C(FL_R_SAND, 3))
+        c->px[at]++;
+    else
+        fl_air(c, x, y, more);
+}
 /* two tones lighter, what of it is sky or hills */
 static void fl_lift(flc_t *c, int x, int y)
 {
@@ -164,7 +174,7 @@ static void fl_clouds(flora_t *f, flc_t *c, int n, int y0, int rows, int thick, 
         for (dx = -L; dx <= L; dx++) {
             int v = 256 - dx * dx * 256 / (L * L), up = (v * thick + (fl_fsin(dx * 70 + (int32_t)(h >> 9 & 1023u)) >> 6)) >> 8;
             for (dy = -up; dy <= 1; dy++)
-                fl_air(c, x0 + dx, y + dy, v * (dy > 0 ? lit * 2 / 3 : lit + dy * lit / (thick + 2)) >> 8);
+                fl_veil(c, x0 + dx, y + dy, v * (dy > 0 ? lit * 2 / 3 : lit + dy * lit / (thick + 2)) >> 8);
         }
     }
 }
