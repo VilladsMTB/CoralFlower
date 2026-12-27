@@ -36,9 +36,9 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
 - **Keys:** press HOME on the main screen and the keys are a plain chromatic keyboard, with no scale and no chord
   buttons; press it again for chords. In Keys, HOME's knobs are sustain, velocity, release and glide. SUSTAIN is a
   pedal: Off, Half (a short ring) or On (up to six seconds, or until you turn it off). It needs a polyphonic sound.
-- **Chords by name:** play several notes in Keys and the screen names the chord they make. For more about it, press SEL
-  twice (once in Keys): press notes and see each one's degree and the chord's other name, or ask for a chord with the
-  knobs (ROOT, TYPE, ADD, INV) and its keys light up. It is only a help: your chord buttons stay as they are.
+- **Chords by name:** play several notes in Keys and the screen names the chord they make: Cmaj, Am7, C/E. For more about
+  it, press SEL twice (once in Keys): press notes and see each one's degree and the chord's other name, or ask for a chord
+  with the knobs (ROOT, TYPE, ADD, INV) and its keys light up. It is only a help: your chord buttons stay as they are.
 - **What next?** GLO > Play > LIGHTS: *Played* lights the keys you play, *Key note* the key note too, *Next* the chords
   that fit after the one you have just played, the closest brightest.
 - **M and m7 held together** make a dominant seventh (G7), which had no button.
