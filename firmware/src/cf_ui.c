@@ -1820,6 +1820,8 @@ static void cf_ui_input(void)
     sq_edit_poll();
     if (cu.page[SCR_EDIT] >= cfe_npages(cu.edit_part, cu.edit_sec))
         cu.page[SCR_EDIT] = 0;                   /* (another sound came in, with fewer pages here) */
+    if (cu.page[SCR_ARP] >= screen_pages(SCR_ARP))
+        cu.page[SCR_ARP] = 0;                    /* (.. a preset's arp, one without Changes) */
     sq_step_poll();
     sq_save_poll();
     lp_poll();

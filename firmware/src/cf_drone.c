@@ -104,9 +104,10 @@ static struct {
     uint8_t last;                                /* the voice given last: the next one in a full harmony takes over */
     uint8_t nsp, serial;                         /* sparks so far; the harmony's changes (the plant follows) */
     uint8_t kick, fade, look, beat;              /* the picture: a blow, dying away; how far it is lit; the look on */
+    uint8_t petals, fold;                        /* .. the rings': how many petals; 0 folded up .. 255 out */
     uint32_t next, trip, rng, ph, vt;            /* the next thing it does by itself; the next chord; its slow clocks */
     struct { uint32_t t; uint16_t ang; uint8_t m, r; } sp[DRN_NSEEN];   /* (m: its note, until it is heard) */
-    struct { uint32_t t; uint8_t k, lobes, on, r; } wv[DRN_NWAVE];
+    struct { uint32_t t; uint8_t on; } wv[DRN_NWAVE];
     uint32_t wt, wlast, mat, grow;               /* the rings' clock, the last one's birth; the next note of a phrase (in
                                                   * the audio side's ticks); how overgrown it is, 0 .. 64000 */
     int8_t mot[DRN_MOTIF];                       /* a phrase: its steps through what fits, which of them are long */
@@ -154,27 +155,26 @@ static int drn_lowest(void)                      /* its voice, -1 when there are
             at = k;
     return at;
 }
-/* a blow for the picture: everything jumps, and a ring leaves voice k, outwards until it is off the screen */
-static void drn_wave(int k)
+/* a blow for the picture: a light goes out through the rings, and one leaves their rim, outwards until it is off the
+ * screen; not on the heels of the last */
+static void drn_wave(void)
 {
-    int i;
-    if (cu.now - dru.wlast < 130u)
-        return;
+    int i, at = -1;
     for (i = 0; i < DRN_NWAVE; i++)
-        if (!dru.wv[i].on) {
-            dru.wv[i].on = 1;
-            dru.wv[i].t = dru.wt;
-            dru.wv[i].k = (uint8_t)(k & 3);
-            dru.wv[i].lobes = (uint8_t)(3 + dru.serial % 2 * 2 + drn_rand(5));
-            dru.wv[i].r = (uint8_t)drn_rand(256);
-            dru.wlast = cu.now;
+        if (!dru.wv[i].on)
+            at = i;
+        else if (dru.wt - dru.wv[i].t < 8750u)
             return;
-        }
+    if (at < 0)
+        return;
+    dru.wv[at].on = 1;
+    dru.wv[at].t = dru.wt;
+    dru.wlast = cu.now;
 }
-static void drn_kick(int k)
+static void drn_kick(void)
 {
     dru.kick = 255;
-    drn_wave(k);
+    drn_wave();
 }
 static void drn_act(uint32_t n) { dru.act = (uint16_t)(dru.act + n > 1000u ? 1000u : dru.act + n); }
 static int drn_heat(void) { return dru.hot >> 8; }
@@ -496,7 +496,7 @@ static void drn_trip(void)                       /* JOURNEY: all of them to anot
             dru.fser = (uint8_t)o->serial;
             if (at != dru.at) {
                 drn_lead(at, (o->mask >> 4) & 1u ? 4 : (o->mask >> 3) & 1u ? 3 : 0);
-                drn_kick(0);
+                drn_kick();
             }
         }
         return;
@@ -521,7 +521,7 @@ static void drn_trip(void)                       /* JOURNEY: all of them to anot
         dru.away = (uint8_t)(to ? dru.away + 1 : 0);
         if (to != dru.at) {
             drn_lead(to, 0);
-            drn_kick(0);
+            drn_kick();
         }
     }
     dru.trip = cu.now + SEC[j] * 1000u;
@@ -716,7 +716,7 @@ static void drn_alive(uint32_t dt)
         if (dru.on && (to == DM_H || to == DM_O || to == DM_R || to == DM_B))
             dru.kick = dru.kick > 110u ? dru.kick : 110u;
         else if (dru.on)
-            drn_kick((int)to);
+            drn_kick();
         drn_act(50);
     }
     for (i = 0; i < DRN_N; i++)
@@ -735,22 +735,22 @@ static void drn_alive(uint32_t dt)
         if (dru.sp[i].m && (int32_t)(cu.now - dru.sp[i].t) >= 0) {
             flora_note_on(&flo, dru.sp[i].m, 90);
             dru.sp[i].m = 0;
-            drn_kick((int)i);
+            drn_kick();
             drn_act(75);
             dru.grow += dru.grow + 300u < to ? 300u : 0u;
         }
     if (drb.hits != dru.hits) {
         dru.hits = drb.hits;
-        drn_kick(dru.hits);
+        drn_kick();
         drn_act(55);
     }
     if (drn.pamt && dru.on && pp < dru.ppw && cu.now - dru.wlast > 400u)
-        drn_wave((int)drn_rand(4));
+        drn_wave();
     dru.ppw = pp;
     if (dru.on && cu.now - dru.wlast > 2600u - (uint32_t)drn_heat() * 7u)   /* (left to itself it sends one out now and then) */
-        drn_wave((int)drn_rand(4));
+        drn_wave();
     if (dru.on && brt.turns != dru.turns && dru.v[DV_BREATH] > 10u)   /* (and every breath that goes out takes one along) */
-        drn_wave(brt.turns);
+        drn_wave();
     dru.turns = brt.turns;
     dru.wt += dt * (20u + dru.v[DV_SPEED] / 2u);
     dru.grow = dru.grow < to ? (dru.grow + up > to ? to : dru.grow + up) :
@@ -900,13 +900,13 @@ static void drn_harmony(void)                    /* the harmony picked, over the
     dru.own = 0;
     dru.used = 1;
     dru.serial++;
-    drn_kick(0);
+    drn_kick();
 }
 static void drn_key(int key)                     /* a key: its note joins, or leaves */
 {
     int m = DRN_LOW + key, k, at = -1, low;
     dru.serial++;
-    drn_kick(key);
+    drn_kick();
     dru.own = dru.used = 1;
     dru.help = 0;
     for (k = 0; k < DRN_N; k++)                  /* (where WANDER and JOURNEY took them, there they stay: as lit) */
