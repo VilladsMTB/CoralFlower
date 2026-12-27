@@ -25,7 +25,7 @@ SIZE_FILES = ["ui.c", "favorites.c", "icons.c", "ui_graph.c", "ui_draw.c", "ui_m
               # CoralFlower's pictures and what only the screens call, never its note or audio paths.
               "cf_views.c", "cf_seqv.c", "cf_vine.c", "cf_loopv.c", "cf_presetv.c", "cf_nightv.c", "cf_splash.c",
               "cf_edit.c", "cf_fxui.c", "cf_find.c", "cf_loopui.c", "cf_liveui.c", "cf_livev.c", "cf_preset.c", "cf_night.c", "cf_backup.c",
-              "cf_four.c", "cf_fourv.c", "cf_demo.c",
+              "cf_four.c", "cf_fourv.c",
               # .. and its main loop: buttons, knobs, lights, settings, the sequencer's editors, the drone. Not cf_fb.c,
               # cf_dronev.c and flora (every pixel goes through them), nor cf_sound.c (the sequencer's clock calls it).
               "cf_ui.c", "cf_screens.c", "cf_draw.c", "cf_settings.c", "cf_sequi.c", "cf_drone.c"]
