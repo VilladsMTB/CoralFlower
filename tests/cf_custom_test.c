@@ -863,16 +863,13 @@ static void drone_breathes(void)                 /* BREATH, PACE and AIR: one br
     for (i = 0; i < 900 && !(brt.lung > 250); i++)
         web_step(20);
     {
-        drn_ring_t g;
-        drn_orbit(2, 0, &g);
-        rad[1] = g.r;
+        rad[1] = drs.r[3];
         shot("98-breath-full");
         CHECK(flo.air > 200, "the flower too");
         for (i = 0; i < 900 && !(brt.lung < 4); i++)
             web_step(20);
         web_step(300);
-        drn_orbit(2, 0, &g);
-        rad[0] = g.r;
+        rad[0] = drs.r[3];
         shot("98-breath-empty");
         CHECK(flo.air < 20, "and back");
     }
@@ -1183,7 +1180,7 @@ static void drone_garden(void)                   /* the scenes' own garden over 
         printf("GARDEN: %d s, %u of 1000\n", AT[i], (unsigned)(dru.grow / 64u));
     }
     CHECK(dru.grow > 30000u, "overgrown");
-    drn_kick(1);
+    drn_kick();
     for (i = 0; i < 4; i++) {
         web_step(700);
         snprintf(name, sizeof name, "93-ring-out-%d", i);
@@ -1192,6 +1189,66 @@ static void drone_garden(void)                   /* the scenes' own garden over 
     turn(EMU_E_SELECT, 1);
     web_step(300);
     shot("94-garden-keys");
+    drone_out();
+}
+/* the rings are one figure: as many petals as the lowest note gives, never one line over another however wild it gets, and
+ * all of it goes round the flower: behind it, and before its stem */
+static void drone_rosette(void)
+{
+    int i, j, k, a, x, y, gap = 9999, behind = 0, before = 0;
+    drone_in();
+    for (i = 0; i < 40; i++) {
+        drn_ring_t g;
+        int up, hid = 0, over = 0;
+        web_step(i ? 260 : 4000);
+        g = drn_line(drs.r[1], drs.ph + drs.late);
+        up = drf.cy - dru.hy;
+        for (a = 0; a < 1024; a++) {
+            uint8_t p, q;
+            drn_ring_xy(&g, a, drn_ring_r(&g, a * drs.lobes), &x, &y);
+            if (x < 1 || x >= FLW - 1 || y <= up || y >= up + FLH - 2)
+                continue;
+            p = fl_px[(y - up) * FLW + x];
+            q = fb[(drf.y0 + 2 * y) * FB_W + 2 * x];
+            hid += y < drf.mid && p != FL_BG && q == p;
+            over += y >= drf.mid && p != FL_BG && q != p;
+        }
+        behind += hid > 0;
+        before += over > 0;
+    }
+    printf("RINGS: behind the flower in %d of 40 pictures, before its stem in %d\n", behind, before);
+    CHECK(behind > 34 && before > 34, "they go round the flower");
+    dru.v[DV_TONE] = 100;
+    dru.v[DV_MOTION] = 100;
+    for (i = 0; i < 4; i++) {
+        char name[32];
+        dru.own = 1;
+        for (k = 0; k < DRN_N; k++) {
+            dru.note[k] = (uint8_t)(36 + i + 5 * k);
+            dru.off[k] = dru.jo[k] = 0;
+        }
+        web_step(300);
+        for (j = 0; j < 60; j++) {
+            dru.act = 1000;
+            web_step(60);
+            for (a = 0; a < 1024; a += 16) {
+                int last = -1;
+                for (k = 0; k < 3 * DRN_N; k++) {
+                    drn_ring_t g = drn_line(drs.r[k / 3] + (drs.r[k / 3 + 1] - drs.r[k / 3]) * (k % 3 + 1) / 3, drs.ph + drs.late * (k + 1) / 3);
+                    int r = drn_ring_r(&g, a);
+                    if (dru.lvl[k / 3] < 128)
+                        continue;
+                    gap = last >= 0 && r - last < gap ? r - last : gap;
+                    last = r;
+                }
+            }
+        }
+        CHECK(dru.petals == 5 + (36 + i) % 4 && dru.fold == 255, "as many petals as the lowest note gives");
+        snprintf(name, sizeof name, "93-rosette-%d", dru.petals);
+        shot(name);
+    }
+    printf("RINGS: never closer than %d sixteenths of a pixel, heat %d\n", gap, drn_heat());
+    CHECK(gap > 4, "no line over another");
     drone_out();
 }
 static void drone_garden_looks(void)             /* .. over the bright pictures too */
@@ -1204,7 +1261,7 @@ static void drone_garden_looks(void)             /* .. over the bright pictures 
         dru.v[DV_LOOK] = (uint8_t)i;
         dru.v[DV_COLOR] = (uint8_t)(i % DRN_NCOLOR);
         web_step(1500);
-        drn_kick(i);
+        drn_kick();
         web_step(7000);
         snprintf(name, sizeof name, "95-garden-%s", DRN_LOOK[i]);
         shot(name);
@@ -4618,7 +4675,8 @@ static void (*const PART[])(void) = {
     home_breathes, loop_first, loop_tools, loop_rhythms, loop_click, loop_over_drone, loop_feel, next_chords, many_voices,
     remembers, presets, presets_live, presets_ready, presets_backed_up,
     garden_page, night_falls, golden, skies, frog, sill_full, pads_roll, tap_tempo, new_sounds, drone_sleep,
-    same_buttons, envelopes, memory_words, live_sound, live_hands, drum_out, help_fits, midi_flood, edit_pages, button_names};
+    same_buttons, envelopes, memory_words, live_sound, live_hands, drum_out, help_fits, midi_flood, edit_pages, button_names,
+    drone_rosette};
 #define NPART ((int)(sizeof PART / sizeof PART[0]))
 int main(int argc, char **argv)
 {
