@@ -21,7 +21,7 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
 <table>
   <tr>
     <td><img src="docs/images/loop.png" width="260" alt="LOOP: four layers going round the flower"></td>
-    <td><img src="docs/images/drone.png" width="260" alt="The drone: a garden grown wild with the music"></td>
+    <td><img src="docs/images/drone.png" width="260" alt="The drone: rings that open like a flower round yours, and a garden behind them"></td>
     <td><img src="docs/images/live.png" width="260" alt="Live effects: their names over the lower keys, two held"></td>
   </tr>
   <tr>
@@ -115,9 +115,10 @@ SELECT turns the knobs' pages:
   it. **Sleep** gets softer and slower and is silent after twenty minutes.
 - What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often over
   a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
-- The rings go round the flower, in front of it and behind it, and fade on their way out. The garden lives on the music: a
-  quiet drone grows about half of it, in cool colours; strokes, melodies and what you play bring more flowers, wind and
-  butterflies, and warmer colours.
+- The rings open like a flower round the plant, behind it and in front of its stem, with five to eight petals: a new chord
+  folds them up and opens them with others, in other colours. Every stroke runs out through them and off the screen.
+- The garden stands in the dark behind them until the music gets to it. A quiet drone grows about half of it, in cool
+  colours; strokes, melodies and what you play bring more flowers, wind and butterflies, and warmer colours.
 - Leave it alone for seven seconds and the picture grows over the screen; touch anything and the keys are back (VIEW turns that
   off). Press HOME and it rings on, so you can play over it: the keys whose notes it holds have their letters in its
   flower's colour. OCT- and OCT+ move it by octaves; both together stop everything.
