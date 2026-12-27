@@ -43,8 +43,11 @@ enum { FL_SP_PLANT = 0, FL_SP_CORAL = 1 };
  *   RAIN      rain and its splashes; bubbles in shafts of light
  *   GLOW      fireflies over the dark hills; glowing jellyfish
  *   DRIFT     falling petals; plankton in the current over sea grass
- *   COMET     shooting stars, one for every chord; schools of small fish, which a chord makes flash */
-enum { FL_BD_SCENE = 0, FL_BD_RIPPLES, FL_BD_NONE, FL_BD_RAIN, FL_BD_GLOW, FL_BD_DRIFT, FL_BD_COMET, FL_NBD };
+ *   COMET     shooting stars, one for every chord; schools of small fish, which a chord makes flash
+ *   SNOW      snow, and what lies on the hills; the sea's own, slow, from far above
+ *   ROCKETS   fireworks over the hills, and one for every chord; lights that open in the deep */
+enum { FL_BD_SCENE = 0, FL_BD_RIPPLES, FL_BD_NONE, FL_BD_RAIN, FL_BD_GLOW, FL_BD_DRIFT, FL_BD_COMET, FL_BD_SNOW,
+       FL_BD_ROCKETS, FL_NBD };
 
 typedef struct {
     uint8_t n;       /* number of chord tones, 0 = nothing held */
@@ -94,6 +97,7 @@ typedef struct {
     fl_chord_t shape;    /* the chord the body was grown from */
     uint8_t species;     /* FL_SP_* */
     uint8_t backdrop;    /* FL_BD_* (set it directly) */
+    uint8_t behind;      /* Custom Edition: words stand before it: nothing bright low down */
     uint8_t home;        /* the key's tonic, pitch class: the coral's colour */
     uint32_t t;          /* ms */
     uint32_t rng;
@@ -111,6 +115,8 @@ typedef struct {
     uint8_t body_ramp;   /* the coral's colour, from the key */
     int16_t cx, cy;      /* canvas position of the base, px */
     uint16_t part_acc;
+    uint8_t air;         /* Custom Edition: how far it has breathed in, 0..255 (cf_ui.c cf_feed_plant): it stands a
+                          * little taller, its leaves lift, its flowers open */
 } flora_t;
 
 void flora_init(flora_t *f, uint32_t seed, int cx, int cy);

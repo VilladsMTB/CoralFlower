@@ -36,6 +36,10 @@ enum {
 };
 
 #define FL_PAL_SIZE (FL_RAMP0 + FL_NRAMPS * 4)
+/* Custom Edition: two ramps after the interface's entries (cf_state.h C_GOLD), gold from white hot to embers: they stay as
+ * bright as they are when the rest goes dark */
+#define FL_R_GOLD 24
+#define FL_R_EMBER 25
 
 /* palette index of ramp r, step s (0 light .. 3 dark) */
 #define FL_C(r, s) ((uint8_t)(FL_RAMP0 + (r) * 4 + (s)))

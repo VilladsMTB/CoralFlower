@@ -493,7 +493,7 @@ static void fl_build_coral(bctx_t *b)
 
 /* ---- the body ----------------------------------------------------------------------------------------------- */
 
-/* The same note has the same colour on HOME and on the Biotron ARP branch. */
+/* the same note has the same colour on HOME, in the sequencer and on the ARP's vine */
 static uint8_t fl_plant_ramp(unsigned note)
 {
     static const uint8_t PLANT_RAMPS[6] = {FL_R_FIRE, FL_R_PEACH, FL_R_ROSE, FL_R_ORCHID, FL_R_SEA, FL_R_SAND};
@@ -641,6 +641,7 @@ static void fl_place(flora_t *f)
         }
         e = g * g / 255 * (765 - 2 * g) / 255; /* smoothstep 0..255 */
         len = s->len * e / 255;
+        len += len * f->air >> 12;               /* (Custom Edition: a breath, up to 6 %) */
         h = s->p0[1] >> 8;
         az = s->az;
         el = s->el;
@@ -653,8 +654,10 @@ static void fl_place(flora_t *f)
                 amp += wind / 3;
             az += (fl_fsin(tw + h * 9 + (s->key & 63) * 5) * amp) >> 14;
             el += (fl_fsin(tw * 3 / 2 + h * 13 + (s->key & 31) * 11) * amp / 2) >> 14;
+            if (s->kind == FL_K_LEAF)
+                el += f->air >> 4;
             if (s->kind == FL_K_PETAL) { /* loudness opens the flowers, they breathe when quiet */
-                int32_t o = (f->level >> 11) + ((fl_fsin((int32_t)(f->t >> 3) + (s->key & 15) * 40) * 6) >> 14);
+                int32_t o = (f->level >> 11) + (f->air >> 3) + ((fl_fsin((int32_t)(f->t >> 3) + (s->key & 15) * 40) * 6) >> 14);
                 if (el < 200)
                     el -= o;
             }
@@ -1214,23 +1217,25 @@ static void fl_bd_fireflies(flora_t *f, flc_t *c)
     fl_bd_still(c, 0, 150);
     fl_bd_stars(f, c, 9);
     fl_bd_hills(c);
-    for (i = 0; i < 13; i++) {
+    for (i = 0; i < 14; i++) {                   /* every third one near, its light wide on the air */
         uint32_t h = fl_hash32((uint32_t)i * 15485863u + 7u);
         int32_t a = (int32_t)(f->t / (18u + h % 11u)) + (int32_t)(h & 1023u);
         int x = 6 + (int)((h >> 4) % (uint32_t)(W - 12)) + ((fl_fsin(a) * 7) >> 14);
-        int y = 22 + (int)((h >> 14) % (uint32_t)(H - 28)) + ((fl_fsin(a * 2 + 90) * 4) >> 14);
+        int y = 20 + (int)((h >> 14) % (uint32_t)(H - 26)) + ((fl_fsin(a * 2 + 90) * 4) >> 14);
         int32_t b = fl_fsin((int32_t)(f->t / 5u) + (int32_t)(h >> 7 & 1023u)) + (f->level > 3000 ? 9000 : 0);
+        int near = i % 3 == 0, r = (near ? 3 : 1) + (b > 0) + (b > 8000);
         if (b < -6000)                           /* (dark between two glows) */
             continue;
-        if (b > 7000)                            /* bright: light on the air round it */
-            for (dy = -3; dy <= 3; dy++)
-                for (dx = -3; dx <= 3; dx++)
-                    if (dx * dx + dy * dy <= 10 && fl_bayer[((y + dy) & 3) * 4 + ((x + dx) & 3)] < 9)
-                        fl_lift(c, x + dx, y + dy, 0);
-        fl_put(c, x, y, FL_C(FL_R_FIRE, b > 7000 ? 0 : b > 0 ? 1 : 2));
-        if (b > 11000) {
-            fl_put(c, x + 1, y, FL_C(FL_R_FIRE, 1));
-            fl_put(c, x, y + 1, FL_C(FL_R_FIRE, 1));
+        for (dy = -r; dy <= r; dy++)
+            for (dx = -r; dx <= r; dx++) {
+                int q = r * r + 1 - dx * dx - dy * dy;
+                if (q > 0 && fl_bayer[((y + dy) & 3) * 4 + ((x + dx) & 3)] * (r * r + 1) < q * 18)
+                    fl_put(c, x + dx, y + dy, FL_C(FL_R_EMBER, q * 2 > r * r ? 1 : 2));
+            }
+        fl_put(c, x, y, FL_C(FL_R_GOLD, b > 6000 ? 0 : 1));
+        if (near) {
+            fl_put(c, x + 1, y, FL_C(FL_R_GOLD, b > 6000 ? 0 : 2));
+            fl_put(c, x, y + 1, FL_C(FL_R_GOLD, b > 6000 ? 1 : 2));
         }
     }
 }
@@ -1377,6 +1382,98 @@ static void fl_bd_fish(flora_t *f, flc_t *c)
     }
 }
 
+/* snow in three layers, the near ones bigger and faster, swaying; it lies on the hills. In the water it is the sea's own:
+ * slow, from far above */
+static void fl_bd_snow(flora_t *f, flc_t *c, int sea)
+{
+    int W = c->w, H = c->h, i, x;
+    fl_bd_still(c, sea, sea ? 150 : 190);
+    if (!sea) {
+        fl_bd_hills(c);
+        for (x = 0; x < W; x++) {                /* (white where it lies, then blue: the night in it) */
+            static const uint8_t LIE[4] = {FL_C(FL_R_SAGE, 0), FL_C(FL_R_SAGE, 1), FL_C(FL_R_SAGE, 2), FL_C(FL_R_SAGE, 3)};
+            int hf = fl_hill_far(x, H), hn = fl_hill_near(x, H), y;
+            for (y = hf; y < H; y++)
+                fl_put(c, x, y, y < hn ? fl_grad(LIE + 2, 2, (y - hf) * 100 - 60, x, y) : f->behind ? LIE[3] : fl_grad(LIE, 4, (y - hn) * 130, x, y));
+        }
+    }
+    for (i = 0; i < 45; i++) {
+        uint32_t h = fl_hash32((uint32_t)i * 6007u + 41u), near = (uint32_t)i % 3u;
+        uint32_t per = (sea ? 27000u : 13000u) - near * (sea ? 6000u : 3100u) + (h >> 7) % 2500u, t = f->t + (h >> 3) % 32768u;
+        uint32_t at = t % per;
+        int y = (int)(at * (uint32_t)(H + 4) / per) - 2, sway = 2 + (int)near * 2;
+        x = (int)(fl_hash32(h + t / per * 53u) % (uint32_t)(W + 10)) - 5 +
+            ((fl_fsin((int32_t)(at / 5u) + (int32_t)(h & 1023u)) * sway) >> 14);
+        fl_put(c, x, y, FL_C(FL_R_SAGE, 2 - near));
+        if (near == 2u && i % 2) {
+            fl_put(c, x + 1, y, FL_C(FL_R_SAGE, 0));
+            fl_put(c, x, y + 1, FL_C(FL_R_SAGE, 1));
+            fl_put(c, x + 1, y + 1, FL_C(FL_R_SAGE, 1));
+        }
+    }
+}
+
+/* one rocket, age ms since it went up: a spark that climbs and slows, a flower of fire, its petals falling and going out
+ * one by one. hit: it opens at once (a chord's own). In the deep they open, and rise */
+static void fl_rocket(flc_t *c, uint32_t seed, uint32_t age, int sea, int hit)
+{
+    static const uint8_t RAMP[2][4] = {{FL_R_GOLD, FL_R_ROSE, FL_R_SEA, FL_R_FIRE}, {FL_R_SEA, FL_R_JADE, FL_R_ORCHID, FL_R_JADE}};
+    uint32_t h = fl_hash32(seed * 2749u + 5u), up = hit ? 60u : 950u;
+    int x = 13 + (int)(h % (uint32_t)(c->w - 26)), y = 13 + (int)((h >> 8) % 15u), n = 26 + (int)((h >> 14) & 7u) * 2;
+    int R = 15 + (int)((h >> 18) % 8u), a = RAMP[sea][(h >> 22) & 3u], b = RAMP[sea][(h >> 24) & 3u], j, dx, dy;
+    int32_t p, q, out, fall;
+    if (age < up) {
+        p = 256 - (int32_t)(age * 256u / up);
+        q = y + (((c->h - 12 - y) * p >> 8) * p >> 8);
+        for (j = 0; !sea && j < 5; j++)
+            fl_put(c, x + (j > 1 && ((age >> 5) + (uint32_t)j) & 1u), q + j, FL_C(FL_R_GOLD, j));
+        return;
+    }
+    age -= up;
+    if (age >= 1900u)
+        return;
+    p = (int32_t)(age * 256u / 1900u);
+    q = 256 - p;
+    out = 256 - ((q * q >> 8) * q >> 8);
+    fall = (p * p >> 8) * (sea ? -5 : 10) >> 8;
+    if (age < 170u)                              /* (the sky lights up behind it) */
+        for (dy = -13; dy <= 13; dy++)
+            for (dx = -13; dx <= 13; dx++)
+                if (fl_bayer[((y + dy) & 3) * 4 + ((x + dx) & 3)] < 13 - (dx * dx + dy * dy) / 13)
+                    fl_lift(c, x + dx, y + dy, sea);
+    for (j = 0; j < n; j++) {
+        uint32_t g = fl_hash32(h + (uint32_t)j * 7u);
+        int in = j & 1;                          /* (a small ring of another colour in the big one) */
+        int32_t ang = j * 1024 / n + (int32_t)(h & 63u), far = (in ? R * 5 / 9 : R) * (208 + (int32_t)(g & 63u)) / 256 * out;
+        int sh = p < 30 ? 0 : p < 120 ? 1 : p < 190 ? 2 : 3;
+        if (p > 130 && (int32_t)((g >> 8) + age / 80u & 7u) < (p - 130) / 14)
+            continue;
+        dx = (int)(fl_fcos(ang) * (far >> 4) >> 18);
+        dy = (int)(fl_fsin(ang) * (far >> 4) >> 18);
+        if (p < 170 && !in) {                    /* (what it leaves behind) */
+            fl_put(c, x + dx * 7 / 8, y + dy * 7 / 8 + (int)fall * 3 / 4, FL_C(a, sh < 3 ? sh + 1 : 3));
+            fl_put(c, x + dx * 6 / 8, y + dy * 6 / 8 + (int)fall / 2, FL_C(a, sh < 2 ? sh + 2 : 3));
+        }
+        fl_put(c, x + dx, y + dy + (int)fall, FL_C(in ? b : a, sh));
+    }
+}
+static void fl_bd_rockets(flora_t *f, flc_t *c, int sea)
+{
+    uint32_t i;
+    fl_bd_still(c, sea, sea ? 120 : 130);
+    if (!sea)
+        fl_bd_stars(f, c, 12);
+    for (i = 0; i < 4u; i++)                     /* one for every chord .. */
+        if (f->ring_t[i])
+            fl_rocket(c, f->ring_t[i], f->t - f->ring_t[i], sea, 1);
+    for (i = 0; i < 2u; i++) {                   /* .. and some of their own */
+        uint32_t per = 4700u + i * 2100u, t = f->t + i * 2300u;
+        fl_rocket(c, t / per + i * 101u, t % per, sea, 0);
+    }
+    if (!sea)
+        fl_bd_hills(c);
+}
+
 static void fl_backdrop(flora_t *f, flc_t *c)
 {
     int sea = f->species == FL_SP_CORAL;
@@ -1417,6 +1514,12 @@ static void fl_backdrop(flora_t *f, flc_t *c)
             fl_bd_fish(f, c);
         else
             fl_bd_comets(f, c);
+        break;
+    case FL_BD_SNOW:
+        fl_bd_snow(f, c, sea);
+        break;
+    case FL_BD_ROCKETS:
+        fl_bd_rockets(f, c, sea);
         break;
     default:
         flc_clear(c, FL_BG);
