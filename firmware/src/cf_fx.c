@@ -148,8 +148,7 @@ static uint8_t cfx_ready;
 
 static struct {
     uint32_t hash;                   /* of cfx_set: what the values below were worked out from */
-    int32_t fg, fg_t, fa1, fa2, fa3, fk;   /* filter: g now and its target (Q16, gliding), the TPT's a1..a3 (Q15), k
-                                            * (Q14) */
+    int32_t fg, fg_t, fa[3], fk;     /* filter: g now and its target (Q16, gliding), the TPT's a1..a3 (Q15), k (Q14) */
     int32_t fs[2][2];                /* .. each side's two integrators */
     int32_t dg, dk, dl, dlp[2];      /* distortion: drive (Q8), the tone's k (Q15), level (Q8); the tone's states */
     uint32_t pph, pinc;              /* phaser: the LFO's phase, its step a block */
@@ -169,7 +168,7 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
     return h;
 }
 
-/* Four hands on the whole sound, together or alone (Custom Edition: the ALGORITHM knob turns the one GLO > Layout >
+/* Four hands on the whole sound, together or alone (Custom Edition: the ALGORITHM knob turns the one GLO > Controls >
  * ALGO picks; their panel is up a moment after it, and OCT-, OCT+ pick another there):
  *   BLOOM  right it opens: a huge room, a long tail, echoes, a wide chorus. Left it closes: a low pass comes down over
  *          it, to 300 Hz, and the room goes with it
@@ -179,9 +178,9 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
  *          flutter
  *   ECHO   the delay, in time with the tempo: right long, with many repeats, left short and tight; on its way it
  *          clicks from one note value to the next (cfx_echo_zone)
- * In the middle the chain is as the player set it. It works on the copy the audio side gets: the settings are never
- * touched, and a power-on starts in the middle. What the knob asks for is gone to in small steps (cfx_ease), so none is
- * heard */
+ * In the middle the chain is as the player set it. It works on the copy the audio side gets: the effects' own settings are
+ * never touched, and where the four are is kept (cx.amt). What the knob asks for is gone to in small steps (cfx_ease), so
+ * none is heard */
 #define CFX_BLOOM_MAX 12
 #define CFX_FINE 16                               /* .. so many of them to one of the knob's */
 #define CFX_FULL (CFX_BLOOM_MAX * CFX_FINE)
@@ -329,40 +328,38 @@ static void cfx_coefs(void)
 }
 
 /* the filter's coefficients from g (Q16) and k (Q14): a1 = 1 / (1 + g (g + k)), a2 = g a1, a3 = g a2 */
-static void cfx_filter_coefs(void)
+static void cfx_tpt(int32_t g, int32_t k, int32_t *a)
 {
-    int32_t g = cfx.fg;
-    uint32_t den = 65536u + (uint32_t)(((int64_t)g * (g + cfx.fk * 4)) >> 16);
-    cfx.fa1 = (int32_t)((1u << 31) / den);
-    cfx.fa2 = CFX_MUL(g, cfx.fa1, 16);
-    cfx.fa3 = CFX_MUL(g, cfx.fa2, 16);
+    uint32_t den = 65536u + (uint32_t)(((int64_t)g * (g + k * 4)) >> 16);
+    a[0] = (int32_t)((1u << 31) / den);
+    a[1] = CFX_MUL(g, a[0], 16);
+    a[2] = CFX_MUL(g, a[1], 16);
+}
+static void cfx_svf(int32_t *b, uint32_t n, const int32_t *a, int32_t k, int32_t type, int32_t *s)   /* a side, in place */
+{
+    int32_t a1 = a[0], a2 = a[1], a3 = a[2], s0 = s[0], s1 = s[1];
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        int32_t x = b[i], v3 = x - s1;
+        int32_t v1 = (int32_t)(((int64_t)a1 * s0 + (int64_t)a2 * v3) >> 15);
+        int32_t v2 = s1 + (int32_t)(((int64_t)a2 * s0 + (int64_t)a3 * v3) >> 15);
+        s0 = 2 * v1 - s0;
+        s1 = 2 * v2 - s1;
+        b[i] = type == 0 ? v2 : type == 1 ? CFX_MUL(k, v1, 14) : x - CFX_MUL(k, v1, 14) - v2;
+    }
+    s[0] = s0;
+    s[1] = s1;
 }
 
 static void cfx_filter(int32_t *l, int32_t *r, uint32_t n)
 {
-    int32_t a1, a2, a3, k = cfx.fk, type = cfx_set.v[CFX_FILTER][0];
-    uint32_t c, i;
-    if (cfx.fg != cfx.fg_t || !cfx.fa1) {               /* the cutoff glides: a quarter of the way a block */
+    if (cfx.fg != cfx.fg_t || !cfx.fa[0]) {             /* the cutoff glides: a quarter of the way a block */
         int32_t d = cfx.fg_t - cfx.fg;
         cfx.fg += d / 4 ? d / 4 : d;
-        cfx_filter_coefs();
+        cfx_tpt(cfx.fg, cfx.fk, cfx.fa);
     }
-    a1 = cfx.fa1;
-    a2 = cfx.fa2;
-    a3 = cfx.fa3;
-    for (c = 0; c < 2u; c++) {
-        int32_t *b = c ? r : l, s0 = cfx.fs[c][0], s1 = cfx.fs[c][1];
-        for (i = 0; i < n; i++) {
-            int32_t x = b[i], v3 = x - s1;
-            int32_t v1 = (int32_t)(((int64_t)a1 * s0 + (int64_t)a2 * v3) >> 15);
-            int32_t v2 = s1 + (int32_t)(((int64_t)a2 * s0 + (int64_t)a3 * v3) >> 15);
-            s0 = 2 * v1 - s0;
-            s1 = 2 * v2 - s1;
-            b[i] = type == 0 ? v2 : type == 1 ? CFX_MUL(k, v1, 14) : x - CFX_MUL(k, v1, 14) - v2;
-        }
-        cfx.fs[c][0] = s0;
-        cfx.fs[c][1] = s1;
-    }
+    cfx_svf(l, n, cfx.fa, cfx.fk, cfx_set.v[CFX_FILTER][0], cfx.fs[0]);
+    cfx_svf(r, n, cfx.fa, cfx.fk, cfx_set.v[CFX_FILTER][0], cfx.fs[1]);
 }
 
 static void cfx_dist(int32_t *l, int32_t *r, uint32_t n)
@@ -436,16 +433,22 @@ static void cfx_xf_prepare(void)
     }
 }
 
+static int lv_lent(void);                               /* (cf_live.c: the live effects have the delay's line; .. its echoes */
+static void lv_hush(uint32_t n);                        /* give way to them) */
+static void lv_run(int32_t *l, int32_t *r, uint32_t n);
 static void cfx_delay(int32_t *l, int32_t *r, uint32_t n, int feed)
 {
     if (!cfx_send(l, r, n, feed) && !xf.d_live)
         return;
-    xf.d_ph[0] += (uint32_t)(((uint64_t)330u << 32) * CTL / (1000u * FS));   /* the wow (xf_block's) */
-    xf.d_ph[1] += (uint32_t)(((uint64_t)3100u << 32) * CTL / (1000u * FS));
-    xf.d_wt = ((osc_sine(xf.d_ph[0]) + (osc_sine(xf.d_ph[1]) >> 3)) * (xf.d_wow >> 3)) >> 12;
-    XF_CALL(xd_run)(cfx.m, cfx.wl, cfx.wr, n, XF_IN);
-    if (!xf.d_live)
-        xf.d_lp[0] = xf.d_lp[1] = xf.d_hp[0] = xf.d_hp[1] = 0;
+    if (!lv_lent()) {
+        xf.d_ph[0] += (uint32_t)(((uint64_t)330u << 32) * CTL / (1000u * FS));   /* the wow (xf_block's) */
+        xf.d_ph[1] += (uint32_t)(((uint64_t)3100u << 32) * CTL / (1000u * FS));
+        xf.d_wt = ((osc_sine(xf.d_ph[0]) + (osc_sine(xf.d_ph[1]) >> 3)) * (xf.d_wow >> 3)) >> 12;
+        XF_CALL(xd_run)(cfx.m, cfx.wl, cfx.wr, n, XF_IN);
+        if (!xf.d_live)
+            xf.d_lp[0] = xf.d_lp[1] = xf.d_hp[0] = xf.d_hp[1] = 0;
+        lv_hush(n);
+    }
     cfx_mix(l, r, CFX_DELAY, n, 768, 0);
 }
 
@@ -1149,12 +1152,12 @@ static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
     drn_mix(l, r, n);
     cfw_breath(l, r, n);
     h = cfx_fnv(&cfx_set, sizeof cfx_set) + cfx_div;
-    if (h != cfx.hash || !cfx.fa1) {
+    if (h != cfx.hash || !cfx.fa[0]) {
         cfx.hash = h;
         cfx_coefs();
         if (!cfx.fg)
             cfx.fg = cfx.fg_t;
-        cfx_filter_coefs();
+        cfx_tpt(cfx.fg, cfx.fk, cfx.fa);
     }
     cfx_xf_prepare();
     for (i = 0; i < CFX_N; i++) {
@@ -1171,6 +1174,7 @@ static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
         }
     }
     cfw_tide(l, r, n);
+    lv_run(l, r, n);
 #if CF_VLOAD
     {
         uint32_t vl0 = VL_NOW();

@@ -617,7 +617,7 @@ static void draw_sq_tracks(void)
         if (sel)
             fb_rframe(6, y, 228, 18, squ.sel_down && !squ.cpy && sq_track_has(p, r) ? C_WARN(1) : C_ACC(1));
         sq_track_icon(13, ym - 5, r, k);
-        fb_text(&CF_FONT_UI, 30, ym - 6, SQ_TRK_NAME[r], mute ? FL_INK3 : sel ? FL_INK : FL_INK2, 1);
+        fb_text(&CF_FONT_UI, 30, ym - 6, SQ_TRK_NAME[r], sel ? FL_INK : mute ? FL_INK3 : FL_INK2, 1);
         if (sel)                                 /* (what opens it, on the row itself: the top bar has no room) */
             draw_chip(230 - fb_text_w(&CF_FONT_UI, "EDIT", 1) - 6, ym - 6, "EDIT");
         if (mute) {                              /* (muted: said so, where the strip was) */
@@ -626,7 +626,7 @@ static void draw_sq_tracks(void)
         }
         if (!has) {
             fb_text(&CF_FONT_UI, 92, ym - 6, r == SQ_BASS && !sq_empty(p) && sq_count(p, SQ_CHORDS) ?
-                    "follows the chords" : "empty", FL_INK3, 1);
+                    "follows chords" : "empty", sel ? FL_INK2 : FL_INK3, 1);
             continue;
         }
         sq_track_strip(p, r, 92, ym, SQT_W);
@@ -800,7 +800,7 @@ static void draw_help(const char *const *l)      /* GLO, on every screen that ha
     draw_panel(10, Y_VIEW + 4, 220, 10 + n * 14);
     for (i = 0; i < n; i++) {
         int x = 18 + draw_chip_text(18, Y_VIEW + 9 + i * 14, l[i], FL_INK);
-        if (l[i][str_len(l[i]) - 2u] == ']')     /* ("[ALGO] ": what the knob is set to, GLO > Layout > ALGO) */
+        if (l[i][str_len(l[i]) - 1u] == ' ')     /* ("[ALGO] ": what the knob is set to, GLO > Controls > ALGO) */
             fb_text(&CF_FONT_UI, x, Y_VIEW + 9 + i * 14, UI_HAND[ui_hand()], FL_INK, 1);
     }
 }
@@ -808,11 +808,11 @@ static void draw_sq_help(void)
 {
     /* (what the knobs do their cells say: the owner, 2026-10-19, "K1-4 are not needed here") */
     /* (PLAY and REC need no line: the owner, 2026-10-19; REC held undoes any last change, not only a take) */
-    static const char *const TR[] = {"[SELECT] pattern A..J, song", "[ALGO] track", "[EDIT] open the track",
-                                     "hold [OCT+], turn [SELECT]:", "   copy the pattern there",
-                                     "hold [SEL]: clear the track", "hold [REC]: undo last change",
-                                     "[GLO] close", 0};
-    static const char *const SO[] = {"upper keys A..J: add at the end", "[ALGO] move the frame",
+    static const char *const TR[] = {"[SELECT] pattern A..J, song", "[ALGO] track  [EDIT] open it",
+                                     "[SEL] mute  hold [SEL]: clear", "[FX] tidy  hold [FX]: live",
+                                     "[LFO] variation  [ARP] arpeggio", "hold [OCT+], turn [SELECT]:",
+                                     "   copy the pattern there", "hold [REC]: undo last change", "[GLO] close", 0};
+    static const char *const SO[] = {"upper keys A..J: add it", "[ALGO] move the frame",
                                      "[SEL] remove it  [EDIT] open it", "[PLAY] play from the frame",
                                      "hold [REC]: undo last change", "[GLO] close", 0};
     /* (no "[SEQ] home": SEQ's way home is no news, "лишнее", the owner on rc4) */
@@ -820,11 +820,11 @@ static void draw_sq_help(void)
     /* (no PRESETS line, no SEL-held eraser: "тут лишнее SEL + hold, и лишнее PRESETS", the owner, 2026-10-20; the
      * gestures stay) */
     static const char *const NO[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[ARP] arpeggio  [ALGO] ", "hold [EDIT], turn [SELECT]: move",
-                                     "hold [OCT+], turn [SELECT]:", "   copy the bar there",
+                                     "[FX] tidy  [ARP] arpeggio", "[ALGO] ", "hold [EDIT], turn [SELECT]: move",
+                                     "hold [OCT+], turn: copy a bar",
                                      "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};
     static const char *const BA[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[ALGO] ", "hold [EDIT], turn [SELECT]: move",
+                                     "[FX] tidy  [ALGO] ", "hold [EDIT], turn [SELECT]: move",
                                      "hold [OCT+], turn [SELECT]:", "   copy the bar there",
                                      "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};   /* (no ARP) */
     /* (0.7, the Designer's sheet: no eraser line, as the owner said on 2026-10-20, "Стереть убрать"; the SEL-held
@@ -833,15 +833,16 @@ static void draw_sq_help(void)
                                      "[SELECT] bar  [PRESETS] the kit",
                                      "[SEL] clear  hold [SEL]: all",   /* (0.7: the SEL clear) */
                                      "hold [OCT+], turn [SELECT]:", "   copy the bar there",
-                                     "hold a step: an accent",
+                                     "hold a step: accent  [FX] tidy",
                                      "REC on: upper keys are pads", "hold [REC]: undo last change",
                                      "[SAVE] back  [GLO] close", 0};
     static const char *const LP[] = {"[REC] record, again: done", "hold [REC]: undo", "[SEL] mute  hold [SEL]: clear",
-                                     "[FX] tidy  hold [FX]: always", "[LFO] a variation  [ARP] arpeggio",
+                                     "[FX] tidy  hold [FX]: live", "[LFO] variation  [ARP] arpeggio",
                                      "[EDIT] open it, note by note", "hold [OCT+], turn [SELECT]:", "   copy the loop there",
                                      "[SEQ] sequencer  [GLO] close", 0};   /* (LOOP) */
     static const char *const LD[] = {"[REC] record, again: done", "hold [REC]: undo", "[SEL] mute  hold [SEL]: clear",
-                                     "[FX] tidy  [LFO] a variation", "a pad with [OCT-] or [OCT+]:", "   it rolls",
+                                     "[FX] tidy  [LFO] variation", "a pad with [OCT-] or [OCT+] rolls",
+                                     "a pad with [SEL]: cleared",
                                      "hold [OCT+], turn [SELECT]:", "   copy the loop there",
                                      "[SEQ] sequencer  [GLO] close", 0};   /* (.. its Drums) */
     static const char *const LC[] = {"[PLAY] a metronome", "[EDIT] tap the tempo", "[SEL] silent, or not",
@@ -857,7 +858,7 @@ static void draw_seq(void)
     } else {
         flora_render(&flo, &fl_cv);
         draw_plant(Y_VIEW);
-        fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
+        fb_veil(Y_VIEW, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
         if (squ.pat == SQ_SONGPG)
             draw_sq_song();
         else

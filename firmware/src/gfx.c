@@ -48,7 +48,7 @@ typedef struct { uint16_t off; uint8_t w; const char *label; } kc_t;
                                    * strips (cv_begin cuts a taller canvas to what there is) */
 #endif
 #define CV_MAX (240u * CV_ROWS)
-static uint16_t cv_px[CV_MAX] __attribute__((section(".pool")));
+static uint16_t cv_px[CV_MAX] __attribute__((section(".pool"), aligned(4)));   /* (cf_fb.c takes it by words) */
 static uint32_t cv_w, cv_h;
 static uint16_t cv_bg;           /* what cv_begin cleared the canvas to */
 static uint8_t cv_scroll;        /* 1: drawing a scrolled view (its text may run past the canvas) */

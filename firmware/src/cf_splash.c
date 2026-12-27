@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * CoralFlower: the power-on splash. A seed sprouts and opens into a flower (a coral with the Side algorithms), the
+ * CoralFlower: the power-on splash. A seed sprouts and opens into a flower, the
  * name grows in under it. Played by main.c while it boots (IRQs still off: a busy-wait clock, the panel by polled DMA). SAFE MODE
  * shows its notice instead. Included after cf_screens.c. */
 
@@ -11,7 +11,7 @@ static void cf_splash_frame(uint32_t t)
     int i, n = (int)str_len(NAME), shown, x;
     flora_render(&flo, &fl_cv);
     fb_fill(FL_BG);
-    fb_blit2x(0, 20, fl_px, FLW, FLH);
+    fb_blit2x(20, fl_px, FLH);
     /* the name: letter by letter from 500 ms, each one brightening through the ramp (shown: how many letters are in) */
     shown = t < 500u ? 0 : 1 + (int)((t - 500u) / 50u);
     x = 120 - fb_text_w(&CF_FONT_UI, NAME, 2) / 2;
@@ -48,9 +48,7 @@ static void cf_splash(void)
     }
     flora_init(&flo, 0x5EED1u, FLW / 2, FLH + 1);
     flo.bloom = FL_R_ROSE + 1u;                  /* the intro's flower is pink, whatever the key */
-    flora_set_key(&flo, cs.chord.tonic);
     flo.backdrop = cs.backdrop;
-    flora_set_species(&flo, cs.chord.algo >= CF_ALG_SIDE ? FL_SP_CORAL : FL_SP_PLANT);
     cf_splash_frame(0);                          /* (nothing has grown yet: the scene alone) */
     cf_present();
 }

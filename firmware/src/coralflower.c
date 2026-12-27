@@ -159,6 +159,7 @@ static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n);
 #include "fx.c"
 #undef mix_block
 #include "cf_fx.c"                        /* the effects chain (cr_fx.c's delay, reverb and chorus in it) */
+#include "cf_live.c"                      /* (Custom Edition: the live effects, a key held) */
 
 /* ------------------------------------------------------------ MIDI --- */
 #ifndef CR_USB_HOST

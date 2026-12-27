@@ -74,9 +74,9 @@ static void draw_frog(int x, int y)
         row[7] = FROG[12];
     sq_sprite_z(x, y - up, row, 11, 9, K, 2);
 }
-static void ngt_guest(int y0)                    /* it sits in the grass (in the water it does not) */
+static void ngt_guest(int y0)                    /* it sits in the grass */
 {
-    if (ngt_frog() && flo.species != FL_SP_CORAL)
+    if (ngt_frog())
         draw_frog(26, y0 + 2 * fl_hill_near(18, FLH) - 16);
 }
 
@@ -130,7 +130,7 @@ static int32_t gld_cell(int32_t r, uint32_t a)   /* how dark it is r half cells 
     for (k = 2; k >= 0; k--)
         if (r <= (b = gld.edge[k][a])) {
             if (r < gld.in)                      /* the heart: seeds */
-                return r * 46 + (((uint32_t)r * 3u + a * (r < 9 ? 1u : 2u) >> 3) & 1u ? 0 : 330);
+                return r * 46 + ((((uint32_t)r * 3u + a * (r < 9 ? 1u : 2u)) >> 3) & 1u ? 0 : 330);
             d = 980 - r * 900 / (b + 1) + (gld.tone[k][a] - 60) * 6 - gld.ray[a] * gld.halo / 256;
             if (b - r < 2)                       /* (its rim catches the light; what lies over it casts a shadow) */
                 d -= 260;
@@ -252,7 +252,7 @@ static int ngt_draw(void)                        /* 1: this is all there is on t
         gld_draw(ngt.gold);
     else if (ngt_dark()) {
         fb_fill(FL_BG);
-        for (i = 0; i < 14u && flo.species != FL_SP_CORAL; i++) {   /* (the sky goes on over the picture) */
+        for (i = 0; i < 14u; i++) {              /* (the sky goes on over the picture) */
             uint32_t h = fl_hash32(i * 977u + 5u);
             fb_pset((int)(h % FB_W), 3 + (int)((h >> 8) % 45u), (uint8_t)(FL_INK | ((cu.now / 90u + h) % 47u < 4u ? FB_LIT : 0u)));
         }
@@ -271,10 +271,10 @@ static int ngt_draw(void)                        /* 1: this is all there is on t
 static void view_garden(int x0)
 {
     static const char *const MIN[5] = {"3 min", "Never", "1 min", "10 min", "30 min"};
-    int k, y = VIEW_Y - 5, x = x0 + 3, gap = 210, sea = flo.species == FL_SP_CORAL;
-    cv_backdrop_thumb(x0, y, 216, 46, cs.backdrop % FL_NBD, sea, 0);
+    int k, y = VIEW_Y - 5;
+    cv_backdrop(x0, y, 216, 46, cs.backdrop % FL_NBD, 0);
     fb_clip(x0 < 0 ? 0 : x0, y, x0 + 216 > FB_W ? FB_W : x0 + 216, y + 46);
-    cv_plant_thumb(x0 + 104, y + 16, sea, cx.garden & CG_GOLDEN ? FL_R_GOLD : sea ? FL_R_ORCHID : FL_R_ROSE, !(cx.garden & CG_STILL) && brt.lung > 110);
+    cv_plant_thumb(x0 + 104, y + 16, cx.garden & CG_GOLDEN ? FL_R_GOLD : FL_R_ROSE, !(cx.garden & CG_STILL) && brt.lung > 110);
     if (ngt_frog())
         draw_frog(x0 + 38, y + 28);
     for (k = 0; k < 3 && ngt_limit(); k++) {
@@ -282,15 +282,6 @@ static void view_garden(int x0)
         draw_fly(x0 + 60 + k * 52 + (fl_fsin(a) * 17 >> 14), y + 20 + (fl_fcos(a * 3 / 2) * 9 >> 14), clampi((fl_fsin(a * 3) + 12000) / 100, 0, 256), 0);
     }
     fb_clip(0, VIEW_Y - 8, FB_W, Y_VIEW + H_VIEW);
-    for (k = 0; k < 5; k++)
-        gap -= fb_text_w(&CF_FONT_UI, MIN[k], 1);
-    for (k = 0; k < 5; k++) {
-        const char *s = MIN[NGT_ORDER[k]];
-        int w = fb_text_w(&CF_FONT_UI, s, 1), on = NGT_ORDER[k] == cx.night % 5u;
-        if (on)
-            fb_rbox(x - 3, y + 52, w + 6, 13, 2, C_ACC(1));
-        fb_text(&CF_FONT_UI, x, y + 52, s, on ? FL_BG : FL_INK3, 1);
-        x += w + gap / 4;
-    }
+    cv_choices(x0 + 3, y + 52, 210, MIN, NGT_ORDER, 5, cx.night % 5u);
     draw_chip_text_c(VIEW_Y + 66, ngt_limit() ? "Left alone, it turns to night" : "The garden stays awake", FL_INK2);
 }

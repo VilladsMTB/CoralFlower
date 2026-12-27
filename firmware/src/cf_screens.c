@@ -106,6 +106,7 @@ static void draw_top_sound(uint32_t part, int xmax)
 #include "cf_loopv.c"                           /* (the looper's, what plays on the top lines) */
 #include "cf_nightv.c"                          /* (the garden at night) */
 #include "cf_presetv.c"                         /* (the presets') */
+#include "cf_livev.c"                            /* (the live effects') */
 static void draw_title(const char *t, const char *note);
 /* ------------------------------------------------------------------- FX --- */
 /* the selected effect's own little picture, x0..x0+w along, its foot on yb, at most h tall */
@@ -183,7 +184,7 @@ static void draw_fx(void)
     char sub[24];
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
-    fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
+    fb_veil(Y_VIEW, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     str_cpy(sub, e == CFX_FILTER ? CFX_FTYPE[cs.fx.v[e][0] % 3u] : e == CFX_REVERB ? CFX_RTYPE[cs.fx.v[e][0] % 3u] : "",
             sizeof sub);
     if (sub[0])
@@ -209,6 +210,7 @@ static void draw_fx(void)
     {
         static const char *const H[4] = {"SELECT", "pick", "ALGO", "move"};
         draw_hints(H, 2);
+        draw_chip_text_c(Y_VIEW + H_VIEW - 14, "hold [FX]: effects you play", FL_INK2);
     }
 }
 
@@ -283,7 +285,7 @@ static void draw_sel(void)
     char lab[8], b[24];
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
-    fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
+    fb_veil(Y_VIEW, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     if (fnd.on) {
         static const char *const H[2] = {"SELECT", "clear"};
         draw_find_title();
@@ -294,7 +296,10 @@ static void draw_sel(void)
     if (cf_is_off(&cs.chord, cu.sel_btn)) {
         draw_title("HOLD", "Keeps notes. Held 1 s: Lock");
     } else {                                     /* the button as its key shows it; its chord in words */
+        char *c = lab;
         cf_form_label(f, lab);
+        for (; *c; c++)                          /* (the big face has no small signs: M6 read "M") */
+            *c = CF_LABEL_SIGN(*c);
         str_cpy(b, cf_type_name(f->type), sizeof b);
         if (f->add) {
             str_cpy(b + str_len(b), " + ", 4);
@@ -320,7 +325,7 @@ static void draw_env(void)
     int ys = yb - (yb - yt) * sl / 99;
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
-    fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
+    fb_veil(Y_VIEW, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     draw_head(TGT[cu.env_tgt % 4u]);
     draw_pager((int)(cu.env_tgt % 4u), 4, 0);
     fb_hline(x0, yb, 210, FL_BG3);
@@ -344,7 +349,7 @@ static void draw_edit(void)
     char t[24];
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
-    fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
+    fb_veil(Y_VIEW, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     /* the title: the section (FM: "OP 1", its page's name by the pager), or the VA's page ("OSC 1", its second page
      * the same name). The sound edited: in the top bar, after SOUND (cf_ui_draw) */
     if (cfe_fm6(part)) {
@@ -390,14 +395,14 @@ static void draw_edit(void)
 
 static void draw_generic(void)
 {
-    static const char *const PG_GLO[GLO_NPAGE] = {"Display", "Garden", "MIDI", "OTG & BLE", "Channels", "Play", "Layout", "Reset"};
+    static const char *const PG_GLO[GLO_NPAGE] = {"Display", "Garden", "MIDI", "OTG & BLE", "Channels", "Play", "Controls", "Reset"};
     flora_render(&flo, &fl_cv);
     draw_plant(Y_VIEW);
-    fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
+    fb_veil(Y_VIEW, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
     switch (cu.scr) {
     case SCR_GLO: {
         static const char *const H[2] = {"SELECT", "page"};
-        static void (*const V[GLO_NPAGE])(int) = {view_display, view_garden, view_midi, view_usb, view_midi, view_play, view_layout, view_reset}; /* (MIDI and
+        static void (*const V[GLO_NPAGE])(int) = {view_display, view_garden, view_midi, view_usb, view_midi, view_play, view_controls, view_reset}; /* (MIDI and
                                                                                                * Channels: one picture) */
         uint32_t p = cu.page[SCR_GLO] % GLO_NPAGE;
         draw_head(PG_GLO[p]);
@@ -497,7 +502,7 @@ static void draw_pop_algo(void)
         key_box(k, &kx, &ky, &kw, &kh);
         kx = x + 15 + kx * 3 / 4;
         ky = y + 30 + (ky - Y_KEYS) * 3 / 4;
-        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, cs.chord.keys ? (cf_key_is_upper(k) ? C_KEYB(flo.species == FL_SP_CORAL) : C_KEYW(flo.species == FL_SP_CORAL)) :
+        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, cs.chord.keys ? (cf_key_is_upper(k) ? C_KEYB : C_KEYW) :
                 role == CF_ROLE_BUTTON ? C_ACC(1) : FL_BG3);
     }
     draw_chip_text(x + 8, y + h - 18, cs.chord.keys ? "hold [HOME]: Drone" :
@@ -695,7 +700,9 @@ static void cf_ui_draw(void)
     }
     cu_hints = 0;                                /* (the screen names its hints while it draws: draw_hints) */
     fb_clip(0, Y_VIEW, FB_W, Y_VIEW + H_VIEW);
-    if (cu.scr == SCR_HOME)
+    if (lvu.up)
+        draw_live();
+    else if (cu.scr == SCR_HOME)
         draw_home();
     else if (cu.scr == SCR_SEL)
         draw_sel();

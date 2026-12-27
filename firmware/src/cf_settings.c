@@ -132,8 +132,6 @@ static void cfs_sanitize(cf_set_t *s)
     if (s->beats < 1u || s->beats > 12u) s->beats = d.beats;
     if (s->bpm < 30u || s->bpm > 300u) s->bpm = d.bpm;
     if ((s->accent & 15u) >= (uint32_t)CF_NCOLORS || (s->accent >> 4) >= (uint32_t)CF_NTHEMES) s->accent = d.accent;
-    if (s->accent == CF_COL_LIME) s->accent = CF_COL_OWN;   /* (8.1's default, Original in Lime: it looks the same, and a
-                                                             * theme picked later comes in its own colour) */
     if (s->ch_chord > 15u) s->ch_chord = d.ch_chord;
     if (s->ch_bass > 15u) s->ch_bass = d.ch_bass;
     if (s->ch_layer > 15u) s->ch_layer = d.ch_layer;
@@ -275,8 +273,11 @@ static int cf_settings_load(void)
         return 0;
     cs_defaults(&cs);
     memcpy(&cs, &cf_rec.s, cf_rec.size);
-    if (!cfs_own_get(&cs, &cx))
-        cs.lights = 0;                           /* (an older build's: its keys that lit the scale go dark, once) */
+    if (!cfs_own_get(&cs, &cx)) {                 /* (an older build's, once: its keys that lit the scale go dark, and its Lime */
+        cs.lights = 0;                           /* is the Original theme's own: a theme picked later comes in its own colour) */
+        if (cs.accent == CF_COL_LIME)
+            cs.accent = CF_COL_OWN;
+    }
     memcpy(cfx_amt, cx.amt, sizeof cx.amt);
     cfs_sanitize(&cs);
     cfs_saved = cfs_seen = cfs_snapshot();

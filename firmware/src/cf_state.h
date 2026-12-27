@@ -20,7 +20,7 @@ enum {
     SCR_N
 };
 /* GLOBAL's pages in their order (0.7.2-rc51, the owner: OTG & BLE before Channels) */
-enum { GLO_DISPLAY, GLO_GARDEN, GLO_MIDI, GLO_OTG, GLO_CHANNELS, GLO_PLAY, GLO_LAYOUT, GLO_RESET, GLO_NPAGE };
+enum { GLO_DISPLAY, GLO_GARDEN, GLO_MIDI, GLO_OTG, GLO_CHANNELS, GLO_PLAY, GLO_CONTROLS, GLO_RESET, GLO_NPAGE };
 static const char *const SCR_NAME[SCR_N] = {"HOME", "CHORD", "ENVELOPE", "BASS", "SOUND", "GLOBAL", "EFFECTS",
                                              "ARPEGGIO", "LOOP", "SAVE", "SEQUENCER",
                                              "PATTERN", "DRONE"};
@@ -50,32 +50,31 @@ static const char *const CF_THEME_NAME[] = {"Original", "Midnight", "Vapor", "Au
 /* cs.accent holds both: the colour in the low half, the theme in the high one (8.1's records: a colour, no theme) */
 #define CF_COLOR_OF(a) ((int)((a) & 15u) % CF_NCOLORS)
 #define CF_THEME_OF(a) ((int)((a) >> 4) % CF_NTHEMES)
-/* a look recolours the scene with the interface: the flowers and polyps (two ramps, so one's centre stands out from
- * its petals), the leaves, the sky over the land and the water round the coral. Ramps light to dark; the sky and the
- * water dark to light, as fl_back_rgb */
-typedef struct { uint32_t accent[4], flower[4], bloom[4], leaf[4], dusk[4], water[4]; } cf_look_t;
+/* a look recolours the scene with the interface: the flowers (two ramps, so one's centre stands out from its petals),
+ * the leaves, the sky and the hills. Ramps light to dark; the sky dark to light, as fl_back_rgb */
+typedef struct { uint32_t accent[4], flower[4], bloom[4], leaf[4], dusk[5]; } cf_look_t;
 static const cf_look_t CF_LOOKS[] = {
     {{0x8C9CFFu, 0x636FCEu, 0x31358Eu, 0x151356u}, {0xE7EEFFu, 0xC9D8FFu, 0x6D7A9Du, 0x2F3A59u},     /* Midnight */
      {0xC2C6FDu, 0x7F7CF5u, 0x4537AAu, 0x20006Au}, {0x9ED6D3u, 0x2F9D9Au, 0x005553u, 0x002A29u},
-     {0x060737u, 0x0F1A4Au, 0x233676u, 0x3F5BB0u}, {0x000F3Fu, 0x0C2A5Cu, 0x17467Fu, 0x2364A3u}},
+     {0x060737u, 0x0F1A4Au, 0x233676u, 0x3F5BB0u, 0x86A6ECu}},
     {{0x2EE6E0u, 0x0CABA7u, 0x09615Eu, 0x003230u}, {0xFDC6E3u, 0xFF6EC7u, 0xA70F79u, 0x55003Bu},     /* Vapor */
      {0xFFDEB9u, 0xFFB14Au, 0x986106u, 0x4C2C00u}, {0xBEBEFFu, 0x7A6CF0u, 0x4223A5u, 0x200062u},
-     {0x25004Cu, 0x3A1268u, 0x792C7Bu, 0xD0408Fu}, {0x0C004Cu, 0x1B1A6Eu, 0x4D2E8Fu, 0x813EB2u}},
+     {0x25004Cu, 0x3A1268u, 0x792C7Bu, 0xD0408Fu, 0xFF93A0u}},
     {{0x4DF0A8u, 0x1AB478u, 0x006741u, 0x00351Fu}, {0xDBCDFEu, 0xB48CFFu, 0x6B40ACu, 0x38016Cu},     /* Aurora */
      {0xFFEBC1u, 0xFFD166u, 0x9A7400u, 0x4C3800u}, {0xA1EAC5u, 0x2FC48Au, 0x026B48u, 0x003621u},
-     {0x060938u, 0x101C4Cu, 0x154F62u, 0x1F8F78u}, {0x001822u, 0x06303Cu, 0x0D5655u, 0x16806Fu}},
+     {0x060938u, 0x101C4Cu, 0x154F62u, 0x1F8F78u, 0x74DDA6u}},
     {{0xFF9A3Du, 0xC36E16u, 0x703B01u, 0x3E1A00u}, {0xFFE8B7u, 0xFFC845u, 0x95700Cu, 0x4A3500u},     /* Sunset */
      {0xFFB8C2u, 0xF0567Au, 0x9C003Cu, 0x4F0019u}, {0xC7D39Du, 0x8A9A3Au, 0x485303u, 0x222800u},
-     {0x32002Au, 0x4A1440u, 0x863341u, 0xD9562Bu}, {0x210131u, 0x3A1A4Cu, 0x683250u, 0x9A4750u}},
+     {0x32002Au, 0x4A1440u, 0x863341u, 0xD9562Bu, 0xFFA84Cu}},
     {{0xFF8FB8u, 0xC95F88u, 0x831D4Cu, 0x4B0026u}, {0xFFE4ECu, 0xFFC2D6u, 0x9D677Au, 0x58283Bu},     /* Sakura */
      {0xFEC1CBu, 0xF2708Fu, 0x9E214Au, 0x54001Fu}, {0xB7DDBEu, 0x6FAE7Cu, 0x236235u, 0x003310u},
-     {0x200828u, 0x331A3Cu, 0x622F56u, 0xA04A78u}, {0x080D2Fu, 0x1C2448u, 0x413764u, 0x684A80u}},
+     {0x200828u, 0x331A3Cu, 0x622F56u, 0xA04A78u, 0xE795AFu}},
     {{0xF0C04Au, 0xB78C09u, 0x694E00u, 0x372600u}, {0xFFEFC7u, 0xFFD977u, 0x9A790Fu, 0x4D3A00u},     /* Gold */
      {0xF3BF98u, 0xC9772Fu, 0x783D00u, 0x3C1800u}, {0xCCC29Du, 0x8C7A3Cu, 0x4F3F00u, 0x271C00u},
-     {0x0F0803u, 0x1C140Cu, 0x3E2A12u, 0x6B4716u}, {0x030E0Bu, 0x12201Cu, 0x263827u, 0x3B5231u}},
+     {0x0F0803u, 0x1C140Cu, 0x3E2A12u, 0x6B4716u, 0xB38338u}},
     {{0xFFF04Au, 0xE0C400u, 0x7A6600u, 0x3A3000u}, {0xFFFFFFu, 0xF4F4F4u, 0x9A9A9Au, 0x484848u},     /* Contrast */
      {0xFFF04Au, 0xFFD400u, 0x8A7000u, 0x443800u}, {0xC4FFC8u, 0x58F06Au, 0x1C842Au, 0x0A3C12u},
-     {0x000000u, 0x06060Cu, 0x101018u, 0x24242Eu}, {0x000000u, 0x00080Eu, 0x001622u, 0x002C40u}},
+     {0x000000u, 0x06060Cu, 0x101018u, 0x24242Eu, 0x3A3A46u}},
 };
 _Static_assert(1 + sizeof CF_LOOKS / sizeof CF_LOOKS[0] == sizeof CF_THEME_NAME / sizeof CF_THEME_NAME[0],
                "a look for every theme after the first");
@@ -134,7 +133,7 @@ typedef struct {
     uint8_t ch_layer, ch_drums;  /* GLO > Channels: the sequencer's LAYER and DRUMS out on MIDI, 0..15 */
     uint8_t seq_hint;            /* the SEQUENCER's hints shown once (0.4, cf_sequi.c SQH_*): bit 0 after the first
                                   * take from HOME, bit 1 HOME after it, bit 2 the first track opened by EDIT; Custom
-                                  * Edition: bits 3-5 what ALGORITHM does (GLO > Layout > ALGO, cf_ui.c UI_HAND), bits
+                                  * Edition: bits 3-5 what ALGORITHM does (GLO > Controls > ALGO, cf_ui.c UI_HAND), bits
                                   * 6-7 GLO > OTG & BLE > USB (cf_ui.c CF_USB_KEPT) */
     uint8_t resume;              /* what PLAY on HOME plays after a power-on (0.4.2, the owner: "Как оставил";
                                   * cf_sequi.c sq_home_poll): CF_RESUME_ON | pattern 0..7, or CF_RESUME_ON |
@@ -263,8 +262,8 @@ static flc_t fl_cv = {fl_px, FLW, FLH};
 #define C_SEC(s) ((uint8_t)(52 + (s)))
 #define C_WARN(s) ((uint8_t)(64 + (s)))          /* .. warnings and REC: red in every theme (a look recolours FIRE) */
 #define C_SWATCH(i) ((uint8_t)(68 + (i)))        /* .. each colour's own, for GLO > Display's row */
-#define C_KEYW(water) ((uint8_t)(78 + (water)))  /* Keys: a white key, tinted by the theme's land or water */
-#define C_KEYB(water) ((uint8_t)(80 + (water)))  /* .. a black one, the same hue, deep */
+#define C_KEYW ((uint8_t)78)                     /* Keys: a white key, tinted by the theme's sky */
+#define C_KEYB ((uint8_t)79)                     /* .. a black one, the same hue, deep */
 #define C_TILE(t, j) ((uint8_t)(82 + (t) * 3 + (j)))   /* GLO > Display: theme t's sky, flower and leaf (Contrast's are
                                                   * colours there are: cf_views.c view_display) */
 #define C_GOLD(s) ((uint8_t)(104 + (s)))         /* .. eight steps of gold (flora_pal.h FL_R_GOLD, FL_R_EMBER) */
@@ -340,7 +339,7 @@ static void cf_palette_show(void)
 {
     uint32_t i;
     for (i = 0; i < NELEM(cf_pal); i++) {
-        uint32_t c = cf_pal[i], gold = i >= C_GOLD(0), air = i <= FL_BG3 || (i >= FL_L0 && i <= FL_S3);
+        uint32_t c = cf_pal[i], gold = i >= C_GOLD(0), air = FL_IS_AIR(i);
         fb_ink(i, gold ? c : cf_mix(c, 0u, cf_dark));
         fb_ink(FB_LIT | i, gold || !cf_dark ? c : cf_mix(air ? cf_mix(c, 0u, cf_dark / 2u) : c, 0xFF9A30u, air ? 26u : 56u));
     }
@@ -351,13 +350,17 @@ static void cf_palette_build(void)
     static const uint32_t PLAIN[7] = {0, 0x101010u, 0x1E1E1Eu, 0x3A3A3Au, 0xFFFFFFu, 0xF0F0F0u, 0xC8C8C8u};   /* (FL_BG ..
                                                   * FL_INK3 in Contrast) */
     static const uint8_t FLOWER[3] = {FL_R_PEACH, FL_R_ROSE, FL_R_SAND}, BLOOM[3] = {FL_R_FIRE, FL_R_ORCHID, FL_R_SEA};
-    uint32_t i, k, t = (uint32_t)CF_THEME_OF(cs.accent), c = (uint32_t)CF_COLOR_OF(cs.accent);
+    uint32_t i, k, hue, t = (uint32_t)CF_THEME_OF(cs.accent), c = (uint32_t)CF_COLOR_OF(cs.accent);
     const cf_theme_t *th = &CF_COLORS[c];
     const cf_look_t *lk = t ? &CF_LOOKS[t - 1u] : 0;
     for (i = 0; i < FL_PAL_SIZE; i++)
         cf_pal[i] = fl_pal_rgb[i];
-    for (i = 0; i < 8u; i++)
-        cf_pal[56 + i] = fl_back_rgb[i];
+    for (i = 0; i < 5u; i++) {
+        uint32_t at = i < 4u ? FL_L0 + i : FL_L4, mid = i < 4u ? FL_M0 + i : FL_M4;
+        cf_pal[at] = lk ? lk->dusk[i] : fl_back_rgb[i];
+        cf_pal[mid] = cf_mix(cf_pal[i ? FL_L0 + i - 1u : FL_BG], cf_pal[at], 128u);   /* (halfway from the one before: a sky
+                                                  * without steps) */
+    }
     for (i = 0; i < 4u; i++) {
         cf_pal[48 + i] = lk && c == CF_COL_OWN ? lk->accent[i] : !i && th->light ? th->light : fl_pal_rgb[FL_C(th->ramp, i)];
         cf_pal[52 + i] = cf_pal[48 + i];
@@ -369,18 +372,14 @@ static void cf_palette_build(void)
             cf_pal[FL_C(BLOOM[k], i)] = lk->bloom[i];
         }
         cf_pal[FL_C(FL_R_LIME, i)] = cf_pal[FL_C(FL_R_JADE, i)] = lk->leaf[i];
-        cf_pal[FL_L0 + i] = lk->dusk[i];
-        cf_pal[FL_S0 + i] = lk->water[i];
     }
     for (i = 0; i < (uint32_t)CF_NCOLORS; i++)
         cf_pal[C_SWATCH(i)] = lk && i == CF_COL_OWN ? lk->accent[0] : fl_pal_rgb[FL_C(CF_COLORS[i].ramp, 1)];
-    /* Keys: one hue for the whole keyboard, that of the panel it stands on (the evening's or the water's): the white
-     * ones ivory with much of it, the black ones its deep shade. The interface colour is left for what sounds */
-    for (i = 0; i < 2u; i++) {
-        uint32_t hue = cf_lit(cf_pal[(i ? FL_S0 : FL_L0) + 1], 224u);
-        cf_pal[C_KEYW(i)] = cf_mix(cf_mix(fl_pal_rgb[FL_INK], hue, 92u), 0u, 26u);
-        cf_pal[C_KEYB(i)] = cf_mix(hue, 0u, 128u);
-    }
+    /* Keys: one hue for the whole keyboard, that of the panel it stands on: the white ones ivory with much of it, the
+     * black ones its deep shade. The interface colour is left for what sounds */
+    hue = cf_lit(cf_pal[FL_L1], 224u);
+    cf_pal[C_KEYW] = cf_mix(cf_mix(fl_pal_rgb[FL_INK], hue, 92u), 0u, 26u);
+    cf_pal[C_KEYB] = cf_mix(hue, 0u, 128u);
     for (i = 0; i < 8u; i++)
         cf_pal[C_GOLD(i)] = GOLD[i];
     if (t == CF_TH_CONTRAST)

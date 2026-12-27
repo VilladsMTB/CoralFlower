@@ -85,9 +85,8 @@ static struct {
     uint8_t from;                /* the track open was opened there: SAVE goes back to it */
     uint8_t level;               /* the click's LEVEL before SEL silenced it */
     uint8_t kind, pat, trk, lv;  /* what BEAT or Tidy last worked on (LP_*), as lp_was has it; how far it was turned */
-    uint8_t fx_fired, vfrom;     /* FX held did its work; the loop the last variation (pat, LP_VARY) was made of */
+    uint8_t vfrom;               /* the loop the last variation (pat, LP_VARY) was made of */
     uint32_t sum;                /* .. that track as they left it */
-    uint32_t fx_down;            /* when FX went down (0: up) */
     uint32_t lift;               /* when the beat alone was started (cu_beat_lv) */
     uint32_t ran;                /* when RHYTHM started the loop to be heard (0: it did not) */
     uint32_t tap0, tap;          /* the Click: EDIT tapped, the count's first, the last; */
@@ -1251,14 +1250,7 @@ static void sq_song_remove(void)
  * becomes an accent, held again a plain hit. On the song the upper ones are the patterns, the lower ones nothing */
 static uint32_t sq_eaten;                         /* the keys whose press the sequencer took (their release too); a key
                                                   * held as the frame came to the Drums let go in the chord model */
-static uint32_t sq_row(int key)                  /* a key's place in its row, the upper or the lower */
-{
-    uint32_t i = 0;
-    int k;
-    for (k = 0; k < key; k++)
-        i += cf_key_is_upper(k) == cf_key_is_upper(key);
-    return i;
-}
+static uint32_t sq_row(int key) { return (uint32_t)cf_key_place(key); }
 static uint32_t sq_pad(int key)                  /* the drum it strikes */
 {
     static const uint8_t AGAIN[CF_NLOWER - SQ_NLANE] = {0, 1, 3, 4, 2};
@@ -1350,7 +1342,15 @@ static int sq_key(int key, int down)             /* returns 1: the key is the se
     }
     if (sq_pads()) {
         squ.lane = (uint8_t)sq_pad(key);
-        sq_strike(sq_cur(), squ.lane, !upper);
+        if (squ.sel_down && cu.scr == SCR_SEQ) { /* (SEL held: that drum goes out of the loop) */
+            char m[48];
+            squ.cpy = 1;
+            str_cpy(m, sq_lane_name(squ.lane), sizeof m);
+            str_cpy(m + str_len(m), sq_clear_window() ? " cleared:\nhold [REC] to undo" : ":\nnothing to clear", 32);
+            cf_message(m);
+        } else {
+            sq_strike(sq_cur(), squ.lane, !upper);
+        }
     } else if (cu.scr == SCR_SQ && squ.pat == SQ_SONGPG) {
         if (upper && i < SQ_NPAT)
             sq_song_add(i);
@@ -1396,8 +1396,10 @@ static void sq_rec_tap(void)
         cf_post(CFE_SEQ, 5, 0, 0);
         return;
     }
-    if (squ.pat >= SQ_NPAT)
+    if (squ.pat >= SQ_NPAT) {
+        cf_message("[SELECT] a pattern first,\nthen [REC]");
         return;
+    }
     if (cu.scr == SCR_SEQ) {
         lpu.click = 0;
         sq_take(squ.pat, squ.trk);
@@ -2312,7 +2314,7 @@ static void sq_knob_info(int k, cf_knob_t *o)
                 kfmt(o->name, 12, "HUMAN");
                 kint(o->val, cx.human, "%");
                 if (!cx.human)
-                    kfmt(o->val, 14, "Off");
+                    kfmt(o->val, 14, cx.flags & CX_TIDY ? "Tidy" : "Off");
                 o->bar = (int16_t)(cx.human * 255 / 100);
                 break;
             }
@@ -2407,8 +2409,12 @@ static void sq_knob_turn(int k, int d)
                 sq_touch();
                 p->swing = (uint8_t)clampi(p->swing + d * 5, 0, 100);
             }
-        } else if (k == 3 && cu.scr == SCR_SEQ) {   /* playback a little uneven, every loop's (cf_seqp.c sqp_late) */
-            cx.human = (uint8_t)clampi(cx.human + d * 5, 0, 100);
+        } else if (k == 3 && cu.scr == SCR_SEQ) {   /* playback a little uneven, every loop's (cf_seqp.c sqp_late); its
+                                                  * opposite at the left end: every take is tidied as it ends */
+            if (cx.flags & CX_TIDY || (!cx.human && d < 0))
+                cx.flags = (uint8_t)(d < 0 ? cx.flags | CX_TIDY : cx.flags & ~CX_TIDY);
+            else
+                cx.human = (uint8_t)clampi(cx.human + d * 5, 0, 100);
             cf_send_config();
         } else if (k == 2) {                     /* KEY: to the right it follows HOME's, to the left it stays */
             if ((d > 0) != (p->follow != 0))

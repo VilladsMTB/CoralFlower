@@ -168,89 +168,44 @@ static void draw_piano(int x, int y, int lo, int octs, int wk, int h, uint8_t (*
 }
 
 /* ------------------------------------------------- GLOBAL > Display --- */
-/* COLOR: every theme a swatch, this one raised and framed; BACKDROP: the three behind the plant, small, this one
- * framed. Each knob's choices in a row, the one taken marked */
-static void cv_backdrop_thumb(int x, int y, int w, int h, uint32_t bd, int coral, int on)
+/* names in a row, w wide, the one taken (its number in order) in the light */
+static void cv_choices(int x, int y, int w, const char *const *s, const uint8_t *order, int n, uint32_t taken)
 {
-    int i;
-    uint8_t base = coral ? FL_S0 : FL_L0;
-    fb_rect(x, y, w, h, FL_BG);
-    if (bd != FL_BD_NONE)
-        for (i = 0; i < 4; i++)                  /* the sky / the water, darker up */
-            fb_rect(x, y + h * i / 4, w, h / 4 + 1, (uint8_t)(base + (coral ? 3 - i : i)));
-    if (bd == FL_BD_SCENE) {
-        if (!coral) {
-            fb_rect(x + w - 11, y + 4, 4, 4, FL_INK2);         /* the moon */
-            fb_rect(x + w - 10, y + 4, 3, 3, (uint8_t)(base + 0));
-            fb_pset(x + 6, y + 5, (cu.now / 600u) & 1u ? FL_INK : FL_INK3);
-            fb_pset(x + 15, y + 3, FL_INK3);
-            for (i = 0; i < w; i++)                            /* far hills */
-                fb_rect(x + i, y + h - 5 - ((i * 7 / w) & 1) - (i % 9 < 4), 1, 6, FL_BG1);
-        } else {
-            for (i = 0; i < 3; i++) {                          /* soft lights drifting */
-                int bx = x + 6 + (int)((i * 13 + cu.now / 90u) % (uint32_t)(w - 10)), by = y + 5 + i * 5;
-                fb_rect(bx, by, 3, 3, (uint8_t)(base + 3));
-            }
-        }
-    } else if (bd == FL_BD_RIPPLES) {                          /* a ring going out */
-        int r = 3 + (int)(cu.now / 70u % 14u), cx = x + w / 2, cy = y + h - 3, a;
-        for (a = 0; a < 512; a += 24) {
-            int px = cx + (int)((r * fcos_ui(a)) >> 14) * 3 / 2, py = cy - (int)((r * fsin_ui(a)) >> 14);
-            if (px > x && px < x + w - 1 && py > y)
-                fb_pset(px, py, FL_INK3);
-        }
-    } else if (bd != FL_BD_NONE) {                             /* Custom Edition's: its small things, moving */
-        for (i = 0; i < 6; i++) {
-            uint32_t t = cu.now / 60u + (uint32_t)i * 37u;
-            int px = x + 3 + i * (w - 8) / 6, py = y + 2 + (int)(t % (uint32_t)(h - 6)), up = y + h - 4 - (int)(t / 2u % (uint32_t)(h - 6));
-            if (bd == FL_BD_RAIN) {
-                if (coral)
-                    fb_frame(px, up, 3, 3, FL_C(FL_R_SAGE, 1));
-                else
-                    fb_rect(px, py, 1, 4, FL_C(FL_R_SAGE, 1));
-            } else if (bd == FL_BD_GLOW) {
-                int lit = (t / 6u + (uint32_t)i) % 3u != 0u;
-                py = y + 5 + (i * 11) % (h - 11);
-                if (!coral)
-                    fb_rect(px + 2, py, 2, 2, FL_C(FL_R_FIRE, lit ? 0 : 2));
-                else if (i % 2 == 0) {
-                    fb_rbox(px, py, 8, 5, 1, FL_C(FL_R_ORCHID, lit ? 1 : 2));
-                    fb_rect(px + 1, py + 5, 1, 4, FL_C(FL_R_ORCHID, 2));
-                    fb_rect(px + 4, py + 5, 1, 5, FL_C(FL_R_ORCHID, 2));
-                    fb_rect(px + 6, py + 5, 1, 3, FL_C(FL_R_ORCHID, 2));
-                }
-            } else if (bd == FL_BD_DRIFT) {
-                if (coral)
-                    fb_rect(x + 2 + (int)((t / 2u + (uint32_t)i * 9u) % (uint32_t)(w - 5)), y + 4 + (i * 7) % (h - 8), 2, 1, FL_C(FL_R_JADE, 1));
-                else
-                    fb_rect(px + (int)(t / 8u & 1u), y + 2 + (int)(t / 3u % (uint32_t)(h - 5)), 3, 2, FL_C(FL_R_ROSE, i & 1 ? 0 : 1));
-            } else if (bd == FL_BD_SNOW) {
-                fb_rect(px + (int)(t / 9u & 1u), y + 2 + (int)(t / (uint32_t)(coral ? 5 : 3) % (uint32_t)(h - 5)), i & 1 ? 2 : 1, i & 1 ? 2 : 1, FL_C(FL_R_SAGE, i & 1 ? 0 : 1));
-                if (!coral)
-                    fb_rect(x + i * w / 6, y + h - 3 + (i & 1), w / 6 + 1, 3 - (i & 1), FL_C(FL_R_SAGE, 1));
-            } else if (bd == FL_BD_ROCKETS) {
-                static const uint8_t RC[3] = {FL_C(FL_R_GOLD, 1), FL_C(FL_R_ROSE, 1), FL_C(FL_R_SEA, 0)};
-                int b = i % 3, r = (int)((cu.now / 70u + (uint32_t)b * 9u) % 27u), a;
-                for (a = i < 3 ? 0 : 64; r < 9 && a < 1024; a += 128)
-                    fb_pset(x + 11 + b * 15 + (int)((r * fcos_ui(a)) >> 14), y + 9 + (b & 1) * 6 + (int)((r * fsin_ui(a)) >> 14) + r * r / 24, RC[b]);
-            } else if (coral) {
-                int fx = x + 5 + (int)((cu.now / 90u + (uint32_t)i * 7u) % (uint32_t)(w - 8));
-                fb_rect(fx, y + 6 + (i * 5) % (h - 11), 3, 2, FL_C(FL_R_PEACH, 1));
-                fb_pset(fx - 1, y + 6 + (i * 5) % (h - 11), FL_C(FL_R_PEACH, 2));
-            } else {
-                int d = (int)(cu.now / 40u % 60u) - i;
-                fb_pset(px, y + 3 + (i * 7) % (h - 8), FL_INK3);
-                if (d >= 0 && d * 2 / 5 < h - 5 && d < w - 10)
-                    fb_rect(x + 5 + d, y + 3 + d * 2 / 5, 1, 1, i < 2 ? FL_INK : FL_INK2);
-            }
-        }
-    }
-    if (on) {
-        fb_frame(x - 2, y - 2, w + 4, h + 4, C_ACC(1));
-    } else {
-        fb_frame(x - 1, y - 1, w + 2, h + 2, FL_BG2);
+    int i, k = w;
+    for (i = 0; i < n; i++)
+        k -= fb_text_w(&CF_FONT_UI, s[order[i]], 1);
+    for (i = 0; i < n; i++) {
+        int tw = fb_text_w(&CF_FONT_UI, s[order[i]], 1), on = order[i] == taken;
+        if (on)
+            fb_rbox(x - 3, y, tw + 6, 13, 2, C_ACC(1));
+        fb_text(&CF_FONT_UI, x, y, s[order[i]], on ? FL_BG : FL_INK3, 1);
+        x += tw + k / (n - 1);
     }
 }
+
+/* a backdrop as it is, in a frame: painted in the plant's own canvas (these pages are done with it), then half as big, of
+ * four pixels the one that is not sky; wider than that, the ground at its real size */
+static void cv_backdrop(int x, int y, int w, int h, uint32_t bd, int on)
+{
+    static const uint8_t NEAR[4] = {0, 1, FLW, FLW + 1};
+    int i, j, k, big = w > FLW / 2;
+    uint8_t was = flo.backdrop;
+    flo.backdrop = (uint8_t)bd;
+    fl_backdrop(&flo, &fl_cv);
+    flo.backdrop = was;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++) {
+            const uint8_t *p = big ? fl_px + (FLH - h / 2 + j / 2) * FLW + (FLW - w / 2) / 2 + i / 2 :
+                                     fl_px + (FLH / 2 - h + j * 2) * FLW + FLW / 2 - w + i * 2;
+            uint8_t c = *p;
+            for (k = 1; !big && k < 4 && FL_IS_AIR(c); k++)
+                c = p[NEAR[k]];
+            fb_pset(x + i, y + j, c);
+        }
+    fb_frame(x - 1 - on, y - 1 - on, w + 2 + 2 * on, h + 2 + 2 * on, on ? C_ACC(1) : FL_BG2);
+}
+/* THEME: each a swatch; COLOR: the interface colours; BACKDROP: the one taken and its neighbours. Each knob's choices in a
+ * row, the one taken marked */
 static void view_display(int x0)
 {
     int i, y = VIEW_Y;
@@ -277,51 +232,42 @@ static void view_display(int x0)
     }
     y += 15;
     for (i = -1; i <= 1; i++) {                  /* the one taken in the middle, its neighbours on the knob beside it */
-        int w = 52, xx = x0 + 108 - w / 2 + i * (w + 16);
+        int w = 56, xx = x0 + 108 - w / 2 + i * (w + 12);
         uint32_t bd = i ? bd_next(cs.backdrop, i) : cs.backdrop % FL_NBD;
-        cv_backdrop_thumb(xx, y, w, 28, bd, flo.species == FL_SP_CORAL, !i);
-        fb_text_halo(&CF_FONT_UI, xx + w / 2 - fb_text_w(&CF_FONT_UI, CF_BD_NAME[bd], 1) / 2, y + 32, CF_BD_NAME[bd], i ? FL_INK3 : FL_INK, FL_BG, 1);
+        cv_backdrop(xx, y, w, 33, bd, !i);
+        fb_text_halo(&CF_FONT_UI, xx + w / 2 - fb_text_w(&CF_FONT_UI, CF_BD_NAME[bd], 1) / 2, y + 36, CF_BD_NAME[bd], i ? FL_INK3 : FL_INK, FL_BG, 1);
     }
-    draw_chevron(x0 + 2, y + 10, 0, FL_INK2);
-    draw_chevron(x0 + 209, y + 10, 1, FL_INK2);
+    draw_chevron(x0 + 1, y + 13, 0, FL_INK2);
+    draw_chevron(x0 + 210, y + 13, 1, FL_INK2);
 }
 
 /* the plant, 30 high, its blooms in this ramp; in: it breathes in */
-static void cv_plant_thumb(int cx, int y, int coral, uint32_t ramp, int in)
+static void cv_plant_thumb(int cx, int y, uint32_t ramp, int in)
 {
-    uint8_t c = FL_C(ramp, 1);
-    if (!coral) {
-        fb_rect(cx, y + 14, 2, 16, FL_C(FL_R_LIME, 1));
-        fb_rect(cx + 2, y + 21, 4, 2, FL_C(FL_R_LIME, 1));
-        fb_rbox(cx - 4 - in, y + 5 - in, 10 + 2 * in, 10 + 2 * in, 2, c);
-        fb_rect(cx - 1, y + 8, 4, 4, FL_C(FL_R_FIRE, 0));
-    } else {
-        fb_rect(cx - 1, y + 12, 3, 18, c);
-        fb_rect(cx - 8, y + 18, 8, 2, c);
-        fb_rect(cx - 8, y + 9 - in, 2, 10 + in, c);
-        fb_rect(cx + 2, y + 15, 7, 2, c);
-        fb_rect(cx + 8, y + 6 - in, 2, 10 + in, c);
-    }
+    fb_rect(cx, y + 14, 2, 16, FL_C(FL_R_LIME, 1));
+    fb_rect(cx + 2, y + 21, 4, 2, FL_C(FL_R_LIME, 1));
+    fb_rbox(cx - 4 - in, y + 5 - in, 10 + 2 * in, 10 + 2 * in, 2, FL_C(ramp, 1));
+    fb_rect(cx - 1, y + 8, 4, 4, FL_C(FL_R_FIRE, 0));
 }
 
-/* -------------------------------------------------- GLOBAL > Layout --- */
-/* WORLD: the land and the water side by side, each with where its keys have the chord buttons (they are two layouts,
- * not only two pictures); the one played framed. LOCK: said under them, with its short way from anywhere */
-static void view_layout(int x0)
+/* ------------------------------------------------ GLOBAL > Controls --- */
+/* LAYOUT: Top and Side as two keyboards, their chord buttons in the accent, the one played framed; LOCK is said under
+ * them, with its short way from anywhere */
+static void view_controls(int x0)
 {
     int s, k;
     for (s = 0; s < 2; s++) {
-        int x = x0 + 6 + s * 108, y = VIEW_Y, w = 96, on = (cs.chord.algo >= CF_ALG_SIDE) == s, cx = x + w / 2;
+        int x = x0 + 54, y = VIEW_Y - 1 + s * 34, on = (cs.chord.algo >= CF_ALG_SIDE) == s;
         cf_chord_cfg_t g = cs.chord;
         g.algo = (uint8_t)(s ? CF_ALG_SIDE : CF_ALG_TOP);
         g.keys = 0;
-        cv_backdrop_thumb(x, y, w, 30, cs.backdrop % FL_NBD, s, on);
-        cv_plant_thumb(cx, y, s, s ? FL_R_ORCHID : FL_R_ROSE, 0);
-        fb_text_c(&CF_FONT_UI, cx, y + 33, s ? "Water: Side" : "Land: Top", on ? FL_INK : FL_INK3, 1);
-        for (k = 0; k < CF_NKEYS; k++) {         /* its keyboard: the chord buttons in the accent */
+        fb_text_r(&CF_FONT_UI, x - 12, y + 7, s ? "Side" : "Top", on ? FL_INK : FL_INK3, 1);
+        if (on)
+            fb_rframe(x - 4, y - 4, 151, 33, C_ACC(1));
+        for (k = 0; k < CF_NKEYS; k++) {
             int kx, ky, kw, kh, btn = cf_key_role_cfg(&g, k, 0) == CF_ROLE_BUTTON;
             key_box(k, &kx, &ky, &kw, &kh);
-            fb_rect(x + kx * 2 / 5, y + 47 + (ky - Y_KEYS) * 2 / 5, 5, kh * 2 / 5, btn ? C_ACC(on ? 0 : 2) : on ? FL_INK3 : FL_BG3);
+            fb_rbox(x + kx * 3 / 5, y + (ky - Y_KEYS) * 3 / 5, kw * 3 / 5, kh * 3 / 5, 1, btn ? C_ACC(on ? 0 : 2) : on ? FL_INK3 : FL_BG3);
         }
     }
     draw_chip_text_c(VIEW_Y + 68, cs.chord.algo & 1u ? "Lock is on, hold [HOLD]: off" : "Lock is off, hold [HOLD]: on", FL_INK2);
@@ -1498,8 +1444,10 @@ static void view_sel(int x0)
         cv_sel_note[i] = note[i];
     cv_sel_bass = bass_pc < 0 ? 0xFFu : (uint8_t)(48 + bass_pc);
     draw_piano(xk, ky, lo, 3, wk, 26, cv_sel_mark);
-    if (bass_pc >= 0)                            /* the bass, in the low octave */
-        fb_text_c(&CF_FONT_MICRO, piano_cx(xk, lo, wk, 48 + bass_pc), ky + 30, "BASS", C_SEC(1), 1);
+    if (bass_pc >= 0) {                          /* the bass, in the low octave (a line lower with a note's name next to it) */
+        int bx = piano_cx(xk, lo, wk, 48 + bass_pc);
+        fb_text_c(&CF_FONT_MICRO, bx, ky + (piano_cx(xk, lo, wk, note[0]) - bx < 14 ? 37 : 30), "BASS", C_SEC(1), 1);
+    }
     for (i = 0, stag = 0; i < n; i++) {          /* the chord's notes: the degree over, the name under; a note close
                                                   * to the one before steps its labels out of the way */
         int nx = piano_cx(xk, lo, wk, note[i]);
@@ -1775,4 +1723,3 @@ static void view_save(int x0)
         fb_text_r(&CF_FONT_UI, x0 + 208, VIEW_Y + 62, b, FL_INK3, 1);
     }
 }
-

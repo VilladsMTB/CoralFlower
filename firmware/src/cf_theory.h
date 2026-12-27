@@ -105,6 +105,7 @@ int cf_mask_type(uint32_t mask);
 void cf_chord_name(int root_pc, uint32_t mask, int bass_pc, const cf_spell_t *sp, char out[16]);
 /* the compact key-cap label of a form: at most 5 glyphs. Small (raised) digits for added degrees are written as
  * the bytes 0x10..0x19 ('0'..'9' + 0x10 - '0'); everything else is ASCII. "M", "m7", "M\x19" = Madd9. 8 bytes. */
+#define CF_LABEL_SIGN(c) ((c) >= 0x10 && (c) < 0x1C ? "0123456789b#"[(c) - 0x10] : (c))   /* a small sign, as it is written */
 void cf_form_label(const cf_form_t *f, char out[8]);
 
 /* --------------------------------------------------------------- voicing --- */

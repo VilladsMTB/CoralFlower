@@ -3,17 +3,17 @@
 #include "cf_chord.h"
 
 static const uint8_t IS_UPPER_PC[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
+#define UPPER_KEYS 0x0252A52Au                    /* the black ones, bit 0 the lowest key, an F */
 
-int cf_key_is_upper(int key) { return key >= 0 && key < CF_NKEYS && IS_UPPER_PC[(53 + key) % 12]; }
-
-static int cfc_upper_index(int key)
+int cf_key_is_upper(int key) { return key >= 0 && key < CF_NKEYS && (UPPER_KEYS >> key & 1u); }
+int cf_key_place(int key)
 {
-    int k, n = 0;
-    for (k = 0; k < key; k++)
-        n += cf_key_is_upper(k);
+    uint32_t m = (cf_key_is_upper(key) ? UPPER_KEYS : ~UPPER_KEYS) & (key > 0 ? (1u << key) - 1u : 0u);
+    int n = 0;
+    for (; m; m &= m - 1u)
+        n++;
     return n;
 }
-static int cfc_lower_index(int key) { return key - cfc_upper_index(key); }
 
 static int cfc_role(int algo, int key, int *index, int hold)
 {
@@ -21,7 +21,7 @@ static int cfc_role(int algo, int key, int *index, int hold)
     if (key < 0 || key >= CF_NKEYS)
         return CF_ROLE_NONE;
     up = cf_key_is_upper(key);
-    idx = up ? cfc_upper_index(key) : cfc_lower_index(key);
+    idx = cf_key_place(key);
     if (algo == CF_ALG_TOP || algo == CF_ALG_TOP_LOCK) {
         if (index)
             *index = idx;
@@ -147,7 +147,7 @@ void cf_chord_defaults(cf_chord_cfg_t *cfg)
         {CF_T_SUS2, 0, 0, 0}, {CF_T_SUS4, 0, 0, 0}, {CF_T_NONE, CF_A_b7, 0, 0}, {CF_T_NONE, CF_A_9, 0, 0},
     };
     int i;
-    cfg->algo = CF_ALG_TOP_LOCK;                 /* (the first on the ALGORITHM knob: cf_ui.c) */
+    cfg->algo = CF_ALG_TOP_LOCK;                 /* (Side: GLO > Controls, cf_ui.c) */
     cfg->quantize = CF_Q_BASIC;                  /* (a chord button plays its own type on any root; the owner, 2026-10-21:
                                                   * "квантайз я бы на бейсик поставил всё же по-умолчанию", after Full
                                                   * since 2026-10-18) */

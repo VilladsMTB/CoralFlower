@@ -1,10 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* The few libc routines the compiler may call implicitly (struct copies,
- * zeroing). Freestanding: no other libc. */
+ * zeroing). Freestanding: no other libc. Custom Edition: whole words where both ends are aligned alike (the screen's
+ * fills, the patterns' copies), bytes for the rest; forward, as ever, so a copy downwards may overlap. */
+typedef unsigned __attribute__((may_alias)) mem_word_t;
 void *memset(void *d, int c, unsigned n)
 {
     unsigned char *p = d;
+    if (n >= 12u) {
+        unsigned w = (unsigned char)c;
+        w |= w << 8;
+        w |= w << 16;
+        for (; (unsigned long)p & 3u; n--)
+            *p++ = (unsigned char)c;
+        for (; n >= 4u; n -= 4u, p += 4)
+            *(mem_word_t *)p = w;
+    }
     while (n--)
         *p++ = (unsigned char)c;
     return d;
@@ -14,6 +25,12 @@ void *memcpy(void *d, const void *s, unsigned n)
 {
     unsigned char *p = d;
     const unsigned char *q = s;
+    if (n >= 12u && !(((unsigned long)p ^ (unsigned long)q) & 3u)) {
+        for (; (unsigned long)p & 3u; n--)
+            *p++ = *q++;
+        for (; n >= 4u; n -= 4u, p += 4, q += 4)
+            *(mem_word_t *)p = *(const mem_word_t *)q;
+    }
     while (n--)
         *p++ = *q++;
     return d;

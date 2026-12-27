@@ -6,11 +6,12 @@
  *   SELECT      the loop, A..J (OCT+ held: copied there); ALGORITHM the layer: Chords, Bass, Layer, Drums, the Click
  *   PRESETS     the layer's sound, the drums' kit, the click's sound
  *   knobs       VOLUME, SOUND, TEMPO, HUMAN; Drums VOLUME, RHYTHM, SWING, HUMAN; Click LEVEL, SOUND, TEMPO, TIME SIG
- *   FX          Tidy; held, every take is tidied by itself
+ *   FX          Tidy (HUMAN's left end: every take is tidied by itself); held, the live effects (cf_liveui.c)
  *   LFO         a variation, in a free letter
  *   SEL         the layer silent, held it clears; ARP its arpeggiator; EDIT opens it, SAVE there comes back; on the Click
  *               EDIT taps the tempo
- *   OCT         held with a pad (the Drums): it rolls (cf_sequi.c sq_roll) */
+ *   OCT         held with a pad (the Drums): it rolls (cf_sequi.c sq_roll)
+ * On the SEQUENCER and in a track open FX, LFO and ARP do the same with the track there. */
 
 /* what RHYTHM and Tidy work from: the loop as it was before them. Turned on or back they begin there each time, while the
  * layer is as they left it */
@@ -232,7 +233,7 @@ static const char *const LP_TIDIED[3] = {"As you played it", "Tidy: to the neare
 static void lp_tidy(void)                        /* FX tapped */
 {
     uint32_t lv = 1;
-    if (lpu.click || !sq_track_has(sq_cur(), squ.trk)) {
+    if (lp_click() || !sq_track_has(sq_cur(), squ.trk)) {
         cf_message("Nothing to tidy here");
         return;
     }
@@ -314,7 +315,7 @@ static void lp_vary_notes(sq_pat_t *p, uint32_t trk)
 }
 static void lp_vary(void)
 {
-    char m[24];
+    char m[32];
     uint32_t from = squ.pat, to = from, k, t;
     if (!sq_has(from)) {
         cf_message("Nothing to vary yet");
@@ -345,9 +346,11 @@ static void lp_vary(void)
     cf_send_config();
     if (cf_sn.sq_on)
         cf_post(CFE_SEQ, lp_plays(to) ? 7 : 3, to, 0);
-    str_cpy(m, "Loop B: A with a twist", sizeof m);
-    m[5] = (char)('A' + to);
-    m[8] = (char)('A' + from);
+    str_cpy(m, cu.scr == SCR_SEQ ? "Loop " : "Pattern ", sizeof m);
+    t = str_len(m);
+    str_cpy(m + t, "B: A with a twist", sizeof m - t);
+    m[t] = (char)('A' + to);
+    m[t + 3u] = (char)('A' + from);
     cf_message(m);
 }
 
@@ -404,21 +407,35 @@ static void lp_tap(void)
     kint(b, cs.bpm, 0);
     ui_say("Tempo: ", b);
 }
-/* its own buttons (the others: cf_ui.c, as on the SEQUENCER). 1: done here */
+/* the buttons that are the loop's, on LOOP, on the SEQUENCER and in a track (the others: cf_ui.c). 1: done here */
 static int lp_button(uint32_t b)
 {
-    int own = b == B_FX || b == B_LFO || b == B_ARP;
-    if ((own || b == B_EDIT || b == B_SCL) && sq_busy())
+    int click = lp_click(), own = b == B_FX || b == B_LFO || b == B_ARP, lp = cu.scr == SCR_SEQ;
+    if (b == B_FX && !lvu.tap)                   /* (tapped or held: cf_liveui.c lvu_poll) */
         return 1;
+    if (b == B_ENV || (own && squ.pat >= SQ_NPAT)) {   /* (the way to what they are elsewhere) */
+        char m[40];
+        str_cpy(m, "[HOME] first, then [", sizeof m);
+        str_cpy(m + str_len(m), b == B_ENV ? "ENV]" : b == B_FX ? "FX]" : b == B_ARP ? "ARP]" : "LFO]", 6);
+        cf_message(m);
+        return 1;
+    }
+    if ((own || (lp && (b == B_EDIT || b == B_SCL))) && sq_busy())
+        return 1;
+    if (own && b != B_ARP && squ_rec_on()) {     /* (a take in the track open) */
+        cf_message("First [REC]: end the take");
+        return 1;
+    }
     if (b == B_FX) {
-        lpu.fx_down = cu.now ? cu.now : 1u;      /* (tapped or held: lp_poll) */
-        lpu.fx_fired = 0;
-    } else if (b == B_EDIT && lpu.click) {
+        lp_tidy();
+    } else if (b == B_EDIT && click) {
         lp_tap();
     } else if (b == B_LFO) {
         lp_vary();
-    } else if (b == B_ARP && !lpu.click) {
-        if (squ.trk == SQ_CHORDS && !sq_track_has(sq_cur(), SQ_CHORDS)) {   /* (nothing there yet: the keys') */
+    } else if (b == B_ARP) {
+        if (click || squ.trk == SQ_BASS || squ.trk == SQ_DRUMS) {
+            cf_message("[ARP] works on Chords\nand Layer");
+        } else if (lp && squ.trk == SQ_CHORDS && !sq_track_has(sq_cur(), SQ_CHORDS)) {   /* (nothing there yet: the keys') */
             cu.arp_on ^= 1u;
             cf_send_config();
             cf_message(cu.arp_on ? "ARP on" : "ARP off");
@@ -428,7 +445,7 @@ static int lp_button(uint32_t b)
             sq_arp_toggle();
         }
     }
-    return own || (b == B_EDIT && lpu.click);
+    return own || (b == B_EDIT && click);
 }
 static void lp_poll(void)                        /* every frame */
 {
@@ -445,32 +462,21 @@ static void lp_poll(void)                        /* every frame */
         cf_send_config();
     }
     heard = (uint8_t)now;
-    if (!lpu.fx_down)
-        return;
-    if (cu.scr != SCR_SEQ || lpu.fx_fired) {
-        if (cu.scr != SCR_SEQ || !((fm1_in.buttons >> panel.btn[B_FX]) & 1u))
-            lpu.fx_down = 0;
-    } else if (!((fm1_in.buttons >> panel.btn[B_FX]) & 1u)) {
-        lpu.fx_down = 0;
-        lp_tidy();
-    } else if (cu.now - lpu.fx_down >= 600u) {
-        lpu.fx_fired = 1;
-        cx.flags ^= CX_TIDY;
-        cf_message(cx.flags & CX_TIDY ? "Tidy: every take from now" : "Tidy: only when you press");
-    }
 }
 static void cf_led(uint8_t *m, uint32_t id, int on);
 static void lp_leds(uint8_t *lit, uint8_t *mid, uint8_t *dim)   /* what its buttons do now (cf_ui.c cf_leds) */
 {
     const sq_pat_t *p = sq_cur();
-    int has = !lpu.click && sq_track_has(p, squ.trk), tidy = cx.flags & CX_TIDY;
-    if (sqk.on)                                  /* (a take: REC alone) */
+    int click = lp_click(), has = !click && sq_track_has(p, squ.trk), tidy = cx.flags & CX_TIDY;
+    if (sqk.on || squ.pat >= SQ_NPAT)            /* (a take: REC alone) */
         return;
-    cf_led(lpu.click && fm1_ms - lpu.tap < 120u ? lit : mid, panel.btn[B_EDIT], 1);
-    cf_led((lpu.click ? !cf_click_level() : (p->mute >> squ.trk) & 1) ? mid : dim, panel.btn[B_SCL], lpu.click || has);
-    cf_led(tidy ? lit : dim, panel.btn[B_FX], tidy || has);
+    if (cu.scr == SCR_SEQ) {
+        cf_led(click && fm1_ms - lpu.tap < 120u ? lit : mid, panel.btn[B_EDIT], 1);
+        cf_led((click ? !cf_click_level() : (p->mute >> squ.trk) & 1) ? mid : dim, panel.btn[B_SCL], click || has);
+    }
+    cf_led(tidy ? lit : dim, panel.btn[B_FX], 1);
     cf_led(dim, panel.btn[B_LFO], sq_has(squ.pat));
-    cf_led(sq_keys_arp() ? lit : dim, panel.btn[B_ARP], !lpu.click && (squ.trk == SQ_CHORDS || squ.trk == SQ_LAYER));
+    cf_led(sq_keys_arp() ? lit : dim, panel.btn[B_ARP], !click && (squ.trk == SQ_CHORDS || squ.trk == SQ_LAYER));
 }
 
 /* what plays, in a word for the top line (cf_loopv.c draws it): a take and its count-in, a loop, the song, the beat alone;

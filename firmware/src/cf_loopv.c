@@ -219,7 +219,7 @@ static void lpv_rows(const sq_pat_t *p)
             lpv_click(9, y + 2, FL_INK3, mute ? FL_INK3 : C_ACC(0));
         else
             sq_track_icon(9, y + 2, r, r == SQ_DRUMS ? sq_lane_ink(0) : sq_root_ink(r == SQ_BASS ? 7u : r == SQ_LAYER ? 4u : 0u));
-        fb_text(&CF_FONT_UI, 24, y - 1, click ? "Click" : SQ_TRK_NAME[r], mute ? FL_INK3 : sel ? FL_INK : FL_INK2, 1);
+        fb_text(&CF_FONT_UI, 24, y - 1, click ? "Click" : SQ_TRK_NAME[r], sel ? FL_INK : mute ? FL_INK3 : FL_INK2, 1);
         if (rec) {
             if (sqk.rolled || blink)
                 fb_rbox(98, y + 4, 6, 6, 2, C_WARN(1));
@@ -238,7 +238,7 @@ static void lpv_rows(const sq_pat_t *p)
             kint(s, (int)cf_click_level(), "%");
         else
             str_cpy(s, "+", sizeof s);
-        fb_text_r(&CF_FONT_UI, 106, y - 1, s, mute && !click ? C_ACC(1) : has && !mute ? FL_INK2 : FL_INK3, 1);
+        fb_text_r(&CF_FONT_UI, 106, y - 1, s, mute && !click ? C_ACC(1) : (has && !mute) || sel ? FL_INK2 : FL_INK3, 1);
     }
 }
 static const char *lpv_caption(const sq_pat_t *p)
@@ -268,7 +268,7 @@ static void draw_loop(void)
     char t[12];
     fl_backdrop(&flo, &fl_cv);                   /* (the land without its plant: the ring is the flower here) */
     draw_plant(Y_VIEW);
-    fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);
+    fb_veil(Y_VIEW, H_VIEW, FL_BG);
     sqv_update(p);
     lpv_clock(p);
     str_cpy(t, squ.ocpy ? "A to A" : "Loop A", sizeof t);

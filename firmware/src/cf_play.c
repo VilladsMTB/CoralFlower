@@ -81,7 +81,8 @@ static struct { uint8_t on; uint32_t g24, gen; } cf_grid;
 static uint32_t cf_now_ms, cf_ms_rem;                /* the engine clock: audio samples -> ms (cf_out.c) */
 static cf_chord_t cfc;                               /* the chord model: the ISR's */
 static cf_chord_cfg_t cfc_shadow;                    /* the UI's copy; CFE_CONFIG takes it (IRQ off while written) */
-static cf_play_cfg_t cfp_cfg = {0, 0, 100, 1, 0, 0, 1, 0, 1, 0, 0, CF_ARP_DEFAULT, 120, CF_LOOP_DEFAULT, 0};
+static cf_play_cfg_t cfp_cfg = {.vel = 100, .bass_on = 1, .midi_out = 1, .ch_bass = 1, .arp = CF_ARP_DEFAULT, .bpm = 120,
+                                .loop = CF_LOOP_DEFAULT};
 static uint8_t cfp_cp;                               /* the part the keys' chords sound on now (cfp_cfg.cpart, taken
                                                      * at a CFE_CONFIG with the notes let go) */
 static uint8_t cfp_bo;                               /* .. the bass alone (cfp_cfg.bass_only, taken likewise) */

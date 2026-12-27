@@ -25,13 +25,14 @@ static void pv_pot(int cx, int on, int here)     /* 11 wide, on the sill */
             fb_pset(cx - 5 + i, PV_SILL - 9 + j, here ? C_ACC(s) : on ? FL_C(FL_R_COPPER, s + 1) : s ? FL_BG2 : FL_BG3);
         }
 }
-static int pv_flower(int px, uint32_t i, int g, int here)   /* pot i's, grown g of 256; its head's middle row */
+/* a flower h tall on its stem from px, y, the i-th of them (each sways in its own time); its head n x n, z pixels to one of
+ * its (0: none yet). Its head's middle row */
+static int pv_stem(int px, int y, uint32_t i, int h, int n, int z, uint32_t hue, int kind)
 {
-    const pre_ix_t *x = &pre.ix[i];
-    int up = here ? 40 : 14 + x->hue % 4 * 6, h = (up * g >> 8) & ~1, n = here ? 7 : 5, z = g > 150 ? 2 : 1, y = PV_SILL - 9, j;
-    int bow = fl_fsin((int)(cu.now >> 3) + (int)i * 157) * (here ? 6 : 3) / 16384, top = px;
+    int bow = fl_fsin((int)(cu.now >> 3) + (int)i * 157) * (n > 5 ? 6 : 3) / 16384, top = px, j;
+    h &= ~1;
     for (j = 0; j < h; j += 2) {
-        top = px + bow * j / up;
+        top = px + bow * j / h;
         fb_rect(top - 1, y - j - 2, 2, 2, FL_C(FL_R_LIME, j < 6 ? 2 : 1));
         if (j % 12 == 6 && j + 6 < h) {          /* a leaf on this side, then on that */
             int s = j % 24 == 6 ? 1 : -1;
@@ -40,9 +41,14 @@ static int pv_flower(int px, uint32_t i, int g, int here)   /* pot i's, grown g 
         }
     }
     y -= h + n * z / 2;
-    if (g > 60)
-        sq_sprite_z(top - n * z / 2, y - n * z / 2, sq_head(x->kind, here), n, n, sq_root_ink(x->hue), z);
+    if (z)
+        sq_sprite_z(top - n * z / 2, y - n * z / 2, sq_head(kind, n > 5), n, n, sq_root_ink(hue), z);
     return y;
+}
+static int pv_flower(int px, uint32_t i, int g, int here)   /* pot i's, grown g of 256 */
+{
+    const pre_ix_t *x = &pre.ix[i];
+    return pv_stem(px, PV_SILL - 9, i, (here ? 40 : 14 + x->hue % 4 * 6) * g >> 8, here ? 7 : 5, g > 150 ? 2 : g > 60, x->hue, x->kind);
 }
 static void pv_petals(int x, int y, uint32_t ms, uint32_t hue)   /* they fly off as it opens, and fall */
 {
@@ -64,7 +70,7 @@ static void draw_presets(void)
     char b[16];
     fl_backdrop(&flo, &fl_cv);
     draw_plant(Y_VIEW);
-    fb_veil(0, Y_VIEW, FB_W, H_VIEW, FL_BG);
+    fb_veil(Y_VIEW, H_VIEW, FL_BG);
     /* the one last touched: its sound's name, how it plays; none yet: what this is */
     if (cx.preset || pre.used || pre.back) {
         draw_head(x->on ? x->name : held ? "New" : "Empty");

@@ -274,9 +274,27 @@ static void cf_env_set_val(uint32_t part, int k, uint32_t val)
 /* ENV linked (chord + bass): the bass's envelope is the chord's, as near as its engine can make it */
 static void cf_env_follow(void)
 {
+    static const uint8_t K[4] = {2, 0, 1, 3};              /* (the sustain first: how long a decay takes is the way down to it) */
+    int i;
+    for (i = 0; i < 4; i++)
+        cf_env_set_val(CF_PART_BASS, K[i], cf_env_val(CF_PART_CHORD, K[i]));
+}
+
+/* .. and parted again: what the bass followed is its own now, kept with its sound (it was lost at the next power-on) */
+static void cf_edited(uint32_t part);                      /* cf_ui.c */
+static void cf_env_part(void)
+{
+    if (cs.env_link)
+        cf_edited(CF_PART_BASS);
+    cs.env_link = 0;
+}
+static uint32_t cf_env_sum(void)                           /* the bass's envelope as one number: has it changed? */
+{
+    uint32_t h = 0;
     int k;
     for (k = 0; k < 4; k++)
-        cf_env_set_val(CF_PART_BASS, k, cf_env_val(CF_PART_CHORD, k));
+        h = h * 31u + cf_env_val(CF_PART_BASS, k);
+    return h;
 }
 
 /* ----------------------------------------------------------------- EDIT --- */

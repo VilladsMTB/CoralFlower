@@ -3,9 +3,11 @@
  *
  * 240 x 240 bytes, one palette index a pixel, in the POOL room gfx.c's canvas had (the two are never used at the
  * same time: gfx.c draws only the crash, update and SAFE MODE screens, after which CoralFlower's UI does not run).
- * Every frame the screens draw the whole picture; cf_present() hashes it in 16 x 16 tiles and sends only the tiles
+ * Every frame the screens draw the whole picture; cf_present() hashes it in 8 x 8 tiles and sends only the tiles
  * that changed, as RGB565 through two DMA buffers (one converts while the other goes out). The panel's SPI link
  * moves a full screen in ~77 ms; the plant animates its own region and the rest costs nothing while it stays still.
+ * (Custom Edition: the tiles were 16 x 16. A thin moving line fills few of its tile's pixels: a quarter less to send
+ * on the DRONE, half as much on HOME, for a window of ~10 us more a run.)
  * A palette change (a colour theme) resends everything.
  *
  * Drawing: rectangles, lines, pixel-font text at 1x or 2x, and the flora canvas blown up 2x. No blending: the
@@ -15,21 +17,21 @@
 
 #define FB_W 240
 #define FB_H 240
-#define FB_TS 16
-#define FB_TX (FB_W / FB_TS)
+#define FB_TS 8
+#define FB_TX (FB_W / FB_TS)                      /* (30: a row's changed tiles are the bits of a word) */
 #define FB_TY (FB_H / FB_TS)
 #define FB_PAL 128                                /* (0..63 the picture, on from there the themes' swatches) */
 #define FB_LIT 128                                /* a pixel | this: as a firefly lights it in the dark (cf_state.h) */
 
 _Static_assert(sizeof(cv_px) >= FB_W * FB_H, "cf_fb: the framebuffer lives in gfx.c's canvas (CV_ROWS 120)");
 #define fb ((uint8_t *)cv_px)
+typedef uint32_t __attribute__((may_alias)) fb_quad_t;   /* four pixels of it, from a column that is a multiple of 4; */
+typedef uint16_t __attribute__((may_alias)) fb_pair_t;   /* .. two, from an even one */
 
 static uint16_t fb_lut[FB_PAL + FB_LIT] __attribute__((section(".ble_bss"), aligned(4)));   /* index -> RGB565, byte-
                                                   * swapped as the panel takes it */
-static uint32_t fb_hash[FB_TX * FB_TY];
-#define FB_RUN 8                                  /* tiles a blit sends at most: a full row goes as 8 + 7 (0.7.2-rc41:
-                                                   * half the buffers, 7 KB of the pool for Bluetooth's) */
-static uint16_t fb_dma[2][FB_RUN * FB_TS * FB_TS] __attribute__((section(".pool")));
+static uint32_t fb_hash[FB_TX * FB_TY] __attribute__((section(".pool")));
+static uint16_t fb_dma[2][FB_W * FB_TS] __attribute__((section(".pool"), aligned(4)));   /* (a whole row of tiles each) */
 static uint8_t fb_full = 1;                       /* resend every tile at the next present */
 static uint32_t fb_tiles_sent;                    /* diagnostics: tiles sent since power-on */
 static int16_t fb_cx0, fb_cy0, fb_cx1 = FB_W, fb_cy1 = FB_H;   /* the clip rectangle */
@@ -75,10 +77,15 @@ static void fb_rect(int x, int y, int w, int h, uint8_t c)
         x1 = fb_cx1;
     if (y1 > fb_cy1)
         y1 = fb_cy1;
-    for (j = y; j < y1; j++) {
-        uint8_t *p = fb + j * FB_W;
-        for (i = x; i < x1; i++)
-            p[i] = c;
+    if (x >= x1)
+        return;
+    for (j = y, w = x1 - x; j < y1; j++) {
+        uint8_t *p = fb + j * FB_W + x;
+        if (w > 15)
+            memset(p, c, (unsigned)w);           /* (by words: libc.c) */
+        else
+            for (i = 0; i < w; i++)
+                p[i] = c;
     }
 }
 static void fb_fill(uint8_t c) { fb_rect(0, 0, FB_W, FB_H, c); }
@@ -134,23 +141,20 @@ static void fb_line(int x0, int y0, int x1, int y1, uint8_t c)
         }
     }
 }
-/* a checkered (50 %) rectangle: a dithered shade over what is there */
-static void fb_checker(int x, int y, int w, int h, uint8_t c)
+/* three pixels in four of h lines from y to c: a dimming of what is there */
+static void fb_veil(int y, int h, uint8_t c)
 {
-    int i, j;
-    for (j = y; j < y + h; j++)
-        for (i = x + ((j ^ x) & 1); i < x + w; i += 2)
-            fb_pset(i, j, c);
-}
-
-/* three pixels in four of the area to c (a deeper dimming than fb_checker's half) */
-static void fb_veil(int x, int y, int w, int h, uint8_t c)
-{
-    int i, j;
-    for (j = y; j < y + h; j++)
-        for (i = x; i < x + w; i++)
-            if ((i | j) & 1)
-                fb_pset(i, j, c);
+    fb_quad_t *p;
+    int i;
+    for (; h > 0; h--, y++) {
+        if (y & 1) {
+            fb_hline(0, y, FB_W, c);
+            continue;
+        }
+        p = (fb_quad_t *)(fb + y * FB_W);
+        for (i = 0; i < FB_W / 4; i++)
+            p[i] = (p[i] & 0x00FF00FFu) | (uint32_t)c << 8 | (uint32_t)c << 24;
+    }
 }
 
 /* ------------------------------------------------------------------ text --- */
@@ -165,6 +169,19 @@ static int fb_glyph(const cf_font_t *f, uint8_t ch, int x, int y, uint8_t c, int
         return 0;
     }
     b = f->bits + g->off;
+    if (s <= 2 && x >= fb_cx0 && y >= fb_cy0 && x + 8 * s <= fb_cx1 && y + f->h * s <= fb_cy1) {   /* (all of it in sight) */
+        uint8_t *p = fb + y * FB_W + x, *q;
+        for (r = 0; r < f->h; r++, p += s * FB_W) {
+            uint32_t row = b[r];
+            for (q = p; row; row = row << 1 & 0xFFu, q += s)
+                if (row & 0x80u) {
+                    q[0] = c;
+                    if (s > 1)
+                        q[1] = q[FB_W] = q[FB_W + 1] = c;
+                }
+        }
+        return adv * s;
+    }
     for (r = 0; r < f->h; r++) {
         uint8_t row = b[r];
         for (i = 0; row; i++, row = (uint8_t)(row << 1))
@@ -206,14 +223,27 @@ static int fb_text_r(const cf_font_t *f, int xr, int y, const char *s, uint8_t c
 {
     return fb_text(f, xr - fb_text_w(f, s, scale), y, s, c, scale);
 }
-/* text with a one-pixel halo (readable over the plant) */
+/* text with a one-pixel halo (readable over the plant): first the halo of it all, each run of a row a pixel wider on
+ * every side, then the text */
 static int fb_text_halo(const cf_font_t *f, int x, int y, const char *s, uint8_t c, uint8_t halo, int scale)
 {
-    int dx, dy;
-    for (dy = -1; dy <= 1; dy++)
-        for (dx = -1; dx <= 1; dx++)
-            if (dx || dy)
-                fb_text(f, x + dx, y + dy, s, halo, scale);
+    const char *t;
+    int at = x, r, i, j;
+    for (t = s; *t; t++) {
+        const cf_glyph_t *g = &f->g[(uint8_t)*t];
+        if (!g->adv && *t >= 'a' && *t <= 'z')
+            g = &f->g[(uint8_t)*t - 32];
+        for (r = 0; g->adv && r < f->h; r++) {
+            uint32_t row = f->bits[g->off + r];
+            for (i = 0; i < 8; i = j + 1) {
+                for (j = i; row << j & 0x80u; j++)
+                    ;
+                if (j > i)
+                    fb_rect(at + i * scale - 1, y + r * scale - 1, (j - i) * scale + 2, scale + 2, halo);
+            }
+        }
+        at += g->adv * scale;
+    }
     return fb_text(f, x, y, s, c, scale);
 }
 
@@ -234,43 +264,31 @@ static void fb_signs(const char *in, char *b, uint32_t n)
 }
 
 /* ------------------------------------------------------------ the plant --- */
-/* the flora canvas (w x h indices) at 2x into the framebuffer at (x, y) */
-static void fb_blit2x(int x, int y, const uint8_t *src, int w, int h)
+/* the flora canvas (w x h indices, FB_W / 2 wide) at 2x into the framebuffer from line y */
+static void fb_blit2x(int y, const uint8_t *src, int h)
 {
+    fb_quad_t *d = (fb_quad_t *)(fb + y * FB_W);
     int i, j;
-    for (j = 0; j < h; j++) {
-        int yy = y + 2 * j;
-        const uint8_t *s = src + j * w;
-        uint8_t *d0, *d1;
-        if (yy < fb_cy0 || yy + 1 >= fb_cy1)
-            continue;
-        d0 = fb + yy * FB_W;
-        d1 = d0 + FB_W;
-        for (i = 0; i < w; i++) {
-            int xx = x + 2 * i;
-            if (xx >= fb_cx0 && xx + 1 < fb_cx1) {
-                d0[xx] = d0[xx + 1] = d1[xx] = d1[xx + 1] = s[i];
-            }
+    for (j = 0; j < h; j++, d += FB_W / 4)
+        for (i = 0; i < FB_W / 4; i++, d++, src += 2) {
+            uint32_t v = src[0] | (uint32_t)src[1] << 16;
+            d[0] = d[FB_W / 4] = v | v << 8;
         }
-    }
 }
 
 /* ------------------------------------------------------------- present --- */
-static uint32_t fb_tile_hash(int tx, int ty)
+static uint32_t fb_tile_hash(const uint8_t *p)
 {
-    const uint8_t *p = fb + ty * FB_TS * FB_W + tx * FB_TS;
+    const fb_quad_t *q = (const fb_quad_t *)p;
     uint32_t h = 2166136261u;
-    int r, k;
-    for (r = 0; r < FB_TS; r++, p += FB_W) {
-        const uint8_t *q = p;
-        for (k = 0; k < FB_TS; k += 4, q += 4) {
-            uint32_t w = (uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24;
-            /* (the rotation brings each word's high byte down: with the multiply alone a change there only ever
-             * reached the hash's top byte, where two rows' changes could cancel, and a tile's right column was then
-             * not sent: a stale line on the panel) */
-            h = (h ^ w) * 16777619u;
-            h = h << 13 | h >> 19;
-        }
+    int r;
+    for (r = 0; r < FB_TS; r++, q += FB_W / 4) {
+        /* (the shift brings each word's high byte down: with the multiply alone a change there only ever reached the
+         * hash's top byte, where two rows' changes could cancel, and a tile's right column was then not sent: a stale
+         * line on the panel) */
+        h = (h ^ q[0]) * 16777619u;
+        h = (h ^ h >> 15 ^ q[1]) * 16777619u;
+        h ^= h >> 15;
     }
     return h;
 }
@@ -280,49 +298,42 @@ static void cf_present(void)
     int tx, ty, which = 0;
     CFR_COMPOSE_END();
     for (ty = 0; ty < FB_TY; ty++) {
-        uint16_t dirty = 0;
+        const uint8_t *row = fb + ty * FB_TS * FB_W;
+        uint32_t *was = &fb_hash[ty * FB_TX], dirty = 0;
 #if CF_EVENT_DIAG
-        uint16_t changed = 0;
+        uint32_t changed = 0;
 #endif
         for (tx = 0; tx < FB_TX; tx++) {
-            uint32_t h = fb_tile_hash(tx, ty);
+            uint32_t h = fb_tile_hash(row + tx * FB_TS);
 #if CF_EVENT_DIAG
             /* Strictly inside HOME's flora: rows16..143. No keycap/popup
              * refresh counted as animation, and no second pixel-hash pass. */
-            if (ty >= 1 && ty < 9 && h != fb_hash[ty * FB_TX + tx])
-                changed |= (uint16_t)(1u << tx);
+            if (ty >= 16 / FB_TS && ty < 144 / FB_TS && h != was[tx])
+                changed |= 1u << tx;
 #endif
-            if (fb_full || h != fb_hash[ty * FB_TX + tx]) {
-                fb_hash[ty * FB_TX + tx] = h;
-                dirty |= (uint16_t)(1u << tx);
+            if (fb_full || h != was[tx]) {
+                was[tx] = h;
+                dirty |= 1u << tx;
             }
         }
-        tx = 0;
-        while (dirty && tx < FB_TX) {
-            int t0, t1, x0, w, r, i;
-            uint16_t *d;
-            if (!((dirty >> tx) & 1u)) {
-                tx++;
+        for (tx = 0; dirty >> tx; tx++) {
+            int t0 = tx, w, r, i;
+            const uint8_t *s = row + tx * FB_TS;
+            uint16_t *d = fb_dma[which];
+            if (!(dirty >> tx & 1u))
                 continue;
-            }
-            t0 = tx;
-            while (tx < FB_TX && ((dirty >> tx) & 1u) && tx - t0 < FB_RUN)
+            while (dirty >> tx & 1u)             /* (up to the first tile that stays as it is) */
                 tx++;
-            t1 = tx;
-            x0 = t0 * FB_TS;
-            w = (t1 - t0) * FB_TS;
-            d = fb_dma[which];
-            which ^= 1;
-            for (r = 0; r < FB_TS; r++) {
-                const uint8_t *s = fb + (ty * FB_TS + r) * FB_W + x0;
+            w = (tx - t0) * FB_TS;
+            for (r = 0; r < FB_TS; r++, s += FB_W - w)
                 for (i = 0; i < w; i++)
-                    *d++ = fb_lut[s[i]];
-            }
-            lcd_blit((uint32_t)x0, (uint32_t)(ty * FB_TS), (uint32_t)w, FB_TS, fb_dma[which ^ 1]);
+                    *d++ = fb_lut[*s++];
+            lcd_blit((uint32_t)(t0 * FB_TS), (uint32_t)(ty * FB_TS), (uint32_t)w, FB_TS, fb_dma[which]);
+            which ^= 1;
 #if CF_EVENT_DIAG
-            if (changed & (((1u << (t1 - t0)) - 1u) << t0)) CFR_SUBMITTED();
+            if (changed & (((1u << (tx - t0)) - 1u) << t0)) CFR_SUBMITTED();
 #endif
-            fb_tiles_sent += (uint32_t)(t1 - t0);
+            fb_tiles_sent += (uint32_t)(tx - t0);
         }
         if (dirty)
             CF_PUMP();

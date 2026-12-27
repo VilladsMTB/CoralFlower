@@ -96,10 +96,11 @@ int cf_chord_key(cf_chord_t *c, int key, int down);
 /* every key up, every latch cleared */
 void cf_chord_reset(cf_chord_t *c);
 
-/* what a key is in an algorithm: CF_ROLE_*; *index = the button index, or the root's position */
+/* what a key is in a layout: CF_ROLE_*; *index = the button index, or the root's position */
 int cf_key_role(int algo, int key, int *index);
 int cf_key_role_cfg(const cf_chord_cfg_t *cfg, int key, int *index);
 int cf_key_is_upper(int key);
+int cf_key_place(int key);                       /* its place in its row, the upper or the lower one, from 0 */
 /* the root note key plays under cfg (whatever the buttons), -1 when it is a button */
 int cf_key_root_note(const cf_chord_cfg_t *cfg, int key);
 /* the form a button holds (Off: type CF_T_NONE with add 0xFFFF) */

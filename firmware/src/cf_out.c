@@ -229,7 +229,9 @@ static void cf_restrike(uint32_t part)
 }
 
 /* fx.c's, between two rendered blocks (after cr_audio_block): the releases asked for, the engine switches. A MIDI in
- * queue that overflowed (a lost note-off) is dropped and every part released: no stuck note */
+ * queue that overflowed (a lost note-off) is dropped and every part released, the keys an outside keyboard holds too:
+ * no stuck note */
+static void cf_midi_source_release(uint32_t source);
 static void events_block(uint32_t n)
 {
     uint32_t i, pr = panic_req;
@@ -238,6 +240,8 @@ static void events_block(uint32_t n)
     if (midi_in_overflow) {
         mi_r = mi_w;
         pr |= (1u << NTRK) - 1u;
+        for (i = 1; i <= 3u; i++)
+            cf_midi_source_release(i);
         RING_PUBLISH();
         midi_in_overflow = 0;
     }
@@ -523,20 +527,28 @@ static void cf_click_mix(int32_t *out, uint32_t n)
 /* ------------------------------------------------------------- MIDI in --- */
 /* ISR -> UI: the notes an outside keyboard plays when NOTES IN is not Direct (the UI makes them the FM-1's keys, or
  * roots: cf_ui.c cf_ui_pump). One producer (the audio ISR), one consumer (the main loop); a full queue drops a note-on
- * (its note-off then finds nothing down) */
+ * (its note-off then finds nothing down), and at a note-off that finds no room all this source holds goes up: none is
+ * lost */
 #define CF_XQ 64u                                /* a power of two */
 static uint16_t cf_xq[CF_XQ];                    /* note | down << 7 | source << 8 */
 static uint32_t cf_xq_ms[CF_XQ];                 /* when it came (fm1_ms) */
 static volatile uint32_t cf_xq_w, cf_xq_r;
 static volatile uint32_t cf_xlost_w[3];
 static volatile uint8_t cf_xlost;
+static void cf_xq_lose(uint32_t source)          /* all it holds goes up, what it sent until now is void */
+{
+    cf_xlost_w[source - 1u] = cf_xq_w;
+    RING_PUBLISH();
+    cf_xlost |= (uint8_t)cf_midi_source_bit(source);
+}
 static void cf_xq_put(uint32_t note, uint32_t down, uint32_t ms, uint32_t source)
 {
     uint32_t w = cf_xq_w;
-    if (w - cf_xq_r >= CF_XQ && down)
+    if (w - cf_xq_r >= CF_XQ) {
+        if (!down)
+            cf_xq_lose(source);
         return;
-    if (w - cf_xq_r >= CF_XQ)
-        cf_xq_r++;                               /* (a note-off never lost: the oldest goes) */
+    }
     cf_xq[w % CF_XQ] = (uint16_t)(note | (down ? 0x80u : 0u) | (cf_midi_source_bit(source) << 8));
     cf_xq_ms[w % CF_XQ] = ms;
     RING_PUBLISH();
@@ -575,9 +587,7 @@ static void cf_midi_source_release(uint32_t source)
     }
     /* A boundary per source: two detachments before a UI frame must not
      * discard new notes received between them from the surviving source. */
-    cf_xlost_w[source - 1u] = cf_xq_w;
-    RING_PUBLISH();
-    cf_xlost |= (uint8_t)bit;
+    cf_xq_lose(source);
 }
 
 static int cf_midi_note_source(uint32_t p, uint32_t status, uint32_t n, uint32_t vel, uint32_t source)

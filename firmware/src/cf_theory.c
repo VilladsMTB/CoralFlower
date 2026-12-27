@@ -410,90 +410,61 @@ bass:
     (void)k;
 }
 
-/* small digits: '0'..'9' -> 0x10..0x19 */
-static int put_small(char *o, int k, int cap, const char *s)
+/* a chord button's name for its key, which has room for one sign and two small ones after it: so the highest degree stands for
+ * those under it, as in any chord symbol (13 has the 7 and the 9 in it). 0x10..0x19 are small digits, 0x1A a small flat, 0x1B
+ * a small sharp; a digit after a letter is small as well (cf_draw.c draw_button_name). With a seventh and no other letter
+ * the number is the name (9, 13), and what is altered stands after a 7; a sus chord with a seventh is spelled out (7s4, 13s) */
+static int put_big(char *o, int k, const char *x)          /* the small signs of x big; of 7 and 9 the 9 */
 {
-    while (*s && k < cap - 1) {
-        char c = *s++;
-        o[k++] = (c >= '0' && c <= '9') ? (char)(c - '0' + 0x10) : c;
-    }
+    if (x[0] == '7' && x[1])
+        x++;
+    for (; *x; x++)
+        o[k++] = CF_LABEL_SIGN(*x);
     o[k] = 0;
     return k;
 }
-
 void cf_form_label(const cf_form_t *f, char out[8])
 {
-    int k = 0, t = f->type;
-    uint16_t a = f->add;
-    out[0] = 0;
-    switch (t) {
-    case CF_T_MAJ:
+    static const char TYPE[CF_NTYPES] = {'M', 'M', 'm', '\xB0', '+', 's', 's', '5'};
+    uint32_t t = f->type, a = f->add, seven = a & (CF_A_b7 | CF_A_7), alt = a & (CF_A_b9 | CF_A_s9);
+    int k = 0, sus = t == CF_T_SUS2 || t == CF_T_SUS4;
+    char s = t == CF_T_SUS2 ? '2' : '4';
+    const char *x = a & CF_A_b9 ? "\x1A\x19" : a & CF_A_s9 ? "\x1B\x19" : a & CF_A_13 ? "\x11\x13" : a & CF_A_11 ? "\x11\x11" :
+                    a & CF_A_6 ? (a & CF_A_9 ? "\x16\x19" : "\x16") : a & CF_A_9 ? (seven ? "7\x19" : "\x19") : seven ? "7" :
+                    a & CF_A_bb7 ? (t == CF_T_DIM ? "7" : "\x16") : a & CF_A_2 ? "\x12" : a & CF_A_4 ? "\x14" : "";
+    if (a & CF_A_s11) {                          /* (it says enough) */
+        put(out, 0, 8, "#11");
+    } else if (sus && seven) {
         if (a & CF_A_7)
-            k = put(out, k, 8, "M7");
-        else if (a & CF_A_b7)
-            k = put(out, k, 8, "7");
+            out[k++] = 'M';
         else
-            k = put(out, k, 8, "M");
-        break;
-    case CF_T_MIN:
-        k = put(out, k, 8, (a & CF_A_7) ? "mM7" : (a & CF_A_b7) ? "m7" : "m");
-        break;
-    case CF_T_DIM:
-        k = put(out, k, 8, (a & CF_A_bb7) ? "\xB0" "7" : (a & CF_A_b7) ? "\xF8" : "\xB0");
-        break;
-    case CF_T_AUG:
-        k = put(out, k, 8, (a & (CF_A_b7 | CF_A_7)) ? "+7" : "+");
-        break;
-    case CF_T_SUS2:
-    case CF_T_SUS4:
-        if (a & (CF_A_b7 | CF_A_7))
-            k = put(out, k, 8, (a & CF_A_7) ? "M7" : "7");
-        k = put(out, k, 8, t == CF_T_SUS2 ? "s2" : "s4");
-        break;
-    case CF_T_POWER:
-        k = put(out, k, 8, "5");
-        break;
-    default: /* NONE: the added degrees are the label, full size */
-        if (a & CF_A_7)
-            k = put(out, k, 8, "M7");
-        else if (a & CF_A_b7)
-            k = put(out, k, 8, "7");
-        if (a & CF_A_6)
-            k = put(out, k, 8, "6");
-        if (a & CF_A_9)
-            k = put(out, k, 8, "9");
-        if (a & CF_A_11)
-            k = put(out, k, 8, "11");
-        if (a & CF_A_13)
-            k = put(out, k, 8, "13");
-        if (a & CF_A_2)
-            k = put(out, k, 8, "2");
-        if (a & CF_A_4)
-            k = put(out, k, 8, "4");
-        if (!k)
-            k = put(out, k, 8, "1");
-        return;
+            k = put_big(out, k, x);
+        out[k++] = 's';
+        if (k < 3)
+            out[k++] = s;
+        out[k] = 0;
+    } else if (t <= CF_T_MAJ && (a & CF_A_b7)) {
+        if (alt || ((a & CF_A_11) && !(a & CF_A_9)))
+            put(out, put(out, 0, 8, "7"), 8, x);
+        else
+            put_big(out, 0, x);
+    } else if (t == CF_T_NONE && !seven) {       /* the added degrees alone */
+        put_big(out, 0, *x ? x : "1");
+    } else {
+        out[k++] = t == CF_T_DIM && (a & CF_A_b7) ? '\xF8' : TYPE[t];
+        if (t == CF_T_MIN && (a & CF_A_7) && *x == '7') {
+            out[k++] = 'M';
+            put_big(out, k, x);
+            return;
+        }
+        if (sus && !(x[0] && x[1]))
+            out[k++] = s;
+        if (*x == '7' && t == CF_T_DIM && !(a & CF_A_bb7))
+            x++;
+        for (; *x; x++)
+            out[k++] = *x == '7' && t == CF_T_POWER ? 0x17 : *x;
+        out[k] = 0;
     }
-    /* added degrees as small digits */
-    if (a & CF_A_6)
-        k = put_small(out, k, 8, "6");
-    if (a & CF_A_b9)
-        k = put_small(out, k, 8, "b9");
-    if (a & CF_A_9)
-        k = put_small(out, k, 8, "9");
-    if (a & CF_A_s9)
-        k = put_small(out, k, 8, "#9");
-    if (a & CF_A_11)
-        k = put_small(out, k, 8, "11");
-    if (a & CF_A_s11)
-        k = put_small(out, k, 8, "#11");
-    if (a & CF_A_13)
-        k = put_small(out, k, 8, "13");
-    if (a & CF_A_2)
-        k = put_small(out, k, 8, "2");
-    if (a & CF_A_4)
-        k = put_small(out, k, 8, "4");
-    (void)k;
 }
 
 /* --------------------------------------------------------------- voicing --- */
