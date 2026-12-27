@@ -772,6 +772,7 @@ async function readyPage(dev, opts = {}) {
      "Restore on 0.3: the rest restored, the patterns kept in the file and named once as not used");
   ok(objectNames([50, 6, 51, 55]) === "CoralFlower patterns and song, user sounds 1-16", "objectNames: each name once, in order");
   ok(objectNames([57, 30, 56, 58]) === "CoralFlower unsaved sound edits, CoralFlower settings", "objectNames: the three sounds' edits named once (0.4.2)");
+  ok(objectNames([69, 70, 76]) === "CoralFlower presets", "objectNames: the presets named once (Custom Edition)");
 }
 
 // the return to the official V15 (validateStockPackage stands in for the real file, which is not in the repo)
