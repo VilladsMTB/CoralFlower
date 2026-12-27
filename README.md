@@ -115,12 +115,13 @@ SELECT turns the knobs' pages:
   it. **Sleep** gets softer and slower and is silent after twenty minutes.
 - What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often over
   a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
-- The rings open like a flower round the plant, behind it and in front of its stem, with five to eight petals: a new chord
-  folds them up and opens them with others, in other colours. Every stroke runs out through them and off the screen.
+- The rings open like a flower round the plant, an oval seen a little from above, as Saturn's are: they go behind it and
+  come round in front of its stem, with five to eight petals. A new chord folds them up and opens them with others, in other
+  colours. Every stroke runs out through them and off the screen.
 - The garden stands in the dark behind them until the music gets to it. A quiet drone grows about half of it, in cool
   colours; strokes, melodies and what you play bring more flowers, wind and butterflies, and warmer colours.
-- Leave it alone for seven seconds and the picture grows over the screen; touch anything and the keys are back (VIEW turns that
-  off). Press HOME and it rings on, so you can play over it: the keys whose notes it holds have their letters in its
+- Leave it alone for seven seconds and the picture grows over the screen, with the night sky all the way up; touch anything
+  and the keys are back (VIEW turns that off). Press HOME and it rings on, so you can play over it: the keys whose notes it holds have their letters in its
   flower's colour. OCT- and OCT+ move it by octaves; both together stop everything.
 
 ### Presets
@@ -138,6 +139,11 @@ sound of its own. The tempo and the loops stay out of it.
 - **New landscapes behind the flower,** painted in the theme's own evening light: *Scene* (dusk over the hills), *Ripples* (a
   still lake that takes a ring from every chord), *Rain*, *Glow* (fireflies in a wood), *Drift* (a branch in blossom) and
   *Comet* (the Milky Way, and a shooting star for every chord).
+- **The flower grows with the music,** on HOME and in the drone's rings: the more goes on, the longer and wider its petals, and
+  in the end one more ring of them opens. When it gets quiet they slowly fold back.
+- **The land has depth.** The stars twinkle, more of them the louder you play, and a chord's light goes out through them. Every
+  chord has its place round the flower, the key's own in the middle: play away from home and the hills, the moon and the
+  stars shift behind it, the farthest the most.
 - **Night in the garden:** leave the FM-1 alone for a few minutes and it gets dark, but for the fireflies. The first touch
   brings the light back. GLO > Garden sets how long, and whether HOME's flower breathes.
 - **Top or Side,** the two places for the chord buttons, is a setting: GLO > Controls > LAYOUT. The flower and its landscape
