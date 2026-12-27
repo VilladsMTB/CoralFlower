@@ -67,7 +67,7 @@ typedef struct {
     int16_t len, len_t; /* Q8 px */
     uint8_t w, w_t;    /* Q4 px */
     int8_t roll;       /* blade roll of leaves and petals */
-    uint8_t pz;        /* the note pulse it last sparkled for */
+    uint8_t pz;        /* the note pulse it last sparkled for; a petal, a leaf: how much bigger it is for now, 256ths */
     int32_t p0[3], p1[3]; /* world positions this frame, Q8 */
     int32_t dist;      /* path length from the base to p0, Q8 */
     int16_t sx, sy;    /* last drawn tip, canvas px */
@@ -106,6 +106,10 @@ typedef struct {
     uint16_t part_acc;
     uint8_t air;         /* Custom Edition: how far it has breathed in, 0..255 (cf_ui.c cf_feed_plant): it stands a
                           * little taller, its leaves lift, its flowers open */
+    uint8_t wild;        /* .. how much goes on, 0..255 (set it directly), .. */
+    int16_t lush;        /* .. and how far the plant has come with that: it shoots up, its flowers and leaves get bigger,
+                          * and the crown opens one more ring of petals; in its own time, and slowly back */
+    int16_t pan, rise;   /* .. where one looks from (set them directly), 256ths: from its right, from higher (flora_bd.c) */
 } flora_t;
 
 void flora_init(flora_t *f, uint32_t seed, int cx, int cy);

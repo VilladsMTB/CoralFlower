@@ -3,7 +3,7 @@
 #include "flora_pal.h"
 
 enum { FL_K_STEM = 0, FL_K_LEAF, FL_K_PETAL, FL_K_BUD, FL_K_BERRY, FL_K_THORN };
-enum { FL_SLOT_TRUNK = 12, FL_SLOT_CROWN = 13, FL_NSLOTS = 16 };
+enum { FL_SLOT_TRUNK = 12, FL_SLOT_CROWN = 13, FL_SLOT_OUTER = 14, FL_NSLOTS = 16 };   /* (OUTER: fl_outer's petals) */
 enum { R_ROOT = 0, R_THIRD, R_FIFTH, R_FLAT5, R_SHARP5, R_SEVENTH, R_NINTH, R_FLAT9, R_ELEVENTH, R_SIXTH };
 enum { P_MOTE = 0, P_PETAL };                                /* particles */
 
@@ -71,7 +71,7 @@ static int fl_seg_pc(const flora_t *f, const fl_seg_t *s)
 {
     if (s->slot < 12)
         return s->slot;
-    return s->slot == FL_SLOT_TRUNK || s->slot == FL_SLOT_CROWN ? f->shape.root % 12 : -1;
+    return s->slot <= FL_SLOT_OUTER ? f->shape.root % 12 : -1;
 }
 
 /* ---- building the body from a chord ------------------------------------------------------------------------- */
@@ -233,6 +233,16 @@ static void fl_bloom(bctx_t *b, int slot, int at, int np, int rings, int32_t ope
                    plen * 2 / 3, pw * 3 / 4, -10, delay + 160 + p * 40);
     fl_add(b, slot, at, FL_K_BUD, f->eye_ramp, 0, 256, 1 << 8, 16, 0, delay + 100);
 }
+/* .. and the petals that only come out when much goes on (f->lush): one more ring round the crown, between those of its
+ * first. They come last of all and have a slot of their own, so the plant without them is as it always was */
+static void fl_outer(bctx_t *b, int at, int np, int32_t open, int32_t plen, int pw, int delay)
+{
+    int32_t phase = fl_jit((uint32_t)FL_SLOT_CROWN, 7, 0, 1023) + 512 / np;
+    int p;
+    for (p = 0; p < np; p++)
+        fl_add(b, FL_SLOT_OUTER, at, FL_K_PETAL, b->f->key_ramp, phase + p * 1024 / np, open * 2 / 3, plen, pw * 7 / 8, 4,
+               delay + p * 40);
+}
 
 /* The plant's anatomy follows PlantStudio's model (Kurtz-Fernhout, 1998; its source: github.com/pdfernhout/PlantStudio):
  * - phytomers: the stem is a column of nodes; each node carries a leaf and, in the leaf's axil, the bud a side shoot
@@ -310,9 +320,9 @@ static void fl_build_plant(bctx_t *b)
 {
     flora_t *f = b->f;
     const fl_chord_t *c = &f->shape;
-    int n = c->n > 7 ? 7 : c->n, q = c->quality, i, nb = 0, placed = 0, prev = -1, top, nodes;
-    int node[9];
-    int32_t H = (17 + 3 * n) << 8, rot = fl_jit(c->root, 21, 0, 1023), open = fl_open_el(q), stalk;
+    int n = c->n > 7 ? 7 : c->n, q = c->quality, i, nb = 0, placed = 0, prev = -1, top, nodes, pw = 68;
+    int node[9], single = n <= 1 || q == FL_Q_SINGLE;
+    int32_t H = (17 + 3 * n) << 8, rot = fl_jit(c->root, 21, 0, 1023), open = fl_open_el(q), stalk, plen = (7 + n / 2) << 8;
     uint16_t seen = 0;
 
     /* the side shoots: one per chord tone other than the root */
@@ -349,15 +359,12 @@ static void fl_build_plant(bctx_t *b)
     /* the crown: on a long terminal stalk, the root's flower, one petal per chord tone in two rings; a bud for single
      * notes */
     top = fl_add(b, FL_SLOT_CROWN, node[nodes - 1], FL_K_STEM, FL_R_LIME, rot, 248, stalk * 7 / 4, 16, 0, nodes * 120);
-    if (n <= 1 || q == FL_Q_SINGLE) {
+    if (q == FL_Q_AUG)
+        pw = 40, plen = plen * 5 / 4;
+    if (single)
         fl_bloom(b, FL_SLOT_CROWN, top, 3, 1, 215, 5 << 8, 48, nodes * 120 + 80);
-    } else {
-        int pw = 68;
-        int32_t plen = (7 + n / 2) << 8;
-        if (q == FL_Q_AUG)
-            pw = 40, plen = plen * 5 / 4;
+    else
         fl_bloom(b, FL_SLOT_CROWN, top, n < 3 ? 3 : n, 2, open, plen, pw, nodes * 120 + 80);
-    }
 
     /* every other chord tone: a side shoot in the axil of node 1, 2, .. (low notes low), along that node's leaf */
     seen = 0;
@@ -371,6 +378,8 @@ static void fl_build_plant(bctx_t *b)
                  256 - placed * 96 / (nb > 1 ? nb - 1 : 1), open, 240 + k * 120 + placed * 60);
         placed++;
     }
+    if (!single)
+        fl_outer(b, top, n < 3 ? 3 : n, open, plen, pw, nodes * 120 + 240);
 }
 
 /* ---- the body ----------------------------------------------------------------------------------------------- */
@@ -491,6 +500,14 @@ static void fl_place(flora_t *f)
         e = g * g / 255 * (765 - 2 * g) / 255; /* smoothstep 0..255 */
         len = s->len * e / 255;
         len += len * f->air >> 12;               /* (Custom Edition: a breath, up to 6 %) */
+        if (s->kind == FL_K_PETAL || s->kind == FL_K_LEAF) {   /* (.. and much goes on: as big as there is room over it) */
+            int32_t big = fl_clampi(par ? (par->sy - 12) * 20 : 0, 0, f->lush);
+            s->pz = (uint8_t)(big * (s->kind == FL_K_LEAF ? 60 : s->slot >= FL_SLOT_CROWN ? 160 : 110) >> 8);
+            if (s->slot == FL_SLOT_OUTER)
+                len = len * fl_clampi(big - 50, 0, 120) / 120;
+            len += len * s->pz >> 8;
+        } else if (s->slot == FL_SLOT_CROWN)
+            len += len * f->lush >> 10;
         h = s->p0[1] >> 8;
         az = s->az;
         el = s->el;
@@ -539,6 +556,7 @@ void flora_tick(flora_t *f, uint32_t dt)
     else
         f->level = fl_approach(f->level, f->level_in, dt, 900);
     f->level_in = f->level_in * 15 / 16;
+    f->lush = (int16_t)fl_approach(f->lush, f->wild, dt, f->wild > f->lush ? 900 : 2600);
 
     for (i = 0; i < f->nseg; i++) {
         fl_seg_t *s = &f->seg[i];
@@ -635,7 +653,7 @@ static int32_t fl_pulse_shift(const flora_t *f, const fl_seg_t *s)
     if (pc < 0 || !f->pulse_on[pc])
         return 0;
     front = (int32_t)(f->t - f->pulse_t[pc]) * 22; /* Q8 px: ~86 px per second */
-    if (s->slot < 12 || s->slot == FL_SLOT_CROWN) {
+    if (s->slot < 12 || s->slot >= FL_SLOT_CROWN) {
         /* branches light up once the pulse passes their attachment */
         if (front < s->dist)
             return 0;
@@ -678,7 +696,11 @@ static void fl_draw_seg(flora_t *f, flc_t *c, const cam_t *k, fl_seg_t *s)
     static const uint8_t WF_PETAL[5] = {0, 130, 230, 255, 90};
     int32_t x0, y0, x1, y1;
     int32_t lift = fl_pulse_shift(f, s);
-    int px, py;
+    int px, py, outer = s->slot == FL_SLOT_OUTER;
+    if (outer && f->lush <= 50) {                /* (not out: nothing of it falls either, fl_build) */
+        s->sx = -1;
+        return;
+    }
     fl_proj(k, s->p0, &x0, &y0, 0);
     fl_proj(k, s->p1, &x1, &y1, 0);
     px = (int)(x1 >> 8);
@@ -720,6 +742,7 @@ static void fl_draw_seg(flora_t *f, flc_t *c, const cam_t *k, fl_seg_t *s)
         cr = fl_fcos(s->roll * 4);
         sr = fl_fsin(s->roll * 4);
         hw = hw * s->grow / 255;
+        hw += hw * s->pz >> 8;
         h[0] = (-sa * cr >> 14) * hw >> 14;
         h[1] = sr * hw >> 14;
         h[2] = (ca * cr >> 14) * hw >> 14;
@@ -731,7 +754,7 @@ static void fl_draw_seg(flora_t *f, flc_t *c, const cam_t *k, fl_seg_t *s)
         nzv = (zr * k->cp + ny * k->sp) >> 14;
         front = nzv <= 0; /* the upper face, seen from above */
         if (s->kind == FL_K_PETAL) {
-            fl_blade(c, k, s->p0, d, h, WF_PETAL, FL_C(s->ramp, front ? 0 : 1), FL_C(s->ramp, front ? 1 : 2));
+            fl_blade(c, k, s->p0, d, h, WF_PETAL, FL_C(s->ramp, !front + outer), FL_C(s->ramp, !front + outer + 1));
             if (lift)
                 flc_pset(c, px, py, FL_INK);
         } else {
