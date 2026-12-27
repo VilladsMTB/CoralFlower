@@ -962,7 +962,8 @@ CF_SEQ_IDS = list(range(50, 56)) + [68]
 CF_EDIT_IDS = [56, 57, 58]                         # the chord, bass and LAYER sounds' unsaved edits (0.4.2)
 CF_PSND_ID = 59                                    # the patterns' own sounds (0.5)
 CF_TWK_IDS = list(range(60, 68))                   # the tweaked pattern sounds (0.5)
-CF_IDS = [6, 7, 8, 9, 10, 11, 30, 31] + CF_SEQ_IDS + CF_EDIT_IDS + [CF_PSND_ID] + CF_TWK_IDS   # fm1backup.js CF_BACKUP_IDS (30
+CF_PRE_IDS = list(range(69, 77))                   # Custom Edition's presets, two each (8.1-custom7)
+CF_IDS = [6, 7, 8, 9, 10, 11, 30, 31] + CF_SEQ_IDS + CF_EDIT_IDS + [CF_PSND_ID] + CF_TWK_IDS + CF_PRE_IDS   # fm1backup.js CF_BACKUP_IDS (30
 # settings, 31 the loop, 50..55 and 68 the sequencer's patterns and song: seven parts of one store; 56..58 the
 # sounds' edits, 0.4.2; 59 the patterns' own sounds, 0.5)
 KNOWN_IDS = set(FELUCCA_IDS) | set(CR_IDS) | set(CF_IDS)
@@ -1159,6 +1160,8 @@ def object_name(i):
         return "CoralFlower unsaved sound edits"
     if i == CF_PSND_ID or i in CF_TWK_IDS:
         return "CoralFlower pattern sounds"
+    if i in CF_PRE_IDS:
+        return "CoralFlower presets"
     return f"object {i}"
 
 

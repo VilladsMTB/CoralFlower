@@ -22,8 +22,9 @@ SIZE_FILES = ["ui.c", "favorites.c", "icons.c", "ui_graph.c", "ui_draw.c", "ui_m
               # ChoralRoot's UI, screens and stores (not cr_engine.c, cr_out.c, cr_loop.c: they tick in the audio ISR)
               "cr_ui.c", "cr_edit.c", "cr_draw.c", "cr_gfx.c", "cr_pages.c", "cr_bank.c", "cr_name.c", "cr_settings.c",
               "cr_anim.c", "cr_shim.c",
-              # CoralFlower's Biotron illustrations and overlays, never its note or audio paths.
-              "cf_bio_views.c", "cf_bio_modes.c", "cf_bio_title.c", "cf_bio_vine.c"]
+              # CoralFlower's pictures and what only the screens call, never its note or audio paths.
+              "cf_views.c", "cf_seqv.c", "cf_vine.c", "cf_loopv.c", "cf_presetv.c", "cf_nightv.c", "cf_splash.c",
+              "cf_edit.c", "cf_fxui.c", "cf_find.c", "cf_loopui.c", "cf_preset.c", "cf_night.c", "cf_backup.c"]
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
                     re.M)
