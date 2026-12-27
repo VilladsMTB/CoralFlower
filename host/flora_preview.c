@@ -1,7 +1,7 @@
 /* Host preview of the flora engine: plays a scripted chord progression and writes indexed frames.
  *
  *   cc -O2 -Ifirmware/src/flora -o build/flora_preview host/flora_preview.c firmware/src/flora/flora.c firmware/src/flora/flora_canvas.c
- *   build/flora_preview OUT_DIR [fps] [seconds] [species: 0 plant, 1 coral]
+ *   build/flora_preview OUT_DIR [fps] [seconds] [backdrop: 0..8, FL_BD_* in flora.h]
  *
  * Each frame is W*H palette indices (frame_NNNN.idx); tools/flora_sheet.py turns them into PNGs and a GIF.
  */
@@ -11,7 +11,7 @@
 #include "flora.h"
 
 #define W 120
-#define H 74
+#define H 70
 
 typedef struct {
     uint32_t at_ms;
@@ -40,7 +40,6 @@ int main(int argc, char **argv)
     const char *out = argc > 1 ? argv[1] : "build/frames";
     int fps = argc > 2 ? atoi(argv[2]) : 20;
     int secs = argc > 3 ? atoi(argv[3]) : 24;
-    int species = argc > 4 ? atoi(argv[4]) : 0;
     static const int maj[] = {0, 4, 7}, min[] = {0, 3, 7}, maj7[] = {0, 4, 7, 11}, sus4[] = {0, 5, 7},
                      min9[] = {0, 3, 7, 10, 14}, maj9[] = {0, 4, 7, 11, 14}, dim[] = {0, 3, 6},
                      maj69[] = {0, 4, 7, 9, 14}, m11[] = {0, 3, 7, 10, 14, 17};
@@ -59,7 +58,7 @@ int main(int argc, char **argv)
     seq[nseq].at_ms = 22000; seq[nseq++].c = mk(53, FL_Q_MAJOR, maj69, 5, 41);
 
     flora_init(&f, 12345, W / 2, H + 1);
-    flora_set_species(&f, species);
+    f.backdrop = (uint8_t)(argc > 4 ? atoi(argv[4]) : FL_BD_SCENE);
     dt = 1000 / fps;
     nframes = fps * secs;
     for (frame = 0; frame < nframes; frame++) {
