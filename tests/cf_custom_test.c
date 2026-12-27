@@ -1366,6 +1366,16 @@ static void drone_sky(void)
     }
     web_step(12000);
     CHECK(abs(flo.pan) < 10, "and back, in no hurry");
+    for (i = 0, k = 999; i < 60; i++) {          /* a cloud that passes before the moon dims it, it does not cut it in two */
+        int n = 0;
+        web_step(1500);
+        for (y = 14; y < 34; y++)
+            for (x = 84; x < 108; x++)
+                n += fl_px[y * FLW + x] >= FL_C(FL_R_SAND, 0) && fl_px[y * FLW + x] < FL_C(FL_R_SAND, 3);
+        k = n < k ? n : k;
+    }
+    printf("MOON: never fewer than %d points of it\n", k);
+    CHECK(k > 45, "the moon is whole, clouds or not");
 }
 /* the more goes on, the bigger the flower gets: longer, wider petals and one more ring of them; and slowly back. A quiet
  * drone's, and HOME's, is as it always was; and there is room for it */
@@ -4794,6 +4804,7 @@ static void help_one(const char *what)           /* GLO here: every line inside 
 {
     char msg[48], name[32];
     int x, y, n = 0, bad = 0;
+    cf_message("In the way");                    /* (a hint that has just come up does not lie on it) */
     button(EMU_B_GLO);
     web_step(300);
     for (y = Y_VIEW + 8; y < Y_VIEW + H_VIEW && fb[y * FB_W + 14] == FL_BG1; y++, n++)
@@ -4802,7 +4813,7 @@ static void help_one(const char *what)           /* GLO here: every line inside 
     snprintf(name, sizeof name, "help-%s", what);
     shot(name);
     snprintf(msg, sizeof msg, "%s: its help, all of it (%d, %d)", what, n, bad);
-    CHECK(n > 40 && !bad, msg);
+    CHECK(n > 40 && !bad && cu.pop == POP_NONE, msg);
     button(EMU_B_GLO);
     web_step(100);
 }
