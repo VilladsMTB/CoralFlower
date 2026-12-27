@@ -2100,6 +2100,9 @@ static void stumbles(void)
     button(EMU_B_SEQ);
     button(EMU_B_SAVE);
     CHECK(cu.scr == SCR_SQ && cu.pop == POP_MSG, "SAVE on the SEQUENCER says why it does nothing");
+    n0 = squ.pat;
+    sq_st.pat[n0] = sq_st.pat[SQ_FREE];
+    memset(&sq_st.pat[SQ_FREE], 0, sizeof sq_st.pat[SQ_FREE]);
     turn(EMU_E_K4, 1);
     CHECK(sq_st.pat[n0].mute, "MUTE to the right: on");
     turn(EMU_E_K4, 1);
@@ -2672,13 +2675,25 @@ static void loops_in(void)                       /* no loop kept, LOOP up */
     memset(&sq_st.song, 0, sizeof sq_st.song);
     memset(cfps.r, 0, sizeof cfps.r);
     sqk.last = 0xFF;
-    squ.pat = squ.trk = 0;
+    squ.pat = squ.trk = lpu.seq = 0;
     lpu.click = lpu.kind = 0;
     sq_touch();
     web_step(900);
     button(EMU_B_SEQ);
-    CHECK(cu.scr == SCR_SEQ, "SEQ: LOOP");
+    CHECK(cu.scr == SCR_SEQ && squ.pat == SQ_FREE, "SEQ: LOOP, its own loop");
     web_step(1300);
+}
+/* the loop as pattern A of the SEQUENCER, the loop itself gone, the SEQUENCER open: what the tests of its tools begin with */
+static void in_sequencer(void)
+{
+    if (cf_sn.sq_on)
+        button(EMU_B_PLAY);
+    sq_st.pat[0] = sq_st.pat[SQ_FREE];
+    memset(&sq_st.pat[SQ_FREE], 0, sizeof sq_st.pat[0]);
+    sq_touch();
+    web_step(900);
+    button(EMU_B_SEQ);
+    CHECK(cu.scr == SCR_SQ && !squ.pat, "SEQ again: the SEQUENCER, on its own pattern");
 }
 static void loops_out(void)
 {
@@ -2744,8 +2759,10 @@ static void loop_sounds(void)                    /* a loop keeps the sounds it w
     str_cpy(x, cf_snd[0].name, sizeof x);
     gen = cf_snd_gen[0];
     two_bars();
-    CHECK(sq_has(0) && cfps.r[0][0].own && !strcmp(sq_snd_name(0, 0), x), "recorded: the loop has the sound");
-    CHECK(cf_snd_gen[0] == gen && trk[0].p[P_ATK] == cut, "and nothing was loaded for it, the tweak stays");
+    CHECK(sq_has(SQ_FREE) && !sq_has(0) && cfps.r[SQ_FREE][0].own == 1u && !strcmp(sq_snd_name(SQ_FREE, 0), x), "recorded: the loop has the sound");
+    printf("RECORDED: loads %u, attack %d of %d, tweak of %d\n", (unsigned)(cf_snd_gen[0] - gen), trk[0].p[P_ATK], cut, cfk_own[0]);
+    CHECK(cf_snd_gen[0] == gen && trk[0].p[P_ATK] == cut && trk[1].p[P_ATK] == cut && trk[2].p[P_ATK] == cut,
+          "and nothing was loaded for it, the tweak stays, on the other layers too");
     web_step(3000);
     button(EMU_B_PLAY);
     button(EMU_B_HOME);
@@ -2754,7 +2771,7 @@ static void loop_sounds(void)                    /* a loop keeps the sounds it w
     turn(EMU_E_PRESETS, 4);
     web_step(1500);
     str_cpy(y, cf_snd[0].name, sizeof y);
-    CHECK(strcmp(x, y) && !strcmp(sq_snd_name(0, 0), x), "another sound on HOME, the loop keeps its own");
+    CHECK(strcmp(x, y) && !strcmp(sq_snd_name(SQ_FREE, 0), x), "another sound on HOME, the loop keeps its own");
     web_buttons(1u << EMU_B_PLAY);
     web_step(20);
     CHECK(!strcmp(cf_snd[0].name, x) && trk[0].p[P_ATK] == cut, "PLAY: in its own sound at once, tweak and all");
@@ -2762,11 +2779,11 @@ static void loop_sounds(void)                    /* a loop keeps the sounds it w
     web_step(900);
     turn(EMU_E_PRESETS, 1);
     shot("61-loop-sound");
-    CHECK(strcmp(cf_snd[0].name, x) && !strcmp(sq_snd_name(0, 0), cf_snd[0].name), "PRESETS while it plays: the loop's");
-    str_cpy(z, cf_snd[0].name, sizeof z);
+    str_cpy(z, sq_snd_name(SQ_FREE, 1), sizeof z);
+    CHECK(!strcmp(cf_snd[0].name, x) && strcmp(z, x) && strcmp(z, y) && !strcmp(cf_snd[1].name, z), "PRESETS while it plays: the next layer's, under the keys");
     web_step(1500);
     button(EMU_B_REC);                           /* (over it: a Layer, in the sound under the hands) */
-    CHECK(cu.scr == SCR_SEQ && squ.trk == SQ_LAYER && !strcmp(sq_snd_name(0, 2), z), "REC: a Layer in that sound");
+    CHECK(cu.scr == SCR_SEQ && squ.trk == SQ_BASS && !strcmp(sq_snd_name(SQ_FREE, 1), z), "REC: the next layer, in that sound");
     button(EMU_B_REC);
     button(EMU_B_PLAY);
     button(EMU_B_HOME);
@@ -2774,12 +2791,32 @@ static void loop_sounds(void)                    /* a loop keeps the sounds it w
     CHECK(!strcmp(cf_snd[0].name, y), "stopped: HOME's again");
     web_step(9000);
     power();
-    CHECK(!strcmp(sq_snd_name(0, 0), z) && !strcmp(cf_snd[0].name, y), "both kept over a power-off");
+    CHECK(!strcmp(sq_snd_name(SQ_FREE, 0), x) && !strcmp(cf_snd[0].name, y), "both kept over a power-off");
+    /* HOME's sound tweaked on after LOOP had it lent: a new loop has it as it is now */
+    loops_out();
+    loops_in();
+    web_step(900);
+    button(EMU_B_HOME);
+    web_step(900);
+    for (gen = 0; gen < 2u; gen++) {
+        trk[0].p[P_ATK] = cut = (int16_t)(gen ? 33 : 97);
+        cfk_on[0] = 1;
+        cfk_gen[0] = cf_snd_gen[0];
+        web_step(200);
+        button(EMU_B_SEQ);
+        web_step(1500);
+        printf("LENT %u: want %d, have %d %d %d, of %d, lent %d %d %d, screen %d, stores %d %d %d %d, %s\n", (unsigned)gen, cut, trk[0].p[P_ATK], trk[1].p[P_ATK], trk[2].p[P_ATK], cfk_own[0], cfps.r[SQ_FREE][0].own, cfps.r[SQ_FREE][1].own, cfps.r[SQ_FREE][2].own, cu.scr, cfk_st[0].edited, cfk_find(11, 0), cfk_find(11, 1), cfk_find(11, 2), cf_snd[0].name);
+        CHECK(cfk_own[0] == SQ_FREE + 1u && trk[0].p[P_ATK] == cut && trk[1].p[P_ATK] == cut && trk[2].p[P_ATK] == cut, "every empty layer as HOME sounds now");
+        button(EMU_B_HOME);
+        web_step(900);
+        printf("LENT %u: want %d, have %d %d %d, of %d, lent %d %d %d, screen %d, stores %d %d %d %d, %s\n", (unsigned)gen, cut, trk[0].p[P_ATK], trk[1].p[P_ATK], trk[2].p[P_ATK], cfk_own[0], cfps.r[SQ_FREE][0].own, cfps.r[SQ_FREE][1].own, cfps.r[SQ_FREE][2].own, cu.scr, cfk_st[0].edited, cfk_find(11, 0), cfk_find(11, 1), cfk_find(11, 2), cf_snd[0].name);
+        CHECK(!cfk_own[0] && trk[0].p[P_ATK] == cut, "HOME the same");
+    }
     loops_out();
 }
 static void loop_first(void)                     /* the first take makes the loop, the next are layers over it */
 {
-    const sq_pat_t *p = &sq_st.pat[0];
+    const sq_pat_t *p = &sq_st.pat[SQ_FREE];
     double top;
     int i;
     loops_in();
@@ -2802,7 +2839,7 @@ static void loop_first(void)                     /* the first take makes the loo
     web_step(200);
     button(EMU_B_REC);
     web_step(200);
-    CHECK(!sqk.on && cf_sn.sq_on && lp_plays(0), "REC again: it plays on by itself");
+    CHECK(!sqk.on && cf_sn.sq_on && lp_plays(SQ_FREE), "REC again: it plays on by itself");
     CHECK(sq_len(p) == 2 && sq_count(p, SQ_CHORDS) == 2, "two bars, both chords");
     shot("64-loop-hint");
     web_step(2600);
@@ -2810,11 +2847,11 @@ static void loop_first(void)                     /* the first take makes the loo
     level(4000, &top);
     CHECK(top > 0.002 && top < 1.0, "and is heard");
     turn(EMU_E_ALGO, 1);
-    CHECK(squ.trk == SQ_BASS, "ALGORITHM: the Bass");
+    CHECK(squ.trk == SQ_BASS, "ALGORITHM: the second layer");
     web_step(500);
     shot("65-loop-bass-empty");
     button(EMU_B_REC);
-    CHECK(sqk.on == 2u && lp_plays(0), "REC: over it, it plays on");
+    CHECK(sqk.on == 2u && lp_plays(SQ_FREE), "REC: over it, it plays on");
     at_bar();
     press(root_key(2), 700);
     web_step(300);
@@ -2879,13 +2916,13 @@ static void loop_first(void)                     /* the first take makes the loo
     shot("71-home-loop-asleep");
     button(EMU_B_PLAY);
     web_step(300);
-    CHECK(lp_plays(0), "PLAY: the last loop");
+    CHECK(lp_plays(SQ_FREE), "PLAY: the last loop");
     button(EMU_B_PLAY);
     loops_out();
 }
 static void loop_tools(void)                     /* silent, cleared, undone, copied, tidied, varied, opened */
 {
-    sq_pat_t *p = &sq_st.pat[0], was;
+    sq_pat_t *p = &sq_st.pat[SQ_FREE], was;
     int i;
     loops_in();
     two_bars();
@@ -2925,7 +2962,7 @@ static void loop_tools(void)                     /* silent, cleared, undone, cop
     web_step(1200);
     web_buttons(0);
     web_step(200);
-    CHECK(!sqk.on && !memcmp(p, &was, sizeof was) && lp_plays(0), "REC held in a take: it goes, the loop plays on");
+    CHECK(!sqk.on && !memcmp(p, &was, sizeof was) && lp_plays(SQ_FREE), "REC held in a take: it goes, the loop plays on");
     /* and one kept, then undone */
     button(EMU_B_REC);
     at_bar();
@@ -2938,40 +2975,9 @@ static void loop_tools(void)                     /* silent, cleared, undone, cop
     web_buttons(0);
     web_step(200);
     CHECK(!sq_count(p, SQ_BASS) && sq_count(p, SQ_CHORDS) == 2, "undone: the chords alone");
-    /* copied */
-    web_buttons(1u << EMU_B_OCTUP);
-    web_step(100);
-    web_enc(EMU_E_SELECT, 1);
-    web_step(100);
-    web_enc(EMU_E_SELECT, 1);
-    web_step(300);
-    shot("74-loop-copying");
-    web_buttons(0);
-    web_step(200);
-    CHECK(squ.pat == 2 && sq_count(&sq_st.pat[2], SQ_CHORDS) == 2 && !sq_has(1), "OCT+ and SELECT: a copy in C");
-    CHECK(!cs.chord.octave, "no octave turned by it");
-    web_step(900);
-    /* the letters: one that has something is queued */
-    turn(EMU_E_SELECT, -2);
-    CHECK(squ.pat == 0, "back on A");
-    at_bar();
-    at_bar();
-    turn(EMU_E_SELECT, 2);
-    web_step(100);
-    CHECK(cf_sn.sq_next == 2 || lp_plays(2), "C comes next");
-    shot("75-loop-queued");
-    at_bar();
-    at_bar();
-    CHECK(lp_plays(2), "at the bar line");
-    turn(EMU_E_SELECT, -1);
-    web_step(900);
-    CHECK(squ.pat == 1 && lp_plays(2), "an empty letter: what plays goes on");
-    shot("75-loop-empty-letter");
     /* tidied */
     turn(EMU_E_SELECT, -1);
-    turn(EMU_E_ALGO, -1);
-    p = &sq_st.pat[0];
-    CHECK(squ.pat == 0 && squ.trk == SQ_CHORDS, "A, its chords");
+    CHECK(squ.pat == SQ_FREE && squ.trk == SQ_CHORDS && !lpu.click, "SELECT: the layer before");
     for (i = 0; i < (int)p->nev; i++)
         p->ev[i].pos = (uint8_t)(p->ev[i].pos + 6);
     p->ev[0].len = 30;
@@ -2987,10 +2993,45 @@ static void loop_tools(void)                     /* silent, cleared, undone, cop
     button(EMU_B_ENV);
     CHECK(sq_count(p, SQ_CHORDS) == 2 && p->ev[0].pos == was.ev[0].pos && p->ev[1].pos == was.ev[1].pos, "a third time: as played");
     web_step(900);
+    turn(EMU_E_SELECT, 3);
+    CHECK(squ.trk == SQ_DRUMS, "the Drums");
     turn(EMU_E_K4, -1);
     CHECK(cx.flags & CX_TIDY, "HUMAN to its left end: every take");
     turn(EMU_E_K4, 1);
     CHECK(!(cx.flags & CX_TIDY), "Off: no longer");
+    turn(EMU_E_SELECT, -3);
+    CHECK(squ.trk == SQ_CHORDS, "and back");
+    /* its sound opened, and back */
+    button(EMU_B_EDIT);
+    CHECK(cu.scr == SCR_EDIT && lpu.ed && sq_cur_pat() == SQ_FREE, "EDIT: the layer's sound");
+    web_step(400);
+    shot("78-loop-opened");
+    button(EMU_B_EDIT);
+    CHECK(cu.scr == SCR_SEQ && !lpu.ed && squ.pat == SQ_FREE, "EDIT: back on LOOP");
+    button(EMU_B_GLO);
+    web_step(300);
+    shot("79-loop-help");
+    button(EMU_B_GLO);
+    CHECK(!sq_has(0) && !sq_has(1), "nothing of it on the SEQUENCER");
+    in_sequencer();
+    p = &sq_st.pat[0];
+    button(EMU_B_PLAY);
+    /* the SEQUENCER's: copied */
+    web_buttons(1u << EMU_B_OCTUP);
+    web_step(100);
+    web_enc(EMU_E_SELECT, 1);
+    web_step(100);
+    web_enc(EMU_E_SELECT, 1);
+    web_step(300);
+    shot("74-loop-copying");
+    web_buttons(0);
+    web_step(200);
+    CHECK(squ.pat == 2 && sq_count(&sq_st.pat[2], SQ_CHORDS) == 2 && !sq_has(1), "OCT+ and SELECT: a copy in C");
+    CHECK(!cs.chord.octave, "no octave turned by it");
+    web_step(900);
+    /* the letters: one that has something is queued */
+    turn(EMU_E_SELECT, -2);
+    CHECK(squ.pat == 0, "back on A");
     /* a twist */
     web_step(900);
     button(EMU_B_LFO);
@@ -3009,22 +3050,178 @@ static void loop_tools(void)                     /* silent, cleared, undone, cop
     /* opened, and back */
     turn(EMU_E_SELECT, squ.pat ? -(int)squ.pat : 0);
     button(EMU_B_EDIT);
-    CHECK(cu.scr == SCR_SQED && squ.trk == SQ_CHORDS && squ.pat == 0, "EDIT: the layer opens");
-    web_step(400);
-    shot("78-loop-opened");
+    CHECK(cu.scr == SCR_SQED && squ.trk == SQ_CHORDS && squ.pat == 0, "EDIT: the track opens");
     button(EMU_B_SAVE);
-    CHECK(cu.scr == SCR_SEQ, "SAVE: back on LOOP");
-    button(EMU_B_SEQ);
-    CHECK(cu.scr == SCR_SQ, "SEQ: the SEQUENCER, the same loop");
+    CHECK(cu.scr == SCR_SQ, "SAVE: back on the SEQUENCER");
     web_step(400);
     shot("79-loop-in-sequencer");
+    turn(EMU_E_SELECT, 1);
     button(EMU_B_SEQ);
     CHECK(cu.scr == SCR_HOME, "and HOME");
     button(EMU_B_SEQ);
-    button(EMU_B_GLO);
+    CHECK(cu.scr == SCR_SEQ && squ.pat == SQ_FREE && !sq_has(SQ_FREE), "LOOP: its own, empty now");
+    button(EMU_B_SEQ);
+    CHECK(cu.scr == SCR_SQ && squ.pat == 1, "the SEQUENCER where it was");
+    loops_out();
+}
+static int layer_low(uint32_t t)                 /* a layer's lowest note */
+{
+    const sq_pat_t *p = &sq_st.pat[SQ_FREE];
+    int i, n = 999;
+    for (i = 0; i < (int)p->nev; i++)
+        if (p->ev[i].trk == t && p->ev[i].note[0] < n)
+            n = p->ev[i].note[0];
+    return n;
+}
+static uint32_t layer_sum(const sq_pat_t *p, uint32_t t)   /* what a layer plays, whatever order its notes are kept in */
+{
+    uint32_t i, s = p->tb[t];
+    for (i = 0; i < p->nev; i++)
+        if (p->ev[i].trk == t)
+            s += cfs_fnv(&p->ev[i], sizeof p->ev[i]);
+    return s;
+}
+static void loop_layers(void)                    /* three layers, any of them with any sound, chords or a bass */
+{
+    sq_pat_t *p = &sq_st.pat[SQ_FREE];
+    static sq_pat_t kept, seq;
+    char s[3][13];
+    int i, k, n, low, up = 0;
+    double top, a, b;
+    loops_in();
+    seq = sq_st.pat[0];
+    two_bars();
+    CHECK(sq_count(p, SQ_CHORDS) == 2 && lp_plays(SQ_FREE), "the first layer: two bars");
+    str_cpy(s[0], sq_snd_name(SQ_FREE, 0), sizeof s[0]);
+    /* the second: an own sound, whole chords */
+    turn(EMU_E_ALGO, 1);
+    web_step(400);
+    CHECK(squ.trk == SQ_BASS && sq_live_part() == 1u, "the second layer is under the keys");
+    turn(EMU_E_PRESETS, 5);
+    web_step(400);
+    str_cpy(s[1], sq_snd_name(SQ_FREE, 1), sizeof s[1]);
+    CHECK(strcmp(s[0], s[1]) && !strcmp(cf_snd[1].name, s[1]) && !strcmp(cf_snd[0].name, s[0]), "a sound of its own, out of the same list");
+    button(EMU_B_REC);
+    at_bar();
+    for (k = 0; k < CF_NKEYS; k++)               /* (a chord: with a button) */
+        if (cf_key_role_cfg(&cs.chord, k, &i) == CF_ROLE_BUTTON && !cf_is_off(&cs.chord, i))
+            break;
+    web_keys(1u << k);
+    web_step(60);
+    web_keys(1u << k | 1u << root_key(4));
+    web_step(700);
+    web_keys(0);
+    web_step(100);
+    if (cf_sn.out.buttons)
+        press(k, 60);
+    button(EMU_B_REC);
+    web_step(200);
+    for (i = n = 0; i < (int)p->nev; i++)
+        if (p->ev[i].trk == SQ_BASS) {
+            printf("  %d notes, bar %d at %d, %d long\n", p->ev[i].n, p->ev[i].bar, p->ev[i].pos, p->ev[i].len);
+            n = p->ev[i].n > n ? p->ev[i].n : n;
+        }
+    printf("LAYER 2: %s, %d notes at once\n", s[1], n);
+    up = sq_count(p, SQ_BASS);
+    CHECK(up >= 1 && n >= 3, "all the notes of the chord");
+    /* the third: a few octaves down, single notes */
+    turn(EMU_E_ALGO, 1);
+    CHECK(squ.trk == SQ_LAYER, "the third");
+    turn(EMU_E_K3, -1);
+    turn(EMU_E_K3, -1);
+    CHECK(cs.chord.octave == -2, "OCTAVE with nothing in it: the keys");
+    turn(EMU_E_PRESETS, -4);
+    web_step(400);
+    str_cpy(s[2], sq_snd_name(SQ_FREE, 2), sizeof s[2]);
+    button(EMU_B_REC);
+    at_bar();
+    press(root_key(2), 300);
+    web_step(200);
+    press(root_key(5), 300);
+    button(EMU_B_REC);
+    web_step(200);
+    low = layer_low(SQ_LAYER);
+    printf("LAYER 3: %s, from note %d, the first from %d\n", s[2], low, layer_low(SQ_CHORDS));
+    CHECK(sq_count(p, SQ_LAYER) == 2 && low <= layer_low(SQ_CHORDS) - 12, "a bass, by the octave alone");
+    for (i = 0; i < 2; i++)                      /* (the keys back up) */
+        button(EMU_B_OCTUP);
+    CHECK(!cs.chord.octave, "the keys where they were");
+    web_step(600);
+    shot("76-loop-three-layers");
+    /* OCTAVE moves what is there */
+    turn(EMU_E_K3, 1);
+    CHECK(layer_low(SQ_LAYER) == low + 12 && !cs.chord.octave, "OCTAVE: its notes, not the keys");
+    turn(EMU_E_K3, -1);
+    CHECK(layer_low(SQ_LAYER) == low, "and back");
+    for (i = 0; i < 12; i++)
+        turn(EMU_E_K3, -1);
+    CHECK(layer_low(SQ_LAYER) >= 12, "no further than there are notes");
+    for (i = 0; i < 12 && layer_low(SQ_LAYER) < low; i++)
+        turn(EMU_E_K3, 1);
+    CHECK(layer_low(SQ_LAYER) == low, "all the way back");
+    /* PLAYS: round, and nothing lost */
+    turn(EMU_E_ALGO, -2);
+    CHECK(squ.trk == SQ_CHORDS, "the first");
+    kept = *p;
+    for (i = 1; i <= 4; i++) {
+        turn(EMU_E_K4, 1);
+        CHECK(lp_kind(LP_PLAYS) == i % 4, "PLAYS: the next way");
+        CHECK(sq_tbars(p, SQ_CHORDS) == (i == 2 ? 4u : i == 3 ? 1u : 2u), "half speed: twice as long, double: half");
+        if (i < 4)
+            CHECK(layer_sum(p, SQ_CHORDS) != layer_sum(&kept, SQ_CHORDS), "another loop");
+        if (i == 1)
+            shot("76-loop-backwards");
+        CHECK(level(2200, &top) > 1e-6 && top < 1.0 && lp_plays(SQ_FREE), "it plays on");
+        CHECK(layer_sum(p, SQ_BASS) == layer_sum(&kept, SQ_BASS) && layer_sum(p, SQ_LAYER) == layer_sum(&kept, SQ_LAYER) &&
+              sq_count(p, SQ_BASS) == up && sq_count(p, SQ_LAYER) == 2, "the others as they are");
+    }
+    CHECK(layer_sum(p, SQ_CHORDS) == layer_sum(&kept, SQ_CHORDS), "round: note for note as played");
+    button(EMU_B_LFO);
+    CHECK(lp_kind(LP_PLAYS) == 1, "LFO: the same");
+    turn(EMU_E_K3, 1);
+    turn(EMU_E_K4, -1);
+    turn(EMU_E_K3, -1);
+    CHECK(layer_sum(p, SQ_CHORDS) == layer_sum(&kept, SQ_CHORDS), "an octave up in between: still the same loop");
+    /* each its own volume */
+    a = level(4000, &top);
+    turn(EMU_E_K1, -60);
+    CHECK(sq_level_in(SQ_FREE, 0) != sq_level_in(SQ_FREE, 1), "VOLUME: this layer's");
     web_step(300);
-    shot("79-loop-help");
-    button(EMU_B_GLO);
+    b = level(4000, &top);
+    printf("VOLUME of a layer: all %.6f, one down %.6f\n", a, b);
+    CHECK(b < a * 0.9 && b > 1e-7, "it alone is softer");
+    n = (int)sq_level_in(SQ_FREE, 0);
+    /* the hands have the layer in the frame; ARP is the layer's */
+    turn(EMU_E_ALGO, 1);
+    button(EMU_B_ARP);
+    CHECK(p->arp & 1u << SQ_BASS, "ARP: the second layer's");
+    CHECK(level(1500, &top) > 1e-7 && top < 1.0, "it plays");
+    button(EMU_B_ARP);
+    CHECK(!(p->arp & 1u << SQ_BASS), "and off");
+    /* full: REC on HOME says so */
+    button(EMU_B_HOME);
+    web_step(900);
+    kept = *p;
+    button(EMU_B_REC);
+    CHECK(!sqk.on && cu.pop == POP_MSG && !memcmp(p, &kept, sizeof kept), "all three in use: REC on HOME takes none away");
+    shot("76-loop-full");
+    web_step(2500);
+    /* over the power-off, and the SEQUENCER knows nothing of it */
+    button(EMU_B_PLAY);
+    for (i = 0; i < 30 && (sq_dirty || i < 4); i++)
+        web_step(1000);
+    kept = *p;
+    power();
+    CHECK(!memcmp(p, &kept, sizeof kept), "power on: the loop");
+    CHECK(!memcmp(&sq_st.pat[0], &seq, sizeof seq), "pattern A as it was");
+    for (k = 0; k < 3; k++)
+        CHECK(!strcmp(sq_snd_name(SQ_FREE, k), s[k]), "every layer in its sound");
+    CHECK((int)sq_level_in(SQ_FREE, 0) == n, "and at its volume");
+    button(EMU_B_PLAY);
+    CHECK(level(4000, &top) > 1e-6 && lp_plays(SQ_FREE), "PLAY: it plays");
+    for (k = 0; k < 3; k++)
+        CHECK(!strcmp(cf_snd[k].name, s[k]), "in them");
+    button(EMU_B_PLAY);
     loops_out();
 }
 static void loop_rhythms(void)                   /* RHYTHM: every ready one, in every TIME SIG */
@@ -3034,8 +3231,8 @@ static void loop_rhythms(void)                   /* RHYTHM: every ready one, in 
     double top;
     loops_in();
     turn(EMU_E_ALGO, 3);
-    sq_fresh(&sq_st.pat[0], 4);                  /* (a beat of one's own) */
-    sq_st.pat[0].hit[DM_K][0] = 0x0101;
+    sq_new(&sq_st.pat[SQ_FREE]);                 /* (a beat of one's own) */
+    sq_st.pat[SQ_FREE].hit[DM_K][0] = 0x0101;
     web_step(900);
     web_step(100);
     shot("80-rhythm-own");
@@ -3314,7 +3511,7 @@ static void next_chords(void)                    /* LIGHTS: dark by itself; the 
 }
 static void loop_feel(void)                      /* accents louder, HUMAN uneven, the loop itself as it is */
 {
-    sq_pat_t *p = &sq_st.pat[0], was;
+    sq_pat_t *p = &sq_st.pat[SQ_FREE], was;
     uint32_t t = 0, n = 0, lo = 9999, hi = 0;
     int i, k, r;
     double top, power[2] = {0, 0};
@@ -3335,9 +3532,15 @@ static void loop_feel(void)                      /* accents louder, HUMAN uneven
     sq_fresh(p, 4);
     memset(p->hit, 0, sizeof p->hit);
     sq_touch();
-    /* the DRUMS editor: a step tapped, a step held */
+    /* the SEQUENCER's DRUMS editor: a step tapped, a step held */
     button(EMU_B_EDIT);
-    CHECK(cu.scr == SCR_SQED && squ.trk == SQ_DRUMS, "EDIT: the drums' steps");
+    CHECK(cu.scr == SCR_SEQ && cu.pop == POP_MSG, "EDIT on LOOP's Drums: a word, no page");
+    button(EMU_B_SEQ);
+    p = &sq_st.pat[0];
+    sq_fresh(p, 4);
+    sq_touch();
+    button(EMU_B_EDIT);
+    CHECK(cu.scr == SCR_SQED && squ.trk == SQ_DRUMS && !squ.pat, "EDIT: the drums' steps");
     press(0, 100);
     CHECK(p->hit[squ.lane][0] & SQ_HIT(0) && !(p->hit[squ.lane][0] & SQ_ACC(0)), "tapped: a hit");
     for (k = 1; cf_key_is_upper(k); k++)
@@ -3348,7 +3551,12 @@ static void loop_feel(void)                      /* accents louder, HUMAN uneven
     press(0, 100);
     CHECK(!(p->hit[squ.lane][0] & SQ_HIT(0)), "tapped again: gone");
     button(EMU_B_SAVE);
-    CHECK(cu.scr == SCR_SEQ, "SAVE: LOOP");
+    CHECK(cu.scr == SCR_SQ, "SAVE: the SEQUENCER");
+    memset(p, 0, sizeof *p);
+    p = &sq_st.pat[SQ_FREE];
+    button(EMU_B_SEQ);
+    button(EMU_B_SEQ);
+    CHECK(cu.scr == SCR_SEQ && squ.pat == SQ_FREE && squ.trk == SQ_DRUMS, "LOOP");
     /* an accent in the loop is louder than what is beside it */
     sq_fresh(p, 4);
     p->bars = 1;
@@ -3682,9 +3890,12 @@ static void presets_live(void)                   /* SAVE held, a key; while a lo
     char a[13], b[13];
     int k = pot(11), root = root_key(3), i, hits = 0;
     double top;
+    char one[13];
     two_bars();
     button(EMU_B_HOME);
-    str_cpy(a, cf_snd[0].name, sizeof a);
+    CHECK(sq_free() && sq_live_part() == 1u, "over the loop: the next layer under the keys");
+    str_cpy(one, cf_snd[0].name, sizeof one);
+    str_cpy(a, cf_snd[1].name, sizeof a);
     button(EMU_B_SAVE);
     web_keys(1u << pot(10));
     web_step(900);
@@ -3692,12 +3903,14 @@ static void presets_live(void)                   /* SAVE held, a key; while a lo
     web_step(60);
     button(EMU_B_HOME);
     turn(EMU_E_PRESETS, 7);
-    str_cpy(b, cf_snd[0].name, sizeof b);
+    web_step(300);
+    str_cpy(b, cf_snd[1].name, sizeof b);
     button(EMU_B_SAVE);
     web_keys(1u << k);
     web_step(900);
     web_keys(0);
     web_step(60);
+    printf("PRESET OVER THE LOOP: on %d, pot %d, %s %s\n", cf_sn.sq_on, cx.preset, a, b);
     CHECK(cf_sn.sq_on && cx.preset == 12 && strcmp(a, b), "the loop plays on");
     button(EMU_B_HOME);
     web_step(1500);
@@ -3708,7 +3921,7 @@ static void presets_live(void)                   /* SAVE held, a key; while a lo
     web_step(80);
     web_keys(0);
     web_step(80);
-    CHECK(cx.preset == 11 && !strcmp(cf_snd[0].name, a) && !pre.hear, "a key: taken, without a sound of its own");
+    CHECK(cx.preset == 11 && !strcmp(cf_snd[1].name, a) && !strcmp(cf_snd[0].name, one) && !pre.hear, "a key: taken, for the hands alone, without a sound of its own");
     web_buttons(0);
     web_step(60);
     CHECK(cu.scr == SCR_HOME && cf_sn.sq_on, "SAVE up: playing again, the loop too");
@@ -3880,7 +4093,7 @@ static void presets_backed_up(void)
     CHECK(pre.ix[6].on && nm[0], "one kept in pot seven");
     r = backup_ask(CRB_LIST, 0, 0);
     n = r[2];
-    CHECK(!r[1] && n == CRB_N && crb_n <= 400u, "the list, in its room");
+    CHECK(!r[1] && n == CRB_N && crb_n <= 640u, "the list, in its room");
     for (i = 0; i < n; i++)
         if (r[3 + i * 11] == CFB_PRE + 3u) {
             size = crb_r32(r + 4 + i * 11);
@@ -4286,14 +4499,17 @@ static void pads_roll(void)                      /* OCT held with a pad */
     CHECK(n >= 15u && n <= 18u && hi > 150u, "with the loop's SWING");
     web_keys(0);
     web_step(60);
-    /* OCT+ and SELECT still copy the loop */
-    i = squ.pat;
+    /* OCT+ and SELECT copy a pattern on the SEQUENCER only: here the frame moves, and nothing is written anywhere */
     web_buttons(UP);
     web_step(60);
-    turn(EMU_E_SELECT, 1);
+    turn(EMU_E_SELECT, -1);
     web_buttons(0);
     web_step(100);
-    CHECK(squ.pat != i && sq_drums(sq_cur()) && cs.chord.octave == oct, "OCT+ held, SELECT turned: the loop copied");
+    CHECK(squ.pat == SQ_FREE && !sq_has(0) && !sq_has(1), "OCT+ held, SELECT turned: no copy of the loop");
+    cs.chord.octave = (int8_t)oct;
+    cf_send_config();
+    if (squ.trk != SQ_DRUMS)
+        turn(EMU_E_SELECT, 1);
     button(EMU_B_PLAY);
     web_step(200);
     /* on the drone's page of drums */
@@ -4387,8 +4603,8 @@ static void same_buttons(void)                   /* FX, LFO and ARP: on the SEQU
     loops_in();
     two_bars();
     web_step(900);
-    button(EMU_B_SEQ);
-    CHECK(cu.scr == SCR_SQ && !squ.pat && squ.trk == SQ_CHORDS && sq_count(p, SQ_CHORDS) == 2, "SEQ: the same loop on the SEQUENCER");
+    in_sequencer();
+    CHECK(squ.trk == SQ_CHORDS && sq_count(p, SQ_CHORDS) == 2, "two chords in A");
     for (i = 0; i < (int)p->nev; i++)
         p->ev[i].pos = (uint8_t)(p->ev[i].pos + 6);
     p->ev[0].len = 30;
@@ -4941,7 +5157,7 @@ static void live_hands(void)
 {
     uint32_t t;
     double top;
-    sq_pat_t *p = &sq_st.pat[0];
+    sq_pat_t *p = &sq_st.pat[SQ_FREE];
     button(EMU_B_HOME);
     settle();
     web_buttons(1u << EMU_B_FX);
@@ -5020,6 +5236,7 @@ static void live_hands(void)
     web_buttons(0);
     web_step(100);
     CHECK(lp_sum(p, SQ_CHORDS) == t && !lvu.up, "looked at, let go: nothing is tidied");
+    turn(EMU_E_ALGO, 3);
     turn(EMU_E_K4, -1);
     CHECK(cx.flags & CX_TIDY && !cx.human, "HUMAN to the left of Off: every take is tidied");
     shot("99-human-tidy");
@@ -5035,7 +5252,7 @@ static uint32_t lane_hits(uint32_t lane)
 {
     uint32_t b, n = 0;
     for (b = 0; b < SQ_BARS; b++)
-        n |= sq_st.pat[0].hit[lane][b];
+        n |= sq_st.pat[SQ_FREE].hit[lane][b];
     return n;
 }
 static void drum_out(void)                       /* SEL held and a pad: that drum goes out of the loop, no other */
@@ -5060,7 +5277,7 @@ static void drum_out(void)                       /* SEL held and a pad: that dru
     web_buttons(0);
     web_step(100);
     CHECK(!lane_hits(0) && lane_hits(snare) == was, "the kick is gone, the others stay");
-    CHECK(!(sq_st.pat[0].mute & 1u << SQ_DRUMS), "and the drums are not muted by it");
+    CHECK(!(sq_st.pat[SQ_FREE].mute & 1u << SQ_DRUMS), "and the drums are not muted by it");
     web_step(900);
     web_buttons(1u << EMU_B_REC);
     web_step(1300);
@@ -5068,9 +5285,9 @@ static void drum_out(void)                       /* SEL held and a pad: that dru
     web_step(200);
     CHECK(lane_hits(0), "REC held: it is back");
     button(EMU_B_SEL);
-    CHECK(sq_st.pat[0].mute & 1u << SQ_DRUMS, "SEL alone: silent");
+    CHECK(sq_st.pat[SQ_FREE].mute & 1u << SQ_DRUMS, "SEL alone: silent");
     button(EMU_B_SEL);
-    CHECK(!(sq_st.pat[0].mute & 1u << SQ_DRUMS), "and back");
+    CHECK(!(sq_st.pat[SQ_FREE].mute & 1u << SQ_DRUMS), "and back");
     /* FX held: the lower keys are effects, the upper ones still the pads */
     web_buttons(1u << EMU_B_FX);
     web_step(50);
@@ -5085,7 +5302,7 @@ static void drum_out(void)                       /* SEL held and a pad: that dru
     CHECK(cu.scr == SCR_SEQ && !lv_time, "and LOOP again");
     /* tapped quickly a few times with a key: no Tidy by mistake */
     for (t = 0; t < 4; t++) {
-        l = lp_sum(&sq_st.pat[0], SQ_DRUMS);
+        l = lp_sum(&sq_st.pat[SQ_FREE], SQ_DRUMS);
         web_buttons(1u << EMU_B_FX);
         web_keys(LVK(LV_L16 + t % 2));
         web_step(40);
@@ -5093,7 +5310,7 @@ static void drum_out(void)                       /* SEL held and a pad: that dru
         web_step(30);
         web_keys(0);
         web_step(60);
-        CHECK(lp_sum(&sq_st.pat[0], SQ_DRUMS) == l && !lv_time, "a quick one: the effect alone");
+        CHECK(lp_sum(&sq_st.pat[SQ_FREE], SQ_DRUMS) == l && !lv_time, "a quick one: the effect alone");
     }
     loops_out();
 }
@@ -5197,75 +5414,48 @@ static void midi_flood(void)                     /* more note-offs at once than 
     web_step(200);
     CHECK(!cu.xkeys, "and ends");
 }
-/* GLO > Reset, KNOB1: five loops to play with, only after SAVE held and SAVE again */
-static void new_loops(void)
+/* GLO > Reset: KNOB4 alone begins it, KNOB1 (once: five ready loops over A .. E) does nothing any more */
+static void patterns_stay(void)
 {
-    uint32_t e, pos, k, t, i, sum = cfs_fnv(&sq_st, sizeof sq_st);
-    int up;
-    cs.chord.tonic = 2;                          /* D minor: the A of A minor up to D */
-    cs.chord.scale = CF_SC_MINOR;
-    cf_send_config();
+    uint32_t i, sum, bpm = cs.bpm;
+    for (i = 0; i < 5u; i++) {                   /* A .. E, the player's own */
+        sq_fresh(&sq_st.pat[i], 4);
+        sq_st.pat[i].hit[i][0] = 0x1111u << i;
+    }
+    sq_touch();
+    web_step(900);
+    sum = cfs_fnv(&sq_st, SQ_DISK);
     button(EMU_B_GLO);
     for (i = 0; i < 40u && cu.page[SCR_GLO] != GLO_RESET; i++)
         turn(EMU_E_SELECT, 1);
     CHECK(cf_reset_page(), "GLO > Reset");
     shot("70-reset");
     turn(EMU_E_K1, 1);
-    CHECK(cfr.arm == 2u, "KNOB1: the new loops");
-    button(EMU_B_SAVE);
-    web_step(400);
-    CHECK(!cfr.fin && cfs_fnv(&sq_st, sizeof sq_st) == sum, "SAVE tapped: nothing");
-    turn(EMU_E_K1, -1);
+    CHECK(!cfr.arm, "KNOB1: nothing");
     web_buttons(1u << EMU_B_SAVE);
     web_step(3400);
     web_buttons(0);
     web_step(100);
-    CHECK(!cfr.fin && cfs_fnv(&sq_st, sizeof sq_st) == sum, "KNOB1 back at Keep: nothing");
-    turn(EMU_E_K1, 1);
-    web_buttons(1u << EMU_B_SAVE);
-    web_step(3400);
-    web_buttons(0);
-    web_step(100);
-    CHECK(cfr.fin && cfs_fnv(&sq_st, sizeof sq_st) == sum, "held: it asks, and nothing is gone yet");
-    shot("70-new-loops");
+    CHECK(!cfr.fin && !cfr.go, "SAVE held then: it asks nothing");
     button(EMU_B_SAVE);
-    web_step(200);
-    CHECK(!cfr.arm && !cfr.fin && !cfr.go && cs.bpm == DMO_BPM, "SAVE again: they are there, nothing else is gone");
-    CHECK(!strcmp(DM_RHY[DMR_FUNK].name, "Funk") && !strcmp(DM_RHY[DMR_LOFI].name, "Lo-fi") && !strcmp(DM_RHY[DMR_HOUSE].name, "House") &&
-          !strcmp(DM_RHY[DMR_DEMBOW].name, "Dembow") && !strcmp(DM_RHY[DMR_HEART].name, "Heart"), "the rhythms they mean");
-    up = 5;
-    for (k = 0; k < SQ_NPAT; k++) {
-        const sq_pat_t *p = &sq_st.pat[k];
-        if (k >= DMO_N) {
-            CHECK(!sq_has(k), "F .. J as they were");
-            continue;
-        }
-        CHECK(sq_count(p, SQ_CHORDS) == DMO[k].nc && sq_count(p, SQ_BASS) == DMO[k].nb && sq_count(p, SQ_LAYER) == DMO[k].nl && sq_drums(p),
-              "all of it is written, nothing cut away");
-        CHECK(sq_len(p) == 4, "four bars");
-        for (t = 0; t < 3u; t++)
-            CHECK(cfps_where(k, t, &e, &pos), "its own sounds");
-        for (i = 0; i < p->nev; i++) {
-            const sq_ev_t *v = &p->ev[i];
-            CHECK(v->note[0] >= 36 && v->note[v->n - 1u] < 92 && sq_ev_end(p, v) <= 4u * SQ_U, "in reach, inside its bars");
-            if (v->trk == SQ_CHORDS)
-                CHECK(v->mask & 1u, "its root is in its name, also where only the bass has it");
-        }
-    }
-    CHECK(sq_st.pat[4].ev[0].note[0] == 57 + up, "moved into the key");
-    button(EMU_B_SEQ);
-    web_step(500);
-    button(EMU_B_PLAY);
     web_step(400);
-    {
-        double top;
-        CHECK(cf_sn.sq_on && level(1500, &top) > 0.005, "it plays");
-    }
-    button(EMU_B_PLAY);
-    for (i = 0; i < 30u && (sq_dirty || i < 4u); i++)
-        web_step(1000);
-    printf("NEW LOOPS written after %u s\n", (unsigned)i);
-    CHECK(!sq_dirty && !cf_sn.sq_on, "and is kept");
+    turn(EMU_E_K4, 1);
+    CHECK(cfr.arm == 1u, "KNOB4: the reset of everything, as ever");
+    shot("70-reset-armed");
+    button(EMU_B_SAVE);
+    web_step(400);
+    CHECK(!cfr.fin && !cfr.go, "SAVE tapped: nothing");
+    turn(EMU_E_K4, -1);
+    CHECK(!cfr.arm, "back at Keep");
+    button(EMU_B_HOME);
+    web_step(20000);
+    CHECK(cs.bpm == bpm, "the tempo as it was");
+    power();
+    for (i = 0; i < 5u; i++)
+        CHECK(sq_st.pat[i].hit[i][0] == 0x1111u << i, "A .. E are the player's, over a power-off too");
+    CHECK(sum && !sq_has(5), "and F as empty as it was");
+    loops_in();
+    loops_out();
 }
 static void name_goes(void)                      /* HOME: the chord let go, its name is gone half a second later */
 {
@@ -5285,6 +5475,16 @@ static void name_goes(void)                      /* HOME: the chord let go, its 
     CHECK(d < 240 * 40 / 3, "nothing large left up there");
     shot("71-name-gone");
 }
+static void dusty_rests(void)                    /* Ember to the left: its crackle goes with what plays, all the way */
+{
+    double top;
+    hand(CFX_H_EMBER, -12);
+    press(14, 900);
+    CHECK(level(300, &top) > 1e-4, "dusty: it is heard");
+    web_step(9000);
+    CHECK(level(1500, &top) < 2e-5 && top < 1e-4, "nothing plays: no crackle is left behind, nor the filters' rounding");
+    CHECK(!cfw.was && !cfs_sounding(), "so it is silence to the store too");
+}
 static void (*const PART[])(void) = {
     drone_calm, drone_garden, drone_wild, drone_sings_a, drone_sings_b, drone_sings_c, drone_looks_a, drone_looks_b,
     drone_garden_looks, drone_scenes, drone_knobs, drone_dice, drone_wanders, drone_first, drone_orbits, drone_beats,
@@ -5295,7 +5495,7 @@ static void (*const PART[])(void) = {
     remembers, presets, presets_live, presets_ready, presets_backed_up,
     garden_page, night_falls, golden, skies, frog, sill_full, pads_roll, tap_tempo, new_sounds, drone_sleep,
     same_buttons, envelopes, memory_words, live_sound, live_fades, stumbled_on, too_much, live_hands, drum_out, help_fits, midi_flood, edit_pages, button_names,
-    drone_rosette, drone_sky, drone_blooms, home_blooms, new_loops, name_goes};
+    drone_rosette, drone_sky, drone_blooms, home_blooms, patterns_stay, name_goes, loop_layers, dusty_rests};
 #define NPART ((int)(sizeof PART / sizeof PART[0]))
 int main(int argc, char **argv)
 {

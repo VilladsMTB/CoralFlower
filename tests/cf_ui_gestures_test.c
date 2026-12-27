@@ -114,7 +114,7 @@ static void check_migration_ram(void)
     static sq_pat_t empty[2];
     check_migration_patterns();
     CHECK(!memcmp(&sq_st.pat[8], empty, sizeof empty), "migration clears I/J despite stale seventh object");
-    CHECK(sq_st.size == sizeof sq_st && sq_st.check == cfs_fnv(&sq_st.song, sizeof sq_st - __builtin_offsetof(sq_store_t, song)),
+    CHECK(sq_st.size == SQ_DISK && sq_st.check == cfs_fnv(&sq_st.song, SQ_DISK - __builtin_offsetof(sq_store_t, song)),
           "RAM migration has new size and consistent checksum");
     CHECK(!sq_dirty, "migration alone does not schedule a sequence save");
     for (unsigned k = 0; k < SQ_NCHUNK; k++) {
@@ -163,11 +163,12 @@ static void check_migration(void)
     for (unsigned k = 0; k < SQ_NCHUNK; k++)
         CHECK(st_load(sq_chunk_obj(k), (uint8_t *)&disk + k * SQ_CHUNK, sq_chunk_len(k)) == (int)sq_chunk_len(k),
               "saved chunks have new format lengths");
-    CHECK(!memcmp(&disk, &sq_st, sizeof disk), "stored new-format bytes and checksum equal edited RAM");
+    CHECK(!memcmp(&disk, &sq_st, SQ_DISK), "stored new-format bytes and checksum equal edited RAM");
+    CHECK(sq_empty(&sq_st.pat[SQ_FREE]) && !flash_objects[OBJ_CFFREE], "LOOP's own is empty and not written");
     migration_old.pat[2].hit[0][0] ^= 1u;
     memset(&sq_st, 0xa5, sizeof sq_st); sq_load();
     check_migration_patterns();
-    CHECK(sq_st.size == sizeof sq_st && sq_st.check == disk.check, "new-format reload accepts stored checksum");
+    CHECK(sq_st.size == SQ_DISK && sq_st.check == disk.check, "new-format reload accepts stored checksum");
     CHECK(sq_empty(&sq_st.pat[8]) && sq_empty(&sq_st.pat[9]), "new-format reload keeps I/J empty");
     CHECK(!flash_objects[OBJ_CFPSND], "sequence edit does not rewrite unchanged pattern sounds");
     cfps.r[0][0] = migration_sounds.r[7][1];
@@ -220,17 +221,21 @@ static void undo_or_redo(void)
     web_step(200);
 }
 
-/* LOOP's Drums, with a ready rhythm in them */
+/* the SEQUENCER's Drums, with a ready rhythm in them */
 static void open_rhythm_page(void)
 {
     { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     tap_button(EMU_B_SEQ);
+    tap_button(EMU_B_SEQ);
     turn_knob(EMU_E_ALGO, 3);
-    turn_knob(EMU_E_K2, 1);
-    CHECK(cu.scr == SCR_SEQ && sq_drums(sq_cur()), "a ready rhythm in the loop's Drums");
+    if (sq_empty(sq_cur()))
+        sq_fresh_kept(sq_cur());
+    lp_beat_put(sq_cur(), dm_nth(cs.beats, 0));
+    sq_touch();
+    CHECK(cu.scr == SCR_SQ && squ.trk == SQ_DRUMS && sq_drums(sq_cur()), "a ready rhythm in the pattern's Drums");
 }
 
-static void copy_to(int steps)                   /* LOOP: OCT+ held, SELECT turned, let go */
+static void copy_to(int steps)                   /* the SEQUENCER: OCT+ held, SELECT turned, let go */
 {
     hold_button(EMU_B_OCTUP, 1);
     turn_knob(EMU_E_SELECT, steps);
@@ -247,6 +252,7 @@ static void check_loop_copy(unsigned target)
     web_step(800);
     CHECK(sq_st.pat[0].nev == 1, "A contains the chord played in its editor");
     { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
+    tap_button(EMU_B_SEQ);
     tap_button(EMU_B_SEQ);
     copy_to(1);
     CHECK(squ.pat == 1 && sq_st.pat[1].nev == 1, "A copied to B, B selected");

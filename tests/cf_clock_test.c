@@ -216,12 +216,12 @@ static void arpeggio(void) {
     for(unsigned p=0;p<25;p++) clock_at(warm+(p*2000+36)/72); /* 90 BPM */
     rt(0xfa); drain(); unsigned start=warm+(25*2000+36)/72;
     clock_at(start);
-    CHECK(cfa_sq[0].idx==1 && cfa_sq[1].idx==1, "both track arps play exactly once on the first downbeat");
+    CHECK(cfa_sq[0].idx==1 && cfa_sq[SQ_LAYER].idx==1, "both track arps play exactly once on the first downbeat");
     CHECK(cfa_bpm()==90, "external tempo determines arp gate length");
     for(unsigned p=1;p<=48;p++) clock_at(start+(p*2000+36)/72);
-    CHECK(cfa_sq[0].idx==9 && cfa_sq[1].idx==9, "CHORDS/LAYER arps share quarter-beat boundaries");
+    CHECK(cfa_sq[0].idx==9 && cfa_sq[SQ_LAYER].idx==9, "CHORDS/LAYER arps share quarter-beat boundaries");
     rt(0xfc); drain();
-    CHECK(!cfa_sq[0].cur && !cfa_sq[1].cur, "Stop releases both track arps");
+    CHECK(!cfa_sq[0].cur && !cfa_sq[SQ_LAYER].cur, "Stop releases both track arps");
     { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } cu.arp_on=1; cf_send_config(); web_step(20);
     web_keys(1u<<7); web_step(40);
     rt(0xfa); drain(); start=web_ms()+10;

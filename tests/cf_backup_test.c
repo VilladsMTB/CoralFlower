@@ -224,7 +224,7 @@ int main(void)
     CHECK(a && a[1] == 5, "GET before LIST: 5");
 
     /* ---- a fresh device: the 8 objects, nothing stored but what the boot wrote ---- */
-    CHECK(t_list() == 0 && nman == 35, "LIST on a fresh flash: 35 objects (%u)", nman);
+    CHECK(t_list() == 0 && nman == 36, "LIST on a fresh flash: 36 objects (%u)", nman);
     CHECK(t_find(50) && !t_find(50)->size && t_find(55) && !t_find(55)->size, "LIST: no patterns stored yet");
 
     /* ---- content: a user sound, the settings, a loop ---- */
@@ -255,6 +255,10 @@ int main(void)
     sq_st.pat[8].hit[2][1] = 0x1234;
     sq_st.pat[9].hit[4][2] = 0x5678;
     sq_st.pat[9].dlev[10] = 37;                      /* the seventh chunk */
+    sq_new(&sq_st.pat[SQ_FREE]);                     /* LOOP's own */
+    sq_st.pat[SQ_FREE].hit[3][1] = 0x4321;
+    cfps.r[SQ_FREE][1].own = 1;
+    cfps.r[SQ_FREE][1].kind = PK_INIT;
     cfps.r[8][0].own = cfps.r[9][2].own = 1;
     cfps.r[8][0].kind = cfps.r[9][2].kind = PK_INIT;
     sq_dirty = 1;
@@ -263,6 +267,7 @@ int main(void)
     CHECK(t_find(6)->size && t_find(30)->size && t_find(31)->size, "LIST: the bank, the settings and the loop hold data");
     CHECK(t_find(57)->size == sizeof(cfk_rec_t) && t_find(56)->size == 0 && t_find(58)->size == 0,
           "LIST wrote the bass sound's edit (57: %u B), the chord and the LAYER have none", t_find(57)->size);
+    CHECK(t_find(77) && t_find(77)->size == sizeof(sq_pat_t), "LIST wrote LOOP's own loop");
     CHECK(!sq_dirty && t_find(50)->size == SQ_CHUNK && t_find(55)->size == sq_chunk_len(5) && t_find(68)->size == sq_chunk_len(6),
           "LIST wrote the sequencer's seven objects (%u .. %u B)", t_find(50)->size, t_find(68)->size);
     for (i = 0; i < nman; i++)
@@ -326,7 +331,9 @@ int main(void)
 
     CHECK(sq_st.pat[8].hit[2][1] == 0x1234 && sq_st.pat[9].hit[4][2] == 0x5678 &&
           sq_st.pat[9].dlev[10] == 37, "I/J survive save, backup, restore and power-on load");
+    CHECK(sq_st.pat[SQ_FREE].hit[3][1] == 0x4321 && sq_level_in(SQ_FREE, 0) == cs.level_chord, "and LOOP's own");
     cfps_load();
+    CHECK(cfps.r[SQ_FREE][1].own, "with its sounds");
     CHECK(cfps.r[8][0].own && cfps.r[9][2].own, "I/J own sounds survive backup and restart");
 
     /* ---- refusals: nothing written ---- */

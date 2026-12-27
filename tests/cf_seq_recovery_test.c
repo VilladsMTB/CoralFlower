@@ -122,7 +122,7 @@ static void seq_power_cuts(unsigned chip)
                   !memcmp(&sq_st.pat[8], &after, sizeof after), "pattern I is exactly old or new, never torn");
             if (sq_dirty) {
                 repaired++;
-                CHECK(sq_st.check == cfs_fnv(&sq_st.song, sizeof sq_st - __builtin_offsetof(sq_store_t, song)),
+                CHECK(sq_st.check == cfs_fnv(&sq_st.song, SQ_DISK - __builtin_offsetof(sq_store_t, song)),
                       "repaired checksum describes the recovered store");
                 static sq_store_t recovered;
                 recovered = sq_st;
@@ -149,7 +149,7 @@ static void seq_missing_chunks(unsigned chip)
     static uint8_t baseline[sizeof emu_flash];
     static sq_store_t before, expected;
     static const sq_pat_t empty;
-    seq_reboot(chip); seq_fixture(SQ_NPAT); before = sq_st;
+    seq_reboot(chip); seq_fixture(SQ_NSEQ); before = sq_st;
     memcpy(baseline, emu_flash, sizeof baseline);
     for (unsigned mode = 0; mode < 3; mode++)
       for (unsigned k = 1; k < SQ_NCHUNK; k++) {
@@ -168,7 +168,7 @@ static void seq_missing_chunks(unsigned chip)
         }
         seq_reboot(chip); expected = before;
         if (mode == 2) expected.song.mute = SQ_MUTE_OWN | 1u;
-        for (unsigned p = 0; p < SQ_NPAT; p++) {
+        for (unsigned p = 0; p < SQ_NSEQ; p++) {
             if (seq_overlaps(p, k)) expected.pat[p] = empty;
             CHECK(!memcmp(&sq_st.pat[p], &expected.pat[p], sizeof(sq_pat_t)),
                   "missing chunk clears only overlapping patterns, including both edges");
@@ -189,7 +189,7 @@ static void seq_missing_chunks(unsigned chip)
     for (unsigned copy = 0; copy < 2; copy++)
         memset(emu_flash + st_sector(sq_chunk_obj(0), copy), 255, ST_SECTOR);
     seq_reboot(chip);
-    for (unsigned p = 0; p < SQ_NPAT; p++)
+    for (unsigned p = 0; p < SQ_NSEQ; p++)
         CHECK(!memcmp(&sq_st.pat[p], &empty, sizeof empty), "missing chunk zero retains default behavior");
     printf("SEQUENCE MISSING chip=%u chunks=1..6 erased=PASS short=PASS legacy_mute=PASS default_chunk0=PASS\n", chip);
 }
@@ -199,7 +199,7 @@ static void seq_header_paths(unsigned chip)
     static uint8_t baseline[sizeof emu_flash];
     static sq_store_t before;
     static const sq_pat_t empty;
-    seq_reboot(chip); seq_fixture(SQ_NPAT);
+    seq_reboot(chip); seq_fixture(SQ_NSEQ);
     /* A healthy checksum keeps today's exact load semantics, even for fields
      * a repair would normalize. This deliberately does not run the player. */
     sq_st.pat[9].kit = 255; sq_st.pat[9].steps[0][0] = 5;
@@ -218,7 +218,7 @@ static void seq_header_paths(unsigned chip)
               "invalid header or short first chunk saved with valid record CRC");
         seq_reboot(chip);
         CHECK(!sq_st.song.n && sq_st.song.mute == SQ_MUTE_OWN, "invalid header keeps default song");
-        for (unsigned p = 0; p < SQ_NPAT; p++)
+        for (unsigned p = 0; p < SQ_NSEQ; p++)
             CHECK(!memcmp(&sq_st.pat[p], &empty, sizeof empty), "invalid header keeps default patterns");
     }
     printf("SEQUENCE HEADER healthy_exact=PASS bad_magic=PASS bad_size=PASS short_chunk0=PASS\n");
@@ -229,12 +229,12 @@ static void seq_sanitize_noop(void)
     static sq_store_t before;
     sq_defaults(); before = sq_st; sq_sanitize();
     CHECK(!memcmp(&sq_st, &before, sizeof before), "sanitizer preserves all-zero empty patterns");
-    seq_fixture(SQ_NPAT);
+    seq_fixture(SQ_NSEQ);
     for (unsigned beats = 2; beats <= 7; beats++)
         for (unsigned kit = 0; kit < SQ_NKIT; kit++)
             for (unsigned grid = 0; grid < (unsigned)SQ_NKS; grid++) {
                 cs.beats = sq_beats = (uint8_t)beats;
-                for (unsigned p = 0; p < SQ_NPAT; p++) {
+                for (unsigned p = 0; p < SQ_NSEQ; p++) {
                     sq_pat_t *v = &sq_st.pat[p];
                     v->kit = SQ_KIT_ORDER[kit];
                     v->swing = p & 1u ? 100 : 0;
@@ -269,11 +269,11 @@ static void seq_sanitize_fuzz(void)
 {
     uint32_t seed = 0x51a7c0deu;
     for (unsigned trial = 0; trial < 300; trial++) {
-        for (unsigned i = 0; i < sizeof sq_st; i++) ((uint8_t *)&sq_st)[i] = (uint8_t)seq_random(&seed);
+        for (unsigned i = 0; i < SQ_DISK; i++) ((uint8_t *)&sq_st)[i] = (uint8_t)seq_random(&seed);
         sq_sanitize();
         CHECK(sq_st.song.n <= SQ_SONG && !(sq_st.song.mute & ~(SQ_MUTE_OWN | 15u)), "fuzz song bounds");
-        for (unsigned i = 0; i < SQ_SONG; i++) CHECK(sq_st.song.pat[i] < SQ_NPAT, "fuzz song pattern index");
-        for (unsigned p = 0; p < SQ_NPAT; p++) {
+        for (unsigned i = 0; i < SQ_SONG; i++) CHECK(sq_st.song.pat[i] < SQ_NSEQ, "fuzz song pattern index");
+        for (unsigned p = 0; p < SQ_NSEQ; p++) {
             const sq_pat_t *v = &sq_st.pat[p];
             CHECK(v->bars <= SQ_BARS && v->nev <= SQ_NEV, "fuzz pattern counts");
             if (!v->bars) continue;
@@ -306,7 +306,7 @@ static void seq_sanitize_fuzz(void)
         }
         for (unsigned beats = 2; beats <= 7; beats++) {
             sq_beats = (uint8_t)beats;
-            for (unsigned p = 0; p < SQ_NPAT; p++) {
+            for (unsigned p = 0; p < SQ_NSEQ; p++) {
                 const sq_pat_t *v = &sq_st.pat[p];
                 CHECK(sq_len(v) >= 1 && sq_len(v) <= SQ_BARS, "fuzz length helper");
                 for (unsigned t = 0; t < SQ_NTRK; t++)
@@ -323,9 +323,51 @@ static void seq_sanitize_fuzz(void)
     printf("SEQUENCE FUZZ seed=51a7c0de stores=300 metres=2..7 player_ticks=PASS\n");
 }
 
+/* LOOP's own loop, in the object after them: a cut leaves the old one or the new one, and the patterns as they are */
+static void seq_loop_cuts(unsigned chip)
+{
+    static uint8_t baseline[sizeof emu_flash];
+    static sq_store_t before;
+    static sq_pat_t after;
+    unsigned ops, kept = 0;
+    seq_reboot(chip); seq_fixture(3);
+    sq_new(&sq_st.pat[SQ_FREE]); sq_st.pat[SQ_FREE].hit[1][2] = 0x55;
+    sq_dirty = 1; sq_save_write();
+    CHECK(!sq_dirty, "the loop saved");
+    before = sq_st; memcpy(baseline, emu_flash, sizeof baseline);
+    seq_reboot(chip);
+    CHECK(!sq_dirty && !memcmp(&sq_st, &before, sizeof before), "power on: the loop and the patterns");
+    after = before.pat[SQ_FREE]; after.hit[2][3] = 0x1111; after.bars = 7;
+    sq_st.pat[SQ_FREE] = after; sq_dirty = 1;
+    seq_background(0, 0);
+    ops = fnor.programs + fnor.erases;
+    seq_reboot(chip);
+    CHECK(ops && !memcmp(&sq_st.pat[SQ_FREE], &after, sizeof after) && !memcmp(&sq_st, &before, SQ_DISK), "the loop written, and nothing else");
+    for (unsigned cut = 1; cut <= ops; cut++) {
+        memcpy(emu_flash, baseline, sizeof baseline); seq_reboot(chip);
+        sq_st.pat[SQ_FREE] = after; sq_dirty = 1;
+        int jump = setjmp(fnor_jump);
+        if (!jump) { seq_background(cut, 0); CHECK(0, "every requested operation is interrupted"); }
+        else CHECK(jump == 2, "power cut, not driver panic");
+        seq_reboot(chip);
+        CHECK(!memcmp(&sq_st, &before, SQ_DISK), "a cut in the loop's save: the patterns untouched");
+        int old = !memcmp(&sq_st.pat[SQ_FREE], &before.pat[SQ_FREE], sizeof after);
+        CHECK(old || !memcmp(&sq_st.pat[SQ_FREE], &after, sizeof after), "the loop is exactly old or new");
+        kept += (unsigned)old;
+    }
+    CHECK(kept, "an early cut keeps the old one");
+    memcpy(emu_flash, baseline, sizeof baseline);
+    for (unsigned copy = 0; copy < 2; copy++)
+        memset(emu_flash + st_sector(OBJ_CFFREE, copy), 255, ST_SECTOR);
+    seq_reboot(chip);
+    CHECK(sq_empty(&sq_st.pat[SQ_FREE]) && !memcmp(&sq_st, &before, SQ_DISK), "no loop kept (an earlier version's flash): empty, the patterns as they are");
+    printf("LOOP CUT chip=%u flash_ops=%u old=%u new=%u\n", chip, ops, kept, ops - kept);
+}
+
 static void seq_recovery_tests(unsigned chip)
 {
     st_async_drain(); sim_on = 0;
+    seq_loop_cuts(chip);
     seq_power_cuts(chip);
     seq_missing_chunks(chip);
     seq_header_paths(chip);

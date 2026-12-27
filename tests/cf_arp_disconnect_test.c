@@ -104,7 +104,7 @@ int main(int argc,char **argv)
     web_keys(1u<<7);pump(40);web_keys(0);pump(100);
     CHECK(sq_st.pat[0].nev==1,"panel creates an audible stored pattern before testing frozen transport");
     { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }
-    if(rhythm){tap(EMU_B_SEQ);web_enc(EMU_E_ALGO,3);pump(40);web_enc(EMU_E_K2,1);pump(40);if(sqp.on)tap(EMU_B_PLAY);{ if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }}
+    if(rhythm){tap(EMU_B_SEQ);if(cu.scr==SCR_SEQ)tap(EMU_B_SEQ);web_enc(EMU_E_ALGO,3);pump(40);web_enc(EMU_E_K2,1);pump(40);if(sqp.on)tap(EMU_B_PLAY);{ if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }}
     CHECK((cft_target&3u)==1u&&!sq_drums(&sq_st.pat[0])==!rhythm,"panel selects the pattern, with a rhythm or without");
     tap(EMU_B_GLO);web_enc(EMU_E_SELECT,GLO_MIDI);pump(40);web_enc(EMU_E_K2,1);pump(40);
     { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }tap(EMU_B_ARP);web_enc(EMU_E_K1,1);pump(40);{ if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }
