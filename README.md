@@ -6,7 +6,7 @@ you play becomes a whole chord, with a bass underneath. While you play, a pixel 
 CoralFlower is inspired by the Telepathic Instruments Orchid. Its controls are redesigned for the FM-1's keys and
 buttons, because every instrument is played differently.
 
-<p align="center"><img src="docs/images/grow.gif" width="480" alt="A pink pixel flower growing and changing as chords are played"></p>
+<p align="center"><img src="docs/images/grow.gif" width="480" alt="A pixel flower before the hills at dusk, growing and changing as chords are played"></p>
 
 <p align="center">
   <a href="https://ficusficusov.github.io/CoralFlower/play/"><b>Play it in your browser</b></a> ·
@@ -18,57 +18,143 @@ buttons, because every instrument is played differently.
 
 This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the same GPL-3.0). What is different:
 
+<table>
+  <tr>
+    <td><img src="docs/images/loop.png" width="260" alt="LOOP: four layers going round the flower"></td>
+    <td><img src="docs/images/drone.png" width="260" alt="The drone: a garden grown wild with the music"></td>
+    <td><img src="docs/images/live.png" width="260" alt="Live effects: their names over the lower keys, two held"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/lake.png" width="260" alt="HOME: the flower on its island in the lake, a chord's ring on the water"></td>
+    <td><img src="docs/images/presets.png" width="260" alt="Presets: sixteen pots on the window sill"></td>
+    <td><img src="docs/images/night.png" width="260" alt="Night in the garden: the light goes, the fireflies come"></td>
+  </tr>
+</table>
+
+### Playing
+
 - **Keys:** press HOME on the main screen and the keys are a plain chromatic keyboard, with no scale and no chord
   buttons; press it again for chords. In Keys, HOME's knobs are sustain, velocity, release and glide. SUSTAIN is a
   pedal: Off, Half (a short ring) or On (up to six seconds, or until you turn it off). It needs a polyphonic sound.
-  (With a Biotron connected, HOME switches its role as before, once you are back in chords.)
-- **BLOOM** on ALGORITHM: right, the sound opens into a huge room with echoes and a wide chorus, and the flower with
-  it; left, it closes and darkens. In the middle your effects are as you set them.
-- **Bloom, Tide and Echo together:** a turn of ALGORITHM shows them side by side. While they are up, OCT- and OCT+
-  pick which one ALGORITHM turns: Bloom, Tide (slow or fast movement), Echo (long or short) or All. Each stays where
-  you leave it, so they sound together. Echo clicks to note values (1/32, 1/16T and 1/16 to the left; 1/8, 1/8 dotted
-  and 1/4 to the right) and follows the tempo; a mark in the panel shows which one it is on.
-- **Which chord is it?** Press SEL twice (once in Keys). The keys are a piano: press notes and the screen names the
-  chord they make, with each note's degree and the chord's other name if it has one. Press a note again to take it
-  out; SELECT clears. The other way round, the knobs ask for a chord (ROOT, TYPE, ADD, INV) and its keys light up. It
-  is only a help: your chord buttons stay as they are. In Keys, HOME names the chords you play too.
-- **ALGORITHM can be something else** in GLO > Layout > ALGO: Theme, Color, Backdrop or Tempo.
-- **Drone:** hold HOME on the main screen for a player that keeps itself going. PLAY starts and stops it; a key adds a
-  note or takes it away, up to four. PRESETS turns through ten scenes, a sound and a picture together; REC rolls the
-  dice; GLO shows the help. SELECT turns the knobs' pages:
-  - *Play:* TONE, MOTION (how it breathes), WANDER (how often it changes a note or sings), LEVEL.
-  - *Chords:* CHORD, SOUND (six), JOURNEY (it travels to other chords by itself: Slow, Medium, Fast; Follow goes along
-    with the chords you play on HOME), PULSE (it beats with the tempo).
-  - *Sound:* WIDE, SUB (an octave below), WIND, SPARKS (how loud it sings).
-  - *Picture:* LOOK (Rings, Tunnel, Kaleido, Lava, Ridges, Galaxy, Petals or Auto), COLOR (Mood goes from cool to hot
-    with the music), SPEED, VIEW.
-  - *Life:* BEAT (a soft drum tuned to the drone: Heart, Taiko, Frame, Dust or Ritual), BUSY (soft strokes between),
-    MELODY (single Sparks, Phrases or an Arp), GARDEN (how overgrown the picture may get).
-
-  What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often
-  over a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
-
-  The flower is the middle of the picture: the notes' rings and their lights orbit it, passing behind it and in front.
-  The garden lives on the music: a quiet drone grows about half of it, in cool colours; strokes, melodies and what you
-  play bring more flowers, wind, petals and butterflies, and warmer colours. Each stroke sends a light up the vines, and
-  each new chord changes the flowers' colours from the ground up.
-
-  Leave it alone for seven seconds and the picture grows over the screen; touch anything and the keys are back (VIEW turns
-  that off). Press HOME and it rings on, so you can play over it: the keys whose notes the drone holds have their
-  letters in its flower's colour, and light up in it when you play them. OCT- and OCT+ move it by octaves; both together
-  stop everything. It is as you left it after a power-off, but silent.
+- **Chords by name:** play several notes in Keys and the screen names the chord they make. For more about it, press SEL
+  twice (once in Keys): press notes and see each one's degree and the chord's other name, or ask for a chord with the
+  knobs (ROOT, TYPE, ADD, INV) and its keys light up. It is only a help: your chord buttons stay as they are.
+- **What next?** GLO > Play > LIGHTS: *Played* lights the keys you play, *Key note* the key note too, *Next* the chords
+  that fit after the one you have just played, the closest brightest.
 - **M and m7 held together** make a dominant seventh (G7), which had no button.
-- **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Layout.
-- **Small things put right:** a note held while EDIT opened no longer hangs; a pattern's chords stay the same when the
-  keys are in Keys; panels no longer follow you to the next page; HOME pressed twice is still HOME; looking at a page
-  of ENV no longer changes the bass; REC on HOME records chords onto a beat that is playing; a high-pass filter turned
-  right up no longer silences everything; MUTE goes on to the right and off to the left.
-- **Land or water** (the Top and Side layouts) is chosen in GLO > Layout.
-- **Six new themes** in GLO > Display that recolour the plants, the sky and the water: Midnight, Vapor, Aurora,
-  Sunset, Sakura and Gold. COLOR is its own knob: the theme's own colour, or any of the nine from 8.1.
-- **Four new backdrops,** each with a land and a water version: Rain, Glow, Drift and Comet.
+- **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Controls.
+- **Up to 16 voices** for a chord with its tails (it was 12).
+- **Seven new sounds:** Felt Piano, Kalimba, Music Box, Harmonium, Singing Bowl, Bamboo and, among the basses, Boom Bass.
+- **Everything stays as you set it,** glide, sustain and ALGORITHM included, after a power-off too.
+
+### ALGORITHM: Bloom, Breath, Tide and Echo
+
+A turn of ALGORITHM shows the four side by side. While they are up, OCT- and OCT+ pick which one it turns. Each stays where
+you leave it, so they sound together:
+
+- **Bloom:** right, the sound opens into a huge room with echoes and a wide chorus, and the flower with it; left, it closes
+  and darkens. In the middle your effects are as you set them.
+- **Breath:** the sound breathes, and the flower with it: right, deeper and slower; left, light and quick.
+- **Tide:** movement, and a wave from one side to the other: right, slow and deep; left, a fast flutter.
+- **Echo:** long or short. It clicks to note values (1/32, 1/16T and 1/16 to the left; 1/8, 1/8 dotted and 1/4 to the right)
+  and follows the tempo.
+
+GLO > Controls > ALGO gives the knob another job instead: Theme, Color, Backdrop or Tempo.
+
+### Live effects
+
+Hold FX, on any screen, and the sixteen lower keys are effects on everything that sounds, each for as long as you hold it. The
+screen shows their names over the keys.
+
+| Lower keys, from the left | What they do |
+| --- | --- |
+| 1/4, 1/8, 1/16, 1/32 | a loop of what you just heard, again and again |
+| Back, Slow, Fast, Stop | backwards, half speed, double speed, a tape that stops |
+| Gate, Chop, Pump | the level goes with the beat |
+| Dive, Rise | darker and darker, thinner and thinner |
+| Tele, Bits, Cut | a telephone, a crunch, silence |
+
+- One from each half works at once: hold 1/16 and Rise for a build-up, let go, and everything is back.
+- While a beat runs they follow it. The upper keys stay what they are, so you can play or drum along.
+- FX tapped does what it always did.
+
+### LOOP
+
+SEQ opens the looper: a ring with your flower in the middle, the notes around it where they sound. ALGORITHM picks the
+layer (Chords, Bass, Layer, Drums or the Click), SELECT one of ten loops.
+
+- **REC** records the layer after a bar's count-in; press it again and the take ends, and plays. Hold it to undo. The first
+  layer decides how long the loop is.
+- **Drums:** the upper keys are pads. RHYTHM lays down one of 31 ready rhythms, SWING moves it; hold OCT- or OCT+ with a pad
+  and it rolls. Accents: hold a step in EDIT.
+- **FX tidies** a take that was a little early or late, without making it stiff. **HUMAN** goes the other way: small, living
+  differences in time and strength. Turned all the way left it says Tidy, and every take is tidied by itself.
+- **LFO makes a variation** in a free loop: the same with a twist.
+- **SEL** mutes the layer, held it clears it; held with a pad it clears that drum alone. ARP gives it its arpeggiator. EDIT
+  opens it, note by note.
+- **The Click** is a metronome: its sound, tempo and time signature on the knobs, and EDIT taps the tempo.
+- Press SEQ again for the sequencer: the loops are its patterns, and FX, LFO and ARP do the same there.
+
+### Drone
+
+Hold HOME on the main screen for a player that keeps itself going. PLAY starts and stops it; a key adds a note or takes it
+away, up to four. PRESETS turns through eleven scenes, a sound and a picture together; REC rolls the dice; GLO shows the help.
+SELECT turns the knobs' pages:
+
+| Page | The four knobs |
+| --- | --- |
+| Play | TONE, BREATH (how deep it breathes), PACE (how fast), LEVEL |
+| Chords | CHORD, SOUND, JOURNEY (it travels to other chords by itself; Follow goes along with what you play on HOME), AUTO |
+| Motion | MOTION, PULSE (it glides into a beat, 1 bar to 1/32), BEAT (Heart, Taiko, Frame, Dust or Ritual), BUSY |
+| Life | WANDER, MELODY (Sparks, Phrases or an Arp), SPARKS, GARDEN (how overgrown the picture may get) |
+| Sound | WIDE, SUB, WIND, AIR (the breath itself) |
+| Picture | LOOK (seven of them, or Auto), COLOR (Mood goes from cool to hot with the music), SPEED, VIEW |
+| Drums | your own drums over it: the keys are pads, KNOB3 a ready rhythm, KNOB4 one of your loops, REC records one |
+
+- **AUTO** turns the knobs and ALGORITHM for you: Calm, Free or Wild. Switch it off and all of it goes back to where you had
+  it. **Sleep** gets softer and slower and is silent after twenty minutes.
+- What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often over
+  a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
+- The rings go round the flower, in front of it and behind it, and fade on their way out. The garden lives on the music: a
+  quiet drone grows about half of it, in cool colours; strokes, melodies and what you play bring more flowers, wind and
+  butterflies, and warmer colours.
+- Leave it alone for seven seconds and the picture grows over the screen; touch anything and the keys are back (VIEW turns that
+  off). Press HOME and it rings on, so you can play over it: the keys whose notes it holds have their letters in its
+  flower's colour. OCT- and OCT+ move it by octaves; both together stop everything.
+
+### Presets
+
+SAVE on HOME or on the DRONE opens a window sill with sixteen pots, one over each lower key. Hold a key and its pot keeps
+everything as it is: the sounds, the key and scale, the effects, ALGORITHM, the arpeggiator and the drone. Tap it and it is
+all back; tap it again and you have what you had before. Hold SAVE and tap a key to change it while you play, without a
+sound of its own. The tempo and the loops stay out of it.
+
+### How it looks
+
+- **Seven new themes** in GLO > Display that recolour the plants, the sky and the hills: Midnight, Vapor, Aurora, Sunset,
+  Sakura, Gold and Contrast (easy to read: the knob you turn shows its value large). COLOR is its own knob: the theme's own
+  colour, or any of the nine from 8.1.
+- **New landscapes behind the flower,** painted in the theme's own evening light: *Scene* (dusk over the hills), *Ripples* (a
+  still lake that takes a ring from every chord), *Rain*, *Glow* (fireflies in a wood), *Drift* (a branch in blossom) and
+  *Comet* (the Milky Way, and a shooting star for every chord).
+- **Night in the garden:** leave the FM-1 alone for a few minutes and it gets dark, but for the fireflies. The first touch
+  brings the light back. GLO > Garden sets how long, and whether HOME's flower breathes.
+- **Top or Side,** the two places for the chord buttons, is a setting: GLO > Controls > LAYOUT. The flower and its landscape
+  are the same in both.
+- Small numbers say which page of a screen's knobs you are on, and lists of names go round.
+- The garden is said to hold a few more things than this list.
+
+### Under the hood
+
+- The screens cost less to draw (the looper less than half of what it was), and less of them is sent to the panel, so
+  everything moves more smoothly.
 - **The USB choice is remembered** (GLO > OTG & BLE). It starts in Computer instead of Auto.
-- The Biotron connection plays the start-up bells instead of its recording, which freed about 50 KB.
+- Put right: a note held while EDIT opened no longer hangs; a pattern's chords stay the same when the keys are in Keys;
+  panels no longer follow you to the next page; EDIT no longer shows a page the next sound has not got; looking at a page
+  of ENV no longer changes the bass, and what the bass followed is kept over a power-off; a high-pass filter turned right up
+  no longer silences everything; a computer that lets go of many notes at once no longer leaves a key silent.
+- Gone, to make room: the connection for a Playtronica Biotron, the rhythm machine's own screen (its rhythms are in LOOP) and
+  the coral under water that the Side layout had.
 
 Not sure yet? The browser version runs the same firmware with sound. Try it with your mouse or computer keyboard
 before you install anything.
@@ -89,13 +175,12 @@ before you install anything.
   metronome or to an external MIDI clock.
 - **A sequencer** with ten patterns of chords, bass, drums and one more sound (the layer), and a song made of them.
   REC on the main screen records what you play into a new pattern, after a one-bar count-in.
-  In SEQUENCER, turn SELECT to pick a pattern or open SONG. Turn ALGORITHM to select a track or a block in the song.
+  In SEQUENCER (SEQ twice), turn SELECT to pick a pattern or open SONG. Turn ALGORITHM to select a track or a block in the song.
 - **Six effects** in an order you choose: filter, drive, chorus, phaser, delay and reverb.
-- **About 60 sounds** from two synth engines, virtual analogue and FM: pads, keys, strings and basses. Many pads
+- **Almost 70 sounds** from two synth engines, virtual analogue and FM: pads, keys, strings and basses. Many pads
   change slowly on their own. Chords and basses have separate lists. Every sound has an editor, and you can save your
   own.
-- **A plant that grows from your music.** In the Top key layout a flower grows; in the Side layout, a coral.
-  Each note of the chord adds a part: a bloom, a bud, a cluster of berries. The plant's structure follows
+- **A plant that grows from your music.** Each note of the chord adds a part: a bloom, a bud, a cluster of berries. The plant's structure follows
   [PlantStudio](https://github.com/pdfernhout/PlantStudio), a program that models real plants.
 - **USB audio.** Record the FM-1’s stereo mix at 44.1 or 48 kHz over the same USB connection you use for MIDI.
 - **MIDI over USB.** The chords, the bass and the sequencer's Layer and Drums go out on four channels you set. The
@@ -103,14 +188,14 @@ before you install anything.
 
 <table>
   <tr>
-    <td><img src="docs/images/home.png" width="260" alt="HOME: the chord name above a pink flower"></td>
-    <td><img src="docs/images/coral.png" width="260" alt="The Side layout: a pink coral"></td>
+    <td><img src="docs/images/home.png" width="260" alt="HOME: the chord's name above its flower"></td>
+    <td><img src="docs/images/scale.png" width="260" alt="HOME set to A minor pentatonic: the lower keys show only its notes"></td>
     <td><img src="docs/images/chord.png" width="260" alt="CHORD: a chord button's notes on a piano"></td>
   </tr>
   <tr>
     <td><img src="docs/images/fm-voice.png" width="260" alt="The FM editor: the algorithm's operators"></td>
     <td><img src="docs/images/arp.png" width="260" alt="ARPEGGIO: the pattern as a little piano roll"></td>
-    <td><img src="docs/images/take.png" width="260" alt="A take being recorded into a new pattern's Chords track"></td>
+    <td><img src="docs/images/take.png" width="260" alt="REC on HOME: the first take goes round the ring, bar 2 of 8"></td>
   </tr>
 </table>
 
@@ -165,3 +250,21 @@ sounds or features you want:
 
 CoralFlower has no ads and no paid version. To support it, press **Support** on
 [the site](https://ficusficusov.github.io/CoralFlower/): it lists crypto wallets.
+
+## The things to find
+
+The Custom Edition's garden hides five small things. They are nicer to find than to read about, so four of them are folded
+away here, and the fifth is not in the list at all.
+
+<details>
+<summary>Spoilers: where they are</summary>
+
+- **Snow:** GLO > Display, turn BACKDROP twice round in one go, without a rest. It stays on that knob.
+- **Fireworks:** once you have the snow, twice round again.
+- **A frog:** pick *Ribbit* as the Click's sound (SEQ, ALGORITHM to the Click, KNOB2). It moves in, and jumps on the beat.
+- **The golden flower:** it opens when the last empty pot on the preset sill is filled. It also comes by itself, about one
+  night in three, some time after the garden has gone dark; it is yours if you are there to touch something.
+
+GLO > Garden keeps the frog and the flower once you have them.
+
+</details>
