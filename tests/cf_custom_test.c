@@ -2261,7 +2261,10 @@ static void arp_phrases(void)                    /* ARP > MODE: the nine, then t
             shot("15-phrase-changes");
             cx.arp_change = (uint8_t)c;
             cx.arp_seed = (uint8_t)s;
-            turn(EMU_E_SELECT, 1);
+            cs.arp.mode = CF_ARP_UP;
+            web_step(60);
+            CHECK(!cu.page[SCR_ARP], "another way to play, one without them: the first page");
+            cs.arp.mode = CF_ARP_GARDEN;
         }
         turn(EMU_E_K2, 1);
     }
