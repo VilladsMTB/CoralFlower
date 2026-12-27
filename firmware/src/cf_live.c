@@ -8,6 +8,8 @@
  * crossfade of 3 ms. Let go, the line is cleared, a piece a block, and the delay begins again from silence.
  * TONE. A gate in eighths or sixteenths and a pump that go with the beat, a low pass that falls, a high pass that rises, a
  * telephone, few bits, silence.
+ * LET GO, those that follow a line go back on it, as long as FADE says: the tape spins up again and half speed runs faster
+ * till they are just where the music is, DIVE and RISE glide home, telephone and bits fade. The others end at once.
  * Without a beat the clock starts with the key. Included after cf_fx.c, runs in its chain (cf_fx_chain), last. */
 
 enum { LV_L4 = 1, LV_L8, LV_L16, LV_L32, LV_BACK, LV_SLOW, LV_FAST, LV_STOP };
@@ -17,6 +19,7 @@ enum { LV_GATE8 = 1, LV_GATE16, LV_PUMP, LV_DIVE, LV_RISE, LV_PHONE, LV_BITS, LV
 #define LV_NOW 32767                              /* a reader's step: none, it is the sound as it comes */
 #define LV_STOPS 32768u                           /* the tape stands still after so many samples */
 static volatile uint8_t lv_time, lv_tone;         /* what is held (cf_liveui.c), 0 nothing */
+static volatile uint8_t lv_fade = 2;              /* let go: how long some take to end, in half beats: 0, 1, 2, 4, 8 */
 typedef struct { uint32_t p; int32_t d, g; } lv_rd_t;   /* who reads the line: where, its step, how loud (all Q12) */
 static struct {
     uint32_t ph, g24, beat;                       /* the beat: 1 << 24 is one; the transport's place; a beat in samples */
@@ -26,6 +29,8 @@ static struct {
     uint32_t x, clr;                              /* .. how far; how much of the line is cleared */
     uint32_t go, bt;                              /* DIVE, RISE: how far, Q20; BITS: the sample held */
     int32_t cut, m, held[2], s2[2][2][2];         /* what is taken from the level (Q15), the filters' share (of 128) */
+    uint32_t spin, len;                           /* the tape on its way back: so long, of so long (0: it is not), .. */
+    int32_t v0, va;                               /* .. from this speed, its rise (Q12) */
     uint8_t own, hush, what, tone, bits;          /* the line: 0 the delay's, 1 it gives way, 2 ours, 3 being cleared; .. a
                                                    * slice as lv_line has it */
 } lv __attribute__((section(".pool")));
@@ -131,16 +136,60 @@ static void lv_read(lv_rd_t *v, int32_t *x)       /* x: the sound as it comes, o
     }
     v->p += (uint32_t)v->d;
 }
+/* half speed or a stopped tape let go: from its speed v0 to 1 and, on the way, faster than that, so that it has caught up
+ * with the music as it gets there: v0 + a u + b u u, u from 0 to 1, whose mean is 1 + lag / len */
+static int lv_back(void)                          /* 0: at once */
+{
+    uint32_t t = lv.beat * lv_fade / 2u, lag;
+    if (!t || (lv.what != LV_SLOW && lv.what != LV_STOP))
+        return 0;
+    if (lv.what == LV_STOP && lv.cnt >= LV_STOPS) {   /* (it stood still: from here on) */
+        lv.a.p = (lv.w - 96u) << 12;
+        lv.a.d = lv.a.g = 0;
+    }
+    lag = (lv.w - (lv.a.p >> 12)) & XD_M;
+    if (lag > 26000u)
+        return 0;
+    if (t > (30000u - lag) * 6u)
+        t = (30000u - lag) * 6u;
+    if (t < 3u * lag)
+        t = 3u * lag;
+    lv.len = t;
+    lv.spin = 0;
+    lv.v0 = lv.a.d;
+    lv.va = 4 * (4096 - lv.v0) + (int32_t)((6u * lag << 12) / t);
+    lv.what = 0;
+    lv.left = 0;
+    return 1;
+}
+static void lv_spin(uint32_t n)
+{
+    int32_t u = (int32_t)(((lv.spin + n / 2u) << 12) / lv.len), lag = (int32_t)((lv.w - (lv.a.p >> 12) + 64u) & XD_M) - 64;
+    if (u >= 4096 || (u > 2700 && lag < 48)) {
+        lv.len = 0;
+        lv_to(0, LV_NOW);
+        return;
+    }
+    lv.spin += n;
+    lv.a.d = lv.v0 + (lv.va * u >> 12) + ((4096 - lv.v0 - lv.va) * u >> 12) * u / 4096;
+    lv.a.g = lv.a.d < 512 ? lv.a.d * 8 : 4096;
+}
 static void lv_play(int32_t *l, int32_t *r, uint32_t n)   /* a block through the line */
 {
     uint32_t i, want = lv_time;
     if (lv.x == LV_X) {
         if (want) {
-            if (want != lv.what)
+            if (want != lv.what || lv.len) {
+                lv.len = 0;
                 lv_begin(want);
+            }
+        } else if (lv.len) {
+            lv_spin(n);
         } else if (lv.a.d != LV_NOW) {
-            lv_to(0, LV_NOW);
-            lv.left = 0;
+            if (!lv_back()) {
+                lv_to(0, LV_NOW);
+                lv.left = 0;
+            }
         } else {
             lv.own = 3;
             lv.clr = 0;
@@ -209,9 +258,19 @@ static void lv_colour(int32_t *l, int32_t *r, uint32_t n)
         lv.cut = g;                               /* (what the division left) */
     /* those that need a filter, or fewer bits */
     if (lv.tone >= LV_DIVE && lv.tone <= LV_BITS) {
-        int32_t a[3], at = 47 << 8, k = 12600, m = 0;
-        f = (32u << 20) / (2u * lv.beat);         /* (two beats long) */
-        lv.go = lv.go + f > 1u << 20 ? 1u << 20 : lv.go + f;
+        const int glide = lv.tone == LV_DIVE || lv.tone == LV_RISE;
+        int32_t a[3], at = 47 << 8, k = 12600, m = 0, to = 128;
+        if (on) {
+            f = glide ? (n << 20) / (2u * lv.beat) : 1u << 20;   /* (two beats long) */
+            lv.go = lv.go + f > 1u << 20 ? 1u << 20 : lv.go + f;
+        } else {                                  /* let go: back as it came, or fading; another one is waiting: at once */
+            to = 0;                               /* (at once: the filter stays where it is while the sound takes its place) */
+            if (!want && lv_fade) {
+                f = (2u * n << 20) / (lv.beat * lv_fade);
+                lv.go = lv.go > f ? lv.go - f : 0;
+                to = !lv.go ? 0 : glide ? 128 : (int32_t)(lv.go >> 13);
+            }
+        }
         if (lv.tone == LV_DIVE)
             at = (90 << 8) - (int32_t)(lv.go * 77u >> 12);
         else if (lv.tone == LV_RISE)
@@ -237,7 +296,7 @@ static void lv_colour(int32_t *l, int32_t *r, uint32_t n)
                 cfx_svf(w, n, a, k, lv.tone == LV_DIVE ? 0 : lv.tone == LV_PHONE ? 1 : 2, lv.s2[c][i]);
             m = lv.m;
             for (i = 0; i < n; i++) {
-                m += on ? m < 128 : -(m > 0);
+                m += (m < to) - (m > to);
                 b[i] += CFX_MUL((lv.tone == LV_PHONE ? w[i] + (w[i] >> 1) : w[i]) - b[i], m, 7);
             }
         }
@@ -261,7 +320,7 @@ static void lv_run(int32_t *l, int32_t *r, uint32_t n)
                 lv.own = 2;
                 lv.hush = LV_HUSH;
                 lv.what = 0;
-                lv.left = 0;
+                lv.left = lv.len = 0;
                 lv.end = 0;
                 lv.a.d = LV_NOW;
                 lv.x = LV_X;

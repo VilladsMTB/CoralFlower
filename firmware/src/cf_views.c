@@ -273,6 +273,21 @@ static void view_controls(int x0)
     draw_chip_text_c(VIEW_Y + 68, cs.chord.algo & 1u ? "Lock is on, hold [HOLD]: off" : "Lock is off, hold [HOLD]: on", FL_INK2);
 }
 
+/* ----------------------------------------------- GLOBAL > Algorithm --- */
+static void view_algo(int x0)
+{
+    static const char *const AT[3] = {"Chords", "Keys", "Drone"};
+    int i;
+    for (i = 0; i < 3; i++) {
+        int y = VIEW_Y + i * 21, lit = cu.knob_last == i && cv_lit(900);
+        uint32_t c = algo_at(i);
+        fb_rbox(x0 + 30, y, 180, 18, 2, cf_panel(lit ? 2 : 1));
+        fb_text(&CF_FONT_UI, x0 + 38, y + 2, AT[i], FL_INK2, 1);
+        fb_text_r(&CF_FONT_UI, x0 + 202, y + 2, ALGO[c].name, c ? C_ACC(0) : FL_INK3, 1);
+    }
+    draw_chip_text_c(VIEW_Y + 68, "[ALGO] turns it, on every screen", FL_INK2);
+}
+
 /* ------------------------------------------------- GLOBAL > OTG / Bluetooth --- */
 static uint32_t cv_link_seen[3], cv_link_ms[3];
 /* Compact instruments with the same pixel primitives as the other GLO pages.

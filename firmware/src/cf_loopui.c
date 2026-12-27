@@ -230,7 +230,7 @@ static int lp_tidy_to(uint32_t pat, uint32_t trk, uint32_t lv)   /* 1: it is not
     return moved;
 }
 static const char *const LP_TIDIED[3] = {"As you played it", "Tidy: to the nearest 1/8", "Tidy: to the nearest 1/4"};
-static void lp_tidy(void)                        /* FX tapped */
+static void lp_tidy(void)                        /* ENV tapped */
 {
     uint32_t lv = 1;
     if (lp_click() || !sq_track_has(sq_cur(), squ.trk)) {
@@ -242,7 +242,7 @@ static void lp_tidy(void)                        /* FX tapped */
     sq_act();
     cf_message(lp_tidy_to(squ.pat, squ.trk, lv) || !lv ? LP_TIDIED[lv] : "Tidy already");
 }
-static void lp_take_tidy(uint32_t pat, uint32_t trk)   /* a take ended, FX held once: its notes to the 1/8 */
+static void lp_take_tidy(uint32_t pat, uint32_t trk)   /* a take ended, HUMAN at Tidy: its notes to the 1/8 */
 {
     if (pat >= SQ_NPAT || trk >= SQ_DRUMS || !sq_track_has(&sq_st.pat[pat], trk))
         return;
@@ -410,13 +410,11 @@ static void lp_tap(void)
 /* the buttons that are the loop's, on LOOP, on the SEQUENCER and in a track (the others: cf_ui.c). 1: done here */
 static int lp_button(uint32_t b)
 {
-    int click = lp_click(), own = b == B_FX || b == B_LFO || b == B_ARP, lp = cu.scr == SCR_SEQ;
-    if (b == B_FX && !lvu.tap)                   /* (tapped or held: cf_liveui.c lvu_poll) */
-        return 1;
-    if (b == B_ENV || (own && squ.pat >= SQ_NPAT)) {   /* (the way to what they are elsewhere) */
+    int click = lp_click(), own = b == B_ENV || b == B_LFO || b == B_ARP, lp = cu.scr == SCR_SEQ;
+    if (own && squ.pat >= SQ_NPAT) {             /* (the way to what they are elsewhere) */
         char m[40];
         str_cpy(m, "[HOME] first, then [", sizeof m);
-        str_cpy(m + str_len(m), b == B_ENV ? "ENV]" : b == B_FX ? "FX]" : b == B_ARP ? "ARP]" : "LFO]", 6);
+        str_cpy(m + str_len(m), b == B_ENV ? "ENV]" : b == B_ARP ? "ARP]" : "LFO]", 6);
         cf_message(m);
         return 1;
     }
@@ -426,7 +424,7 @@ static int lp_button(uint32_t b)
         cf_message("First [REC]: end the take");
         return 1;
     }
-    if (b == B_FX) {
+    if (b == B_ENV) {
         lp_tidy();
     } else if (b == B_EDIT && click) {
         lp_tap();
@@ -474,7 +472,7 @@ static void lp_leds(uint8_t *lit, uint8_t *mid, uint8_t *dim)   /* what its butt
         cf_led(click && fm1_ms - lpu.tap < 120u ? lit : mid, panel.btn[B_EDIT], 1);
         cf_led((click ? !cf_click_level() : (p->mute >> squ.trk) & 1) ? mid : dim, panel.btn[B_SCL], click || has);
     }
-    cf_led(tidy ? lit : dim, panel.btn[B_FX], 1);
+    cf_led(tidy ? lit : dim, panel.btn[B_ENV], 1);
     cf_led(dim, panel.btn[B_LFO], sq_has(squ.pat));
     cf_led(sq_keys_arp() ? lit : dim, panel.btn[B_ARP], !click && (squ.trk == SQ_CHORDS || squ.trk == SQ_LAYER));
 }

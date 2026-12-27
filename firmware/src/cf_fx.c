@@ -174,6 +174,8 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
  *          it, to 300 Hz, and the room goes with it
  *   BREATH all of it swells and ebbs as someone breathing (cf_breath.c has the clock): right deep and slow, left light
  *          and fast
+ *   EMBER  right it warms: driven softly like a tape, the highs rounded off, the body fuller. Left it gets dusty, as from an
+ *          old radio
  *   TIDE   movement, the phaser and the chorus, and a wave from one side to the other: right slow and deep, left a fast
  *          flutter
  *   ECHO   the delay, in time with the tempo: right long, with many repeats, left short and tight; on its way it
@@ -184,7 +186,7 @@ static uint32_t cfx_fnv(const void *p, uint32_t n)
 #define CFX_BLOOM_MAX 12
 #define CFX_FINE 16                               /* .. so many of them to one of the knob's */
 #define CFX_FULL (CFX_BLOOM_MAX * CFX_FINE)
-enum { CFX_H_BLOOM, CFX_H_TIDE, CFX_H_ECHO, CFX_H_BREATH, CFX_H_N };   /* (the number is what is kept; cf_ui.c UI_ORDER) */
+enum { CFX_H_BLOOM, CFX_H_TIDE, CFX_H_ECHO, CFX_H_EMBER, CFX_H_BREATH, CFX_H_N };   /* (the number is what is kept; cf_four.c FOUR_H) */
 static int8_t cfx_amt[CFX_H_N];                   /* each -12 .. 12, 0 its middle */
 static int16_t cfx_at[CFX_H_N];                   /* .. where it is on its way there, in 1/16 */
 static void cfx_turn(int h, int d)                /* it rests in the middle: a fast turn does not run through it */
@@ -223,7 +225,7 @@ static const char *cfx_echo_name(void)
            d == 9u ? "1/32." : d == 8u ? "1/16T" : "1/32";
 }
 static volatile uint8_t cfx_div;                  /* the delay follows the tempo: its division + 1, 0: free, in ms */
-static int16_t cfx_tide;                          /* TIDE as the ISR has it, in 1/16 */
+static int16_t cfx_tide, cfx_ember;               /* TIDE and EMBER as the ISR has them, in 1/16 */
 static uint8_t cfx_to(uint8_t v, int to, int m) { return (uint8_t)(v + (to - v) * m / CFX_FULL); }
 static uint8_t cfx_toward(uint8_t v, int to, int m) { return v >= to ? v : cfx_to(v, to, m); }   /* (only up) */
 static uint8_t *cfx_wake(cf_fx_t *s, uint32_t e)  /* the effect on; one that was off comes in from nothing */
@@ -286,6 +288,7 @@ static void cf_fx_apply(const cf_fx_t *s)
     cfx_set = b;
     cfx_div = (uint8_t)(z < 0 ? 0 : CFX_ZONE_DIV[z] + 1);
     cfx_tide = cfx_at[CFX_H_TIDE];
+    cfx_ember = cfx_at[CFX_H_EMBER];
     cfx_ready = 1;
     fm1_irq_on();
 }
@@ -834,49 +837,25 @@ static inline int32_t drn_osc(const int16_t *w, uint32_t p, uint32_t s)   /* s: 
     int32_t a = w[p >> s], b = w[(p >> s) + 1u];
     return a + (((b - a) * (int32_t)(p >> (s - 8u) & 255u)) >> 8);
 }
-/* The drone's clock, its soft drum and the sparks that wait for their beat. The clock counts 1/24 beats: the
+/* The drone's clock and the sparks that wait for their beat. The clock counts 1/24 beats: the
  * transport's while that runs (cf_out.c hands it over), else its own at the same tempo; it never goes back, so a spark
- * can be asked for ahead of time and falls on the beat however slow a frame is. The drum is tuned to the lowest note:
- * a low skin whose pitch drops, a middle one, dust. Its patterns are two bars of eighths; BUSY puts soft strokes
- * between, the same ones each time round for four rounds */
-#define DRB_NKIT 5
-static const struct { uint16_t on[3]; uint8_t up, noise, long_; } DRB_KIT[DRB_NKIT] = {   /* low, middle, dust; the
-                                                  * middle's pitch over the low one (1/16), its skin, the low's decay */
-    {{0x1111, 0x2222, 0}, 18, 0, 8},             /* Heart: lub, dub */
-    {{0x0141, 0x4808, 0}, 24, 50, 9},            /* Taiko: threes against the bar */
-    {{0x1111, 0x4A4A, 0}, 48, 120, 8},           /* Frame: the maqsum's dum and tek */
-    {{0x0001, 0, 0x4444}, 32, 0, 9},             /* Dust: off the beat */
-    {{0x0101, 0x2448, 0x1010}, 40, 70, 9},       /* Ritual: five over sixteen */
-};
+ * can be asked for ahead of time and falls on the beat however slow a frame is */
 static struct {
     volatile uint32_t g24;                       /* the transport's place, a beat 24, the first beat from 24 on */
-    volatile uint8_t grid, beat, busy, beats;    /* it runs; the UI: the pattern + 1, BUSY, a bar's beats */
-    volatile uint16_t bpm, lvl;
-    volatile uint32_t inc;                       /* .. the low skin's pitch */
+    volatile uint8_t grid;                       /* it runs */
+    volatile uint16_t bpm;
     volatile uint32_t tick, pos;                 /* the clock; the place counted from a bar's start */
-    volatile uint8_t hits;                       /* low strokes so far (the picture) */
-    uint8_t ran, side;
-    uint32_t acc, was, last, rng;
-    int32_t hp;
-    struct { uint32_t p; int32_t e, k, a; } d[3];   /* phase, level (Q12 x 256), the pitch's drop, the amplitude now */
+    uint8_t ran;
+    uint32_t acc, was;
     struct { volatile uint32_t at, inc; volatile uint16_t vel; volatile uint8_t go; } q[DRN_NSPARK];
 } drb;
-static void drb_strike(uint32_t v, uint32_t vel)
-{
-    drb.d[v].e = (int32_t)(vel << 12);
-    drb.d[v].k = v ? 110 : 560;
-    if (!v)
-        drb.hits++;
-}
 static void drb_clock(uint32_t n)
 {
-    uint32_t go = 0, s;
+    uint32_t go = 0;
     if (drb.grid) {
         uint32_t g = drb.g24;
         if (drb.ran)
             go = g - drb.was > 48u ? 0u : g - drb.was;
-        if (!drb.ran || g < drb.was || g - drb.was > 48u)
-            drb.last = ~0u;
         drb.was = g;
         drb.pos = g >= 24u ? g - 24u : 0u;
         if (drb.pos % 12u == 0u)                 /* (its eighths are the clock's) */
@@ -889,73 +868,11 @@ static void drb_clock(uint32_t n)
             go++;
         }
         if (drb.ran)
-            drb.pos = 0, drb.last = ~0u;
+            drb.pos = 0;
         drb.pos += go;
     }
     drb.ran = drb.grid;
     drb.tick += go;
-    s = drb.pos / 12u;
-    if (s == drb.last)
-        return;
-    drb.last = s;
-    if (drb.beat && drb.beat <= DRB_NKIT && drb.lvl) {
-        uint32_t len = 4u * (drb.beats ? drb.beats : 4u), at = s % len & 15u, k, h, any = 0;
-        h = (at + (s / (4u * len) & 7u) * 16u + 1u) * 2654435761u;
-        h ^= h >> 15;
-        h *= 2246822519u;
-        h ^= h >> 13;
-        for (k = 0; k < 3u; k++)
-            if ((DRB_KIT[drb.beat - 1u].on[k] >> at) & 1u) {
-                drb_strike(k, at ? 150u + (h >> 8 & 63u) : 255u);
-                any = 1;
-            }
-        if (!any && (h >> 16 & 255u) < drb.busy * 2u)
-            drb_strike(h & 3u ? 2u : 1u, 60u + (h >> 4 & 63u));
-        drb.side = (uint8_t)(h >> 24 & 1u);
-    }
-}
-static void drb_mix(int32_t *l, int32_t *r, uint32_t n)
-{
-    uint32_t v, i, x = drb.rng | 1u;
-    const uint32_t kit = drb.beat ? (drb.beat - 1u) % DRB_NKIT : 0u;
-    for (v = 0; v < 3u; v++) {
-        uint32_t p = drb.d[v].p, f = v ? (drb.inc >> 4) * DRB_KIT[kit].up : drb.inc;
-        int32_t a0 = drb.d[v].a * 256, a1, da, nz = v == 1u ? DRB_KIT[kit].noise : 0;
-        if (!drb.d[v].e && !drb.d[v].a)
-            continue;
-        a1 = (drb.d[v].e >> 12) * drb.lvl >> (v == 0u ? 8 : 9);
-        da = (a1 * 256 - a0) / (int32_t)n;
-        f += (f >> 8) * (uint32_t)drb.d[v].k;
-        for (i = 0; i < n; i++, p += f, a0 += da) {
-            int32_t y, a = a0 >> 8;
-            if (v || nz) {
-                x ^= x << 13;
-                x ^= x >> 17;
-                x ^= x << 5;
-            }
-            if (v == 2u) {                       /* (dust: noise, its lows taken away) */
-                y = (int16_t)x;
-                drb.hp += (y - drb.hp) >> 1;
-                y = ((y - drb.hp) * a) >> 16;
-                l[i] += drb.side ? y : y >> 2;
-                r[i] += drb.side ? y >> 2 : y;
-                continue;
-            }
-            y = osc_sine(p) + (osc_sine(p * 2u) >> 2);
-            if (nz)
-                y = (y * 3 >> 2) + (((int16_t)x * nz) >> 9);
-            y = (y * a) >> 15;
-            l[i] += y;
-            r[i] += y;
-        }
-        drb.d[v].p = p;
-        drb.d[v].a = a1;
-        drb.d[v].k -= (drb.d[v].k + 31) >> 5;
-        drb.d[v].e -= drb.d[v].e >> (v == 0u ? DRB_KIT[kit].long_ : v == 1u ? 7 : 6);
-        if (drb.d[v].e < 8192)
-            drb.d[v].e = 0;
-    }
-    drb.rng = x;
 }
 /* what moves the drone's level: PULSE, up at once and away until the next, and BREATH (cf_breath.c). PULSE's speed glides
  * to the one asked for; there, it is drawn onto the beat, a little at every tick of the clock above, so a tempo or a
@@ -1099,7 +1016,6 @@ static void drn_mix(int32_t *l, int32_t *r, uint32_t n)
         }
         drn.s[k].p = p;
     }
-    drb_mix(l, r, n);
 }
 
 /* what ALGORITHM moves by itself, over all that sounds. BREATH, before the effects: it swells and opens, falls and
@@ -1110,7 +1026,47 @@ static struct {
     int32_t g, k, lp[2];                         /* .. now */
     int32_t side[2];                             /* TIDE: what it takes from each side now (Q16) */
     uint32_t ph;
+    int32_t em, hp[2], hi[2], low[2];            /* EMBER: how far, now, 64 for each of cfx_ember's; its filters, .. */
+    int32_t was, is;                             /* .. how loud it was before and is after, slowly followed */
 } cfw;
+/* EMBER, over all that sounds, before the effects: so the room round it stays clear */
+static void cfw_ember(int32_t *l, int32_t *r, uint32_t n)
+{
+    int32_t a, hot, g, k, v, w, wet, was = 0, is = 0;
+    uint32_t c, i;
+    if (!(cfw.em | cfx_ember))
+        return;
+    cfw.em = cfw_to(cfw.em, cfx_ember * 64, 48);
+    hot = cfw.em > 0;
+    a = hot ? cfw.em : -cfw.em;                  /* (to 12288) */
+    g = 256 + a * (hot ? 7 : 5) / 48;            /* driven, Q8: to 7.0, to 5.0 */
+    k = 32768 - a * (hot ? 3 : 2) / 2;           /* rounded off: down to 4.0 kHz, to 6.9 */
+    v = cfw.is > 16 ? (cfw.was << 10) / cfw.is : 1024;   /* as loud as before, whatever the drive makes of it */
+    v = v > 1200 ? 1200 : v < 100 ? 100 : v;
+    w = a / 24;                                  /* the body, 256ths: half of what is under 270 Hz more */
+    wet = a > 1536 ? 256 : a / 6;                /* (in and out without a step) */
+    for (c = 0; c < 2u; c++) {
+        int32_t *b = c ? r : l, hp = cfw.hp[c], hi = cfw.hi[c], low = cfw.low[c];
+        for (i = 0; i < n; i++) {
+            int32_t x = b[i], y;
+            hp += CFX_MUL(x - hp, 1500, 15);     /* (300 Hz: what is under it goes, dusty) */
+            y = CFX_MUL(hot ? x : x - CFX_MUL(hp, a, 13), g, 8);
+            y = softclip(y < -(1 << 20) ? -(1 << 20) : y > (1 << 20) ? (1 << 20) : y);
+            hi += CFX_MUL(y - hi, k, 15);
+            low += CFX_MUL(hi - low, 1240, 15);
+            y = hot ? hi + CFX_MUL(low, w, 8) : hi;
+            was += (x < 0 ? -x : x) >> 6;
+            is += (y < 0 ? -y : y) >> 6;
+            y = CFX_MUL(y, v, 10);
+            b[i] = x + CFX_MUL(y - x, wet, 8);
+        }
+        cfw.hp[c] = hp;
+        cfw.hi[c] = hi;
+        cfw.low[c] = low;
+    }
+    cfw.was += (was - cfw.was) / 64;             /* (some 50 ms) */
+    cfw.is += (is - cfw.is) / 64;
+}
 static void cfw_breath(int32_t *l, int32_t *r, uint32_t n)
 {
     int32_t g = 65536 - cfw.g, dg, k;
@@ -1151,6 +1107,7 @@ static void cf_fx_chain(int32_t *l, int32_t *r, uint32_t n)
         return;
     drn_mix(l, r, n);
     cfw_breath(l, r, n);
+    cfw_ember(l, r, n);
     h = cfx_fnv(&cfx_set, sizeof cfx_set) + cfx_div;
     if (h != cfx.hash || !cfx.fa[0]) {
         cfx.hash = h;

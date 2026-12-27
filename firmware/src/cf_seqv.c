@@ -800,8 +800,8 @@ static void draw_help(const char *const *l)      /* GLO, on every screen that ha
     draw_panel(10, Y_VIEW + 4, 220, 10 + n * 14);
     for (i = 0; i < n; i++) {
         int x = 18 + draw_chip_text(18, Y_VIEW + 9 + i * 14, l[i], FL_INK);
-        if (l[i][str_len(l[i]) - 1u] == ' ')     /* ("[ALGO] ": what the knob is set to, GLO > Controls > ALGO) */
-            fb_text(&CF_FONT_UI, x, Y_VIEW + 9 + i * 14, UI_HAND[ui_hand()], FL_INK, 1);
+        if (l[i][str_len(l[i]) - 1u] == ' ')     /* ("[ALGO] ": what the knob is set to, GLO > Algorithm) */
+            fb_text(&CF_FONT_UI, x, Y_VIEW + 9 + i * 14, algo_at(algo_place()) ? ALGO[algo_at(algo_place())].name : "yours", FL_INK, 1);
     }
 }
 static void draw_sq_help(void)
@@ -809,7 +809,7 @@ static void draw_sq_help(void)
     /* (what the knobs do their cells say: the owner, 2026-10-19, "K1-4 are not needed here") */
     /* (PLAY and REC need no line: the owner, 2026-10-19; REC held undoes any last change, not only a take) */
     static const char *const TR[] = {"[SELECT] pattern A..J, song", "[ALGO] track  [EDIT] open it",
-                                     "[SEL] mute  hold [SEL]: clear", "[FX] tidy  hold [FX]: live",
+                                     "[SEL] mute  hold [SEL]: clear", "[ENV] tidy  hold [FX]: live",
                                      "[LFO] variation  [ARP] arpeggio", "hold [OCT+], turn [SELECT]:",
                                      "   copy the pattern there", "hold [REC]: undo last change", "[GLO] close", 0};
     static const char *const SO[] = {"upper keys A..J: add it", "[ALGO] move the frame",
@@ -820,12 +820,12 @@ static void draw_sq_help(void)
     /* (no PRESETS line, no SEL-held eraser: "тут лишнее SEL + hold, и лишнее PRESETS", the owner, 2026-10-20; the
      * gestures stay) */
     static const char *const NO[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[FX] tidy  [ARP] arpeggio", "[ALGO] ", "hold [EDIT], turn [SELECT]: move",
+                                     "[ENV] tidy  [ARP] arpeggio", "[ALGO] ", "hold [EDIT], turn [SELECT]: move",
                                      "hold [OCT+], turn: copy a bar",
                                      "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};
     static const char *const BA[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[FX] tidy  [ALGO] ", "hold [EDIT], turn [SELECT]: move",
-                                     "hold [OCT+], turn [SELECT]:", "   copy the bar there",
+                                     "[ENV] tidy", "[ALGO] ", "hold [EDIT], turn [SELECT]: move",
+                                     "hold [OCT+], turn: copy a bar",
                                      "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};   /* (no ARP) */
     /* (0.7, the Designer's sheet: no eraser line, as the owner said on 2026-10-20, "Стереть убрать"; the SEL-held
      * cue names the eraser where it works. Every line keeps 8 px inside the panel.) */
@@ -833,17 +833,16 @@ static void draw_sq_help(void)
                                      "[SELECT] bar  [PRESETS] the kit",
                                      "[SEL] clear  hold [SEL]: all",   /* (0.7: the SEL clear) */
                                      "hold [OCT+], turn [SELECT]:", "   copy the bar there",
-                                     "hold a step: accent  [FX] tidy",
+                                     "hold a step: accent  [ENV] tidy",
                                      "REC on: upper keys are pads", "hold [REC]: undo last change",
                                      "[SAVE] back  [GLO] close", 0};
     static const char *const LP[] = {"[REC] record, again: done", "hold [REC]: undo", "[SEL] mute  hold [SEL]: clear",
-                                     "[FX] tidy  hold [FX]: live", "[LFO] variation  [ARP] arpeggio",
+                                     "[ENV] tidy  hold [FX]: live", "[LFO] variation  [ARP] arpeggio",
                                      "[EDIT] open it, note by note", "hold [OCT+], turn [SELECT]:", "   copy the loop there",
                                      "[SEQ] sequencer  [GLO] close", 0};   /* (LOOP) */
-    static const char *const LD[] = {"[REC] record, again: done", "hold [REC]: undo", "[SEL] mute  hold [SEL]: clear",
-                                     "[FX] tidy  [LFO] variation", "a pad with [OCT-] or [OCT+] rolls",
-                                     "a pad with [SEL]: cleared",
-                                     "hold [OCT+], turn [SELECT]:", "   copy the loop there",
+    static const char *const LD[] = {"upper: a drum  lower: steps", "hold a step: accent", "[REC] record  hold [REC]: undo",
+                                     "[SEL] mute  hold [SEL]: clear", "[ENV] tidy  [LFO] variation",
+                                     "a drum with [OCT-] [OCT+] rolls", "a drum with [SEL]: cleared",
                                      "[SEQ] sequencer  [GLO] close", 0};   /* (.. its Drums) */
     static const char *const LC[] = {"[PLAY] a metronome", "[EDIT] tap the tempo", "[SEL] silent, or not",
                                      "[ALGO] back to the layers", "[GLO] close", 0};   /* (.. its Click) */

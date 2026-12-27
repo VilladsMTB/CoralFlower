@@ -161,5 +161,33 @@ static const ds_kit_t DS_KITS[] = {
         DS(DSW_SINE, DSN_RING, DSF_BP, 0, 0, 0, 1270, 0, 0, 0, 0, 0, 0, 100, 10, 115, 120, 38, 12, 40, 30, 96),
      },
      48, 55, 2, 12, 15, 88},
+    {"Drone",                                   /* (Custom Edition: under a drone. Soft skins, wood and a bowl in a hall,
+                                                  * nothing sharp; pitched on A, and moved to the drone's lowest note:
+                                                  * ds_tune) */
+     {
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 528, 0, 8192, 12, 72, 98, 24, 127, 46, 0, 40, 12, 0, 0, 0, 16, 101),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 720, 0, 6512, 18, 68, 93, 56, 120, 66, 0, 62, 44, 0, 0, 0, 30, 98),
+        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 912, 0, 8847, 4, 60, 78, 50, 84, 82, 20, 66, 72, 0, 0, 0, 0, 101),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 98, 10, 56, 62, 0, 0, 0, 0, 98),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 92, 14, 92, 46, 0, 0, 0, 0, 96),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 720, 0, 6512, 8, 76, 92, 30, 127, 62, 0, 44, 16, 0, 0, 0, 10, 95),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 1216, 0, 11059, 2, 30, 56, 56, 110, 84, 0, 30, 14, 0, 0, 0, 0, 99),
+        DS(DSW_ADD, DSN_NONE, DSF_LP, 0, 0, 1104, 0, 11182, 0, 0, 118, 34, 80, 90, 0, 0, 0, 0, 0, 0, 0, 90),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 80, 40, 120, 40, 0, 0, 0, 0, 94),
+     },
+     {
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 528, 0, 8192, 20, 72, 101, 30, 127, 52, 0, 44, 20, 0, 0, 0, 30, 105),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 720, 0, 6512, 28, 68, 96, 64, 127, 72, 0, 64, 58, 0, 0, 0, 44, 102),
+        DS(DSW_ADD, DSN_WHITE, DSF_BP, 0, 0, 912, 0, 8847, 8, 60, 80, 58, 92, 88, 20, 68, 90, 0, 0, 0, 8, 104),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 102, 10, 60, 74, 0, 0, 0, 0, 101),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 96, 14, 95, 56, 0, 0, 0, 0, 99),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 720, 0, 6512, 16, 76, 94, 40, 127, 68, 0, 46, 26, 0, 0, 0, 20, 99),
+        DS(DSW_ADD, DSN_WHITE, DSF_LP, 0, 0, 1216, 0, 11059, 4, 30, 58, 66, 118, 90, 0, 30, 24, 0, 0, 0, 0, 103),
+        DS(DSW_ADD, DSN_NONE, DSF_LP, 0, 0, 1104, 0, 11182, 0, 0, 120, 46, 96, 96, 0, 0, 0, 0, 0, 0, 0, 93),
+        DS(DSW_SINE, DSN_WHITE, DSF_BP, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 86, 40, 122, 50, 0, 0, 0, 0, 97),
+     },
+     24, 60, 1, 0, 26, 104},
 };
+#define DS_DRONE 6u                              /* the one that ds_tune moves */
+static volatile int8_t ds_tune;                  /* semitones, -6 .. 5 (cf_drone.c drn_tick) */
 #define DS_NKIT ((uint32_t)(sizeof DS_KITS / sizeof DS_KITS[0]))

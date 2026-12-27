@@ -155,7 +155,7 @@ static void cfp_off(uint32_t part, uint32_t note);
 static uint32_t cfp_ped_ms(void)
 {
     static const uint16_t MS[3] = {0, 900, 6000};
-    return cfc.cfg.keys && !cfp_cfg.arp_on && trk[cfp_cp].p[P_VOICE] == V_POLY ? MS[(cfc.cfg.keys >> 1) % 3u] : 0u;
+    return cfc.cfg.keys && !cfp_cfg.arp_on && trk[cfp_cp].p[P_VOICE] == V_POLY ? MS[CF_KEYS_SUS(cfc.cfg.keys) % 3u] : 0u;
 }
 static void cfp_ped_drop(uint32_t i)                 /* the i-th one lets go */
 {
@@ -539,7 +539,7 @@ static void cfp_sync(int how)
     int mv = trk[cfp_cp].p[P_VOICE] == V_POLY;
     int mode = sglide && mv ? 6 : strike && cfp.n && m && !o->single && mv ? 4 : glide && !o->single && mv ? notes :
                always && !o->single && mv ? 3 :
-               how == 0 && !cfc.cfg.keys ? 0 : 1;    /* (Keys: a new key strikes its own note, the held ones sound on) */
+               how == 0 && (!cfc.cfg.keys || !o->single) ? 0 : 1;    /* (Keys: a new key strikes its own note, the held ones sound on) */
     int bmode = strike && cfp.nb && mb ? 4 : glide && cfp.nb && mb ? notes : always && !cfp.nb && mb && cfp.nlb ? 3 :
                 how == 0 ? 0 : 1;
     if (how == 2)                                    /* HOLD presses use Chord's attack/glide, even at the same pitch */

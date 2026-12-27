@@ -238,9 +238,12 @@ static void draw_keys(void)
 }
 
 /* ----------------------------------------------------------------- knobs --- */
+static int draw_four(void);                      /* (cf_fourv.c) */
 static void draw_knobs(void)
 {
     int k;
+    if (draw_four())
+        return;
     fb_rect(0, Y_KNOBS, FB_W, FB_H - Y_KNOBS, cf_panel(0));
     for (k = 0; k < 4; k++) {
         cf_knob_t o;
@@ -304,20 +307,22 @@ static void draw_plant(int y0)
 /* HOME's chord name, its capitals' tops on the line `cap` (the key's in the corner): the root big, what follows it
  * (quality, extensions, bass) small at the top, as a chord symbol is written, then the scale degree; single notes
  * (Off) all big. (The UI face's capitals begin 3 rows under its cell, 6 at 2x.) */
-static void draw_chord_name(int x, int cap, const char *name, const char *small, int single)
+static void draw_chord_name(int x, int cap, const char *name, const char *small, int single, int pale)   /* pale 0 .. 3 */
 {
+    static const uint8_t INK[5] = {FL_INK, FL_INK2, FL_INK3, FL_BG3, FL_BG3};
+    const uint8_t ink = INK[pale & 3], ink2 = INK[(pale & 3) + 1];
     char b[20], r[4];
     int n = single ? (int)str_len(name) : 1 + (name[0] && (name[1] == '#' || name[1] == 'b'));
     str_cpy(r, name, (uint32_t)(n < 3 ? n : 3) + 1u);
     fb_signs(single ? name : r, b, sizeof b);
-    x += fb_text_halo(&CF_FONT_UI, x, cap - 6, b, FL_INK, FL_BG, 2);
+    x += fb_text_halo(&CF_FONT_UI, x, cap - 6, b, ink, FL_BG, 2);
     if (!single && name[n]) {
         fb_signs(name + n, b, sizeof b);
-        x += 1 + fb_text_halo(&CF_FONT_UI, x + 1, cap - 3, b, FL_INK, FL_BG, 1);
+        x += 1 + fb_text_halo(&CF_FONT_UI, x + 1, cap - 3, b, ink, FL_BG, 1);
     }
     if (small && small[0]) {
         fb_signs(small, b, sizeof b);
-        fb_text_halo(&CF_FONT_UI, x + 6, cap - 3, b, FL_INK2, FL_BG, 1);
+        fb_text_halo(&CF_FONT_UI, x + 6, cap - 3, b, ink2, FL_BG, 1);
     }
 }
 

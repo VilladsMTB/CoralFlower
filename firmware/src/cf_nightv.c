@@ -3,7 +3,7 @@
  * flower, GLOBAL > Garden. Included by cf_screens.c after cf_loopv.c. */
 
 #define NGT_Y 50                                 /* the plant's picture at night */
-#define NGT_FLIES 9u
+#define NGT_FLIES 14u                            /* .. the last six far off, sparks */
 
 /* a firefly, b of 256 bright. In the dark it lights what is within its reach (in cells of 2 x 2, as the plant's) */
 static void draw_fly(int x, int y, int b, int reach)
@@ -22,33 +22,54 @@ static void draw_fly(int x, int y, int b, int reach)
             p[FB_W] |= FB_LIT;
             p[FB_W + 1] |= FB_LIT;
         }
-    for (j = -6; j <= 6; j++)                    /* its own glow on the air, .. */
-        for (i = -6; i <= 6; i++) {
-            int q = 40 - i * i - j * j;
-            if (q > 0 && fl_bayer[((y + j) & 3) * 4 + ((x + i) & 3)] * 40 < (q * b >> 8) * 20)
-                fb_pset(x + i, y + j, C_GOLD((q > 22 ? 4 : 5) + (s > 1)));
+    r = reach ? 9 : 5;
+    n = r * r + 2;
+    for (j = -r; j <= r; j++)                    /* its own glow on the air, .. */
+        for (i = -r; i <= r; i++) {
+            int q = n - i * i - j * j;
+            if (q > 0 && fl_bayer[((y + j) & 3) * 4 + ((x + i) & 3)] * n < (q * b >> 8) * 17)
+                fb_pset(x + i, y + j, C_GOLD((3 * q > 2 * n ? 4 : 3 * q > n ? 5 : 6) + (s > 1)));
         }
     fb_rect(x - 1, y - 2, 3, 5, C_GOLD(2 + s));  /* .. and the light itself */
     fb_rect(x - 2, y - 1, 5, 3, C_GOLD(2 + s));
     fb_rect(x - 1, y - 1, 3, 3, C_GOLD(1 + s));
     fb_pset(x, y, C_GOLD(s));
 }
-/* over the screen while it gets dark, one after the other; at night they are the only light. A touch: off they go */
+/* how bright one is: it lights up, glows for a while, dies away slowly, and rests. t: into the round, ms */
+static int ngt_glow(uint32_t t)
+{
+    int b = t < 900u ? (int)(t * 256u / 900u) : t < 2300u ? 256 - (fl_fsin((int32_t)t) + 16384 >> 10) : t < 5400u ? (int)(5400u - t) * 256 / 3100 : 0;
+    return b * b >> 8;
+}
+/* over the screen while it gets dark, one after the other; at night they are the only light. They drift, hang in the air,
+ * and now and then one comes to rest on the flower. A touch: off they go */
 static void ngt_flies(void)
 {
     uint32_t i, s = ngt_since(0), n = !s ? NGT_FLIES : s < NGT_DUSK ? 1u + s * (NGT_FLIES - 1u) / NGT_DUSK : NGT_FLIES;
     int away = s ? 256 : 256 + (int)(256u - cf_dark) * 3;
     if (!cf_dark || ngt.gold)
         return;
-    for (i = 0; i < n; i++) {
+    for (i = n; i-- > 0;) {                      /* (the far ones first) */
         uint32_t h = fl_hash32(i * 7919u + 3u);
-        int32_t a = (int32_t)(cu.now / (19u + h % 13u) + (h >> 5 & 1023u)), g = fl_fsin((int32_t)(cu.now / (5u + (h >> 9 & 3u)) + (h >> 12 & 1023u)));
-        int x = (fl_fsin(a) * 74 + fl_fsin(a * 3 / 5 + (int32_t)(h >> 17 & 1023u)) * 34) >> 14;
-        int y = (fl_fcos(a * 4 / 5 + (int32_t)(h >> 7 & 1023u)) * 48 + fl_fsin(a * 7 / 5) * 20) >> 14;
-        draw_fly(120 + (x * away >> 8), 116 + (y * away >> 8), clampi((g + 9000) / 80, 0, 256), 17 + (int)(h >> 27 & 3u) * 2);
+        int32_t a = (int32_t)(cu.now / (31u + h % 17u) + (h >> 5 & 1023u)), rest = fl_fsin(a * 2 / 5 + (int32_t)i * 340);
+        int x = (fl_fsin(a) * 74 + fl_fsin(a * 3 / 5 + (int32_t)(h >> 17 & 1023u)) * 34) >> 14, b = ngt_glow((cu.now + (h >> 7)) % (6100u + (h & 1023u)));
+        int y = (fl_fcos(a * 4 / 5 + (int32_t)(h >> 7 & 1023u)) * 50 + fl_fsin(a * 7 / 5) * 22 + fl_fsin((int32_t)(cu.now / 3u + h)) * 2) >> 14;
+        x = 120 + (x * away >> 8);
+        y = 112 + (y * away >> 8);
+        if (i >= 8u) {
+            if (b > 24)
+                fb_rect(x, y - 14, b > 150 ? 2 : 1, b > 150 ? 2 : 1, C_GOLD(b > 190 ? 3 : b > 100 ? 4 : 5));
+            continue;
+        }
+        if (i < 3u && ngt_dark() && rest > 9000) {   /* (on its way to a petal, there, and off again) */
+            int w = clampi((rest - 9000) / 14, 0, 256), hx = 2 * dru.hx - 14 + (int)i * 14, hy = NGT_Y + 2 * dru.hy + 2 - (int)(i == 1u) * 10;
+            w = w * w / 256 * (768 - 2 * w) >> 9;
+            x += (hx - x) * w >> 8;
+            y += (hy - y) * w >> 8;
+        }
+        draw_fly(x, y, b, 19 + (int)(h >> 27 & 3u) * 2);
     }
 }
-
 /* ------------------------------------------------------------ the frog --- */
 /* 22 x 18 where it sits; it jumps on the beat, looks about, blinks */
 static void draw_frog(int x, int y)
@@ -247,16 +268,13 @@ static void gld_draw(uint32_t t)
 /* ------------------------------------------------------------ the night --- */
 static int ngt_draw(void)                        /* 1: this is all there is on the screen */
 {
-    uint32_t i;
     if (ngt.gold > GLD_OUT)
         gld_draw(ngt.gold);
     else if (ngt_dark()) {
         fb_fill(FL_BG);
-        for (i = 0; i < 14u; i++) {              /* (the sky goes on over the picture) */
-            uint32_t h = fl_hash32(i * 977u + 5u);
-            fb_pset((int)(h % FB_W), 3 + (int)((h >> 8) % 45u), (uint8_t)(FL_INK | ((cu.now / 90u + h) % 47u < 4u ? FB_LIT : 0u)));
-        }
+        flo.backdrop = FL_BD_NONE;               /* (all dark round it: a scene ended where the plant's picture does) */
         flora_render(&flo, &fl_cv);
+        drn_head();                              /* (where they come to rest) */
         draw_plant(NGT_Y);
         ngt_guest(NGT_Y);
         ngt_flies();

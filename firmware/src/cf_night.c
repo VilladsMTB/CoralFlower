@@ -10,7 +10,7 @@ static const uint8_t NGT_MIN[5] = {3, 0, 1, 10, 30};   /* cx.night: how many min
 static const uint8_t NGT_ORDER[5] = {1, 2, 0, 3, 4};   /* .. as the knob has them */
 #define NGT_DUSK 7000u                           /* getting dark takes so long, .. */
 #define NGT_EYES 5000u                           /* .. the eyes getting used to it .. */
-#define NGT_SEEN 205u                            /* .. so far (cf_dark), .. */
+#define NGT_SEEN 216u                            /* .. so far (cf_dark), .. */
 #define NGT_WAKE 260u                            /* .. and getting light this */
 #define GLD_OUT 900u                             /* the golden flower: the screen goes dark first, .. */
 #define GLD_MS 36000u                            /* .. and so long it stays */

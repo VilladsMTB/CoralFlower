@@ -89,9 +89,9 @@ static void pre_build(pre_rec_t *r)              /* everything as it is now */
     memset(r, 0, sizeof *r);
     r->magic = PRE_MAGIC;
     pre_part(&r->s, &cs);
-    memcpy(o.amt, drn_hands(), sizeof o.amt);
+    cx_hands_put(&o, drn_hands());
     o.flags &= CX_SUS;
-    o.human = o.garden = o.night = o.rsv = o.preset = o.how = 0;
+    o.human = o.garden = o.night = o.preset = o.how = 0;
     cfs_own_put(&r->s, &o);
     for (part = 0; part < 2u; part++) {
         cfk_sound(part, &r->snd[part]);
@@ -113,18 +113,18 @@ static const struct {
     uint8_t tonic, scale, keys, level;           /* keys: 0 chords, 1 Keys, | SUSTAIN << 1 */
     uint8_t arp, rate, oct;                      /* the mode + 1, or a garden phrase; 0: off */
     uint8_t on, rev[3], dly[3], cho;             /* the effects that are on, three of them as they are set */
-    int8_t amt[4];                               /* BLOOM, TIDE, ECHO, BREATH */
+    int8_t amt[CFX_H_N];                         /* BLOOM, TIDE, ECHO, EMBER, BREATH */
     uint8_t scene;                               /* the drone's + 1; 0: it is silent */
 } PRE_ONE[PRE_READY] = {
 #define FXR (1u << CFX_REVERB)
 #define FXD (1u << CFX_DELAY)
 #define FXC (1u << CFX_CHORUS)
-    {"WARM PAD", "DEEP SUB", 0, 0, CF_SC_MAJOR, 0, 114, 0, 0, 0, FXR | FXC, {1, 74, 34}, {40, 35, 8}, 50, {2, 5, 0, 6}, 0},
-    {"FELT PIANO", "WOOD BASS", 0, 5, CF_SC_MAJOR, 3, 120, 0, 0, 0, FXR | FXC, {2, 46, 16}, {40, 35, 8}, 46, {0, 3, 0, 0}, 0},
-    {"HARP", "DEEP SUB", 1, 9, CF_SC_MINOR, 0, 118, PRE_GARDEN | GARDEN_TIDE, 4, 2, FXR | FXD, {1, 70, 30}, {60, 40, 14}, 40, {2, 0, 5, 0}, 0},
-    {"SLOW STRINGS", "DEEP SUB", 0, 2, CF_SC_DORIAN, 0, 114, 0, 0, 0, FXR, {1, 82, 40}, {40, 35, 8}, 40, {0, 4, 0, 5}, 1},
-    {"VINYL KEYS", "RUBBER BASS", 0, 5, CF_SC_MAJOR, 0, 114, 0, 0, 0, FXR | FXC, {0, 40, 14}, {40, 35, 8}, 60, {-3, 6, 0, 0}, 0},
-    {"GLOW PLUCK", "ACID BASS", 0, 9, CF_SC_MINOR, 0, 112, 1, 6, 2, FXR | FXD, {2, 50, 18}, {60, 45, 16}, 40, {3, 0, 4, 0}, 0},
+    {"WARM PAD", "DEEP SUB", 0, 0, CF_SC_MAJOR, 0, 114, 0, 0, 0, FXR | FXC, {1, 74, 34}, {40, 35, 8}, 50, {2, 5, 0, 0, 6}, 0},
+    {"FELT PIANO", "WOOD BASS", 0, 5, CF_SC_MAJOR, 3, 120, 0, 0, 0, FXR | FXC, {2, 46, 16}, {40, 35, 8}, 46, {0, 3, 0, 2, 0}, 0},
+    {"HARP", "DEEP SUB", 1, 9, CF_SC_MINOR, 0, 118, PRE_GARDEN | GARDEN_TIDE, 4, 2, FXR | FXD, {1, 70, 30}, {60, 40, 14}, 40, {2, 0, 5, 0, 0}, 0},
+    {"SLOW STRINGS", "DEEP SUB", 0, 2, CF_SC_DORIAN, 0, 114, 0, 0, 0, FXR, {1, 82, 40}, {40, 35, 8}, 40, {0, 4, 0, 0, 5}, 1},
+    {"VINYL KEYS", "RUBBER BASS", 0, 5, CF_SC_MAJOR, 0, 114, 0, 0, 0, FXR | FXC, {0, 40, 14}, {40, 35, 8}, 60, {-3, 6, 0, 5, 0}, 0},
+    {"GLOW PLUCK", "ACID BASS", 0, 9, CF_SC_MINOR, 0, 112, 1, 6, 2, FXR | FXD, {2, 50, 18}, {60, 45, 16}, 40, {3, 0, 4, 0, 0}, 0},
 #undef FXR
 #undef FXD
 #undef FXC
@@ -148,7 +148,7 @@ static void pre_ready(uint32_t i, pre_rec_t *r)  /* the i-th of them; what it do
     memcpy(s->fx.v[CFX_REVERB], PRE_ONE[i].rev, 3);
     memcpy(s->fx.v[CFX_DELAY], PRE_ONE[i].dly, 3);
     s->fx.v[CFX_CHORUS][2] = PRE_ONE[i].cho;
-    memcpy(o.amt, PRE_ONE[i].amt, sizeof o.amt);
+    cx_hands_put(&o, PRE_ONE[i].amt);
     o.glide = 0;
     s->arp = d.arp;
     r->arp_on = PRE_ONE[i].arp != 0;
@@ -222,7 +222,7 @@ static void pre_apply(const pre_rec_t *r)
     if (cx.how & PRE_FX_STAYS)
         s.fx = cs.fx;
     else
-        memcpy(cfx_amt, o.amt, sizeof o.amt);
+        cx_hands_get(&o, cfx_amt);
     if (!(cx.how & PRE_LOOK_COMES)) {
         s.accent = cs.accent;
         s.backdrop = cs.backdrop;

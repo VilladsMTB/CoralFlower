@@ -109,9 +109,9 @@ static void fnd_open(int on)
     fnd.on = (uint8_t)on;
     if (on)
         fnd.was = cs.chord.keys;
-    if (fnd.was)
+    if (fnd.was && !(fnd.was >> CF_KEYS_CH))
         return;
-    cs.chord.keys = (uint8_t)on;                 /* (the keys a piano as long as it is open) */
+    cs.chord.keys = (uint8_t)(on ? (fnd.was & 7u) | 1u : fnd.was);   /* (the keys a piano as long as it is open) */
     cu_spell_update();
     cf_send_config();
 }

@@ -26,7 +26,7 @@ static void draw_live(void)
         draw_head(ALONE[(lvu.now[0] ? lvu.now[0] - 1 : 7 + lvu.now[1]) & 15]);
     } else {
         draw_head("Live FX");
-        fb_text_halo(&CF_FONT_UI, 6, HEAD_LINE, "as long as you hold a key", FL_INK2, FL_BG, 1);
+        fb_text_halo(&CF_FONT_UI, 6, HEAD_LINE, lvu.latch ? "a key: on, again: off" : "as long as you hold a key", FL_INK2, FL_BG, 1);
     }
     for (i = 0; i < 16; i++) {
         int px = i * 15 + 7, e = lvu.g[i], y;

@@ -369,11 +369,14 @@ static int drn_wave_at(int i, drn_ring_t *g)     /* a ring on its way, the figur
 }
 static void drn_waves_out(void)
 {
-    int i, f;
+    int i, f, lit;
     drn_ring_t g;
     for (i = 0; i < DRN_NWAVE; i++)
-        if ((f = drn_wave_at(i, &g)) >= 0)       /* (before the flower: thinner) */
-            drn_ring(&g, drn_hue(drs.rim, 1 + f / 100), (f < 60 ? 16 : 16 - (f - 60) * 15 / 196) * (4 - drf.side) / 4);
+        if ((f = drn_wave_at(i, &g)) >= 0) {     /* (before the flower: thinner; from a third of its way on it fades, and it is gone
+                                                  * before it ends) */
+            lit = (uint16_t)((cu.now >> 4) - dru.wv[i].lit) < 16u;
+            drn_ring(&g, drn_hue(drs.rim, 1 + f / 85 - lit), (f < 80 ? 16 : 16 - (f - 80) * 16 / 165) * (4 - drf.side) / 4);
+        }
 }
 static void drn_rings(void)
 {

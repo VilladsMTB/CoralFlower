@@ -254,7 +254,7 @@ static void drum_note_on(track_t *t, voice_t *v)
         L->eng = (uint8_t)(k + 1u);
         L->role = (uint8_t)role;
         L->key.type = 0xFF;                              /* (drum_voice.c's state is gone: from rest when back) */
-        ds_strike(&L->n, &DS_KITS[k], s, st, 100u - drum_lane_att[t - trk - DRUM_PART0][lane]);
+        ds_strike(&L->n, &DS_KITS[k], s, st + (k == DS_DRONE ? ds_tune : 0), 100u - drum_lane_att[t - trk - DRUM_PART0][lane]);
     } else
 #endif
     {

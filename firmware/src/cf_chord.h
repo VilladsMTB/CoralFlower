@@ -17,6 +17,10 @@
 
 #define CF_NKEYS 27
 #define CF_NUPPER 11
+#define CF_KEYS_CH 3            /* cfg.keys: 1 | SUSTAIN << 1 | which chord every key plays << this (0 none, a Top button + 1,
+                                * CF_KEYS_7 the seventh) */
+#define CF_KEYS_7 12u
+#define CF_KEYS_SUS(k) ((k) >> 1 & 3u)
 #define CF_NLOWER 16
 #define CF_TOP_NBTN 11          /* algorithm Top: every upper key, including HOLD */
 #define CF_SIDE_NBTN 7          /* Side: seven editable forms, no extra slot in the settings */
@@ -89,6 +93,8 @@ typedef struct {
 
 void cf_chord_defaults(cf_chord_cfg_t *cfg);
 void cf_chord_init(cf_chord_t *c, const cf_chord_cfg_t *cfg);
+/* Keys: the form every key plays; 0: single notes */
+int cf_keys_form(const cf_chord_cfg_t *cfg, cf_form_t *f);
 /* a configuration change: held keys are kept, the chord re-resolved; a change of algorithm drops the buttons */
 void cf_chord_config(cf_chord_t *c, const cf_chord_cfg_t *cfg);
 /* a key went down (1) or up (0); returns 1 when the output changed. key CF_KEY_EXT + n: a root at MIDI note n */

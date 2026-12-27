@@ -20,7 +20,7 @@ enum {
     SCR_N
 };
 /* GLOBAL's pages in their order (0.7.2-rc51, the owner: OTG & BLE before Channels) */
-enum { GLO_DISPLAY, GLO_GARDEN, GLO_MIDI, GLO_OTG, GLO_CHANNELS, GLO_PLAY, GLO_CONTROLS, GLO_RESET, GLO_NPAGE };
+enum { GLO_DISPLAY, GLO_GARDEN, GLO_MIDI, GLO_OTG, GLO_CHANNELS, GLO_PLAY, GLO_CONTROLS, GLO_ALGO, GLO_RESET, GLO_NPAGE };
 static const char *const SCR_NAME[SCR_N] = {"HOME", "CHORD", "ENVELOPE", "BASS", "SOUND", "GLOBAL", "EFFECTS",
                                              "ARPEGGIO", "LOOP", "SAVE", "SEQUENCER",
                                              "PATTERN", "DRONE"};
@@ -133,13 +133,14 @@ typedef struct {
     uint8_t ch_layer, ch_drums;  /* GLO > Channels: the sequencer's LAYER and DRUMS out on MIDI, 0..15 */
     uint8_t seq_hint;            /* the SEQUENCER's hints shown once (0.4, cf_sequi.c SQH_*): bit 0 after the first
                                   * take from HOME, bit 1 HOME after it, bit 2 the first track opened by EDIT; Custom
-                                  * Edition: bits 3-5 what ALGORITHM does (GLO > Controls > ALGO, cf_ui.c UI_HAND), bits
+                                  * Edition: bits 3-5 how the live effects end (cf_live.c lv_fade), bits
                                   * 6-7 GLO > OTG & BLE > USB (cf_ui.c CF_USB_KEPT) */
     uint8_t resume;              /* what PLAY on HOME plays after a power-on (0.4.2, the owner: "Как оставил";
                                   * cf_sequi.c sq_home_poll): CF_RESUME_ON | pattern 0..7, or CF_RESUME_ON |
                                   * CF_RESUME_SONG | the block the song's frame is on; 0 none. In what was the record's
                                   * padding byte: its size stays, 0.4.1 reads it */
 } cf_set_t;
+#define CF_HINT_FADE 0x38u      /* .. those bits of seq_hint */
 #define CF_RESUME_ON 0x80u
 #define CF_RESUME_SONG 0x40u
 #define CF_SET_MARK05 0xC5u    /* cs.mark: the record is 0.5's or later (out of 0.4.x's QUANT range, 0..2) */
@@ -154,17 +155,29 @@ typedef struct {
     uint8_t arp_change, arp_seed; /* .. how often it takes another ending, 0..100 %; which ones, 1..99 */
     uint8_t human;               /* playback a little uneven in time and strength, 0..100 % */
     uint8_t flags;               /* CX_* */
-    uint8_t garden, night, rsv;  /* GLOBAL > Garden (cf_night.c): CG_*; how soon it gets dark */
+    uint8_t garden, night;       /* GLOBAL > Garden (cf_night.c): CG_*; how soon it gets dark */
+    int8_t breath;               /* the breath, as amt */
     uint8_t glide;               /* GLIDE as the hand last set it: a chord sound with none of its own takes it (cf_ui.c
                                   * cf_glide_keep) */
-    int8_t amt[4];               /* ALGORITHM's four as they were turned (cf_fx.c cfx_amt) */
+    int8_t amt[4];               /* BLOOM, TIDE, ECHO, EMBER as they were turned (cf_fx.c cfx_amt) */
     uint8_t preset, how;         /* the preset last taken or kept, 1 .. 16; what comes along with one (cf_preset.c PRE_*) */
 } cf_own_t;
 #define CX_TIDY 1u               /* every take tidied as it ends (LOOP: FX held, cf_loopui.c); bits 1-3 the hints shown once
                                   * (cf_sequi.c SQH_*) */
 #define CX_SUS 0x30u             /* SUSTAIN while the keys play chords (in Keys: cs.chord.keys) */
+#define CX_AUTO 0x40u            /* every chord button's inversion Auto, over its own (SEL > INV) */
 #define CF_OWN_DEFAULT {0, 35, 1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0}, 0, 0}
 static cf_own_t cx = CF_OWN_DEFAULT;
+static void cx_hands_put(cf_own_t *o, const int8_t *h)   /* cfx_amt's five */
+{
+    memcpy(o->amt, h, sizeof o->amt);
+    o->breath = h[CFX_H_BREATH];
+}
+static void cx_hands_get(const cf_own_t *o, int8_t *h)
+{
+    memcpy(h, o->amt, sizeof o->amt);
+    h[CFX_H_BREATH] = o->breath;
+}
 
 static void cs_defaults(cf_set_t *s)
 {
@@ -245,7 +258,7 @@ typedef struct {
     uint8_t upd_left, upd_stub;  /* the update gesture's countdown (cf_shim.c cr_update_poll) */
     uint8_t edited[3];           /* a part's sound changed since it was loaded (SAVE keeps it): chord, bass, layer */
 } cf_ui_t;
-enum { POP_NONE, POP_SOUND_CHORD, POP_SOUND_BASS, POP_ALGO, POP_OCTAVE, POP_MSG, POP_SOUND_LAYER, POP_BLOOM };
+enum { POP_NONE, POP_SOUND_CHORD, POP_SOUND_BASS, POP_ALGO, POP_OCTAVE, POP_MSG, POP_SOUND_LAYER, POP_KNOB };
 static cf_ui_t cu;
 
 /* the plant */
@@ -267,7 +280,8 @@ static flc_t fl_cv = {fl_px, FLW, FLH};
 #define C_TILE(t, j) ((uint8_t)(82 + (t) * 3 + (j)))   /* GLO > Display: theme t's sky, flower and leaf (Contrast's are
                                                   * colours there are: cf_views.c view_display) */
 #define C_GOLD(s) ((uint8_t)(104 + (s)))         /* .. eight steps of gold (flora_pal.h FL_R_GOLD, FL_R_EMBER) */
-static uint32_t cf_pal[112];
+#define C_FOUR(i, s) ((uint8_t)(112 + (i) * 4 + (s)))  /* .. BLOOM's, EMBER's, TIDE's and ECHO's own, the same in every theme */
+static uint32_t cf_pal[128];
 _Static_assert(C_TILE(CF_TH_CONTRAST, 0) <= C_GOLD(0) && FL_C(FL_R_GOLD, 0) == C_GOLD(0),
                "the tiles end where the gold begins");
 _Static_assert(sizeof CF_COLORS / sizeof CF_COLORS[0] == 10, "C_SWATCH ends where C_KEYW begins");
@@ -339,7 +353,7 @@ static void cf_palette_show(void)
 {
     uint32_t i;
     for (i = 0; i < NELEM(cf_pal); i++) {
-        uint32_t c = cf_pal[i], gold = i >= C_GOLD(0), air = FL_IS_AIR(i);
+        uint32_t c = cf_pal[i], gold = i >= C_GOLD(0) && i < C_FOUR(0, 0), air = FL_IS_AIR(i);
         fb_ink(i, gold ? c : cf_mix(c, 0u, cf_dark));
         fb_ink(FB_LIT | i, gold || !cf_dark ? c : cf_mix(air ? cf_mix(c, 0u, cf_dark / 2u) : c, 0xFF9A30u, air ? 26u : 56u));
     }
@@ -347,6 +361,8 @@ static void cf_palette_show(void)
 static void cf_palette_build(void)
 {
     static const uint32_t GOLD[8] = {0xFFF6D2u, 0xFFE08Au, 0xFFC443u, 0xE39B1Eu, 0xB06E12u, 0x784608u, 0x472704u, 0x221202u};
+    static const uint32_t FOUR[16] = {0xFFE0ECu, 0xFF8FB8u, 0xC2407Eu, 0x5A1438u, 0xFFE79Au, 0xFF9A3Du, 0xC4400Eu, 0x4E1204u,
+                                      0xC8F6FFu, 0x4FC3E8u, 0x1B72B0u, 0x0A2A58u, 0xEADCFFu, 0xAE86FFu, 0x6B40C4u, 0x2A1460u};
     static const uint32_t PLAIN[7] = {0, 0x101010u, 0x1E1E1Eu, 0x3A3A3Au, 0xFFFFFFu, 0xF0F0F0u, 0xC8C8C8u};   /* (FL_BG ..
                                                   * FL_INK3 in Contrast) */
     static const uint8_t FLOWER[3] = {FL_R_PEACH, FL_R_ROSE, FL_R_SAND}, BLOOM[3] = {FL_R_FIRE, FL_R_ORCHID, FL_R_SEA};
@@ -382,6 +398,8 @@ static void cf_palette_build(void)
     cf_pal[C_KEYB] = cf_mix(hue, 0u, 128u);
     for (i = 0; i < 8u; i++)
         cf_pal[C_GOLD(i)] = GOLD[i];
+    for (i = 0; i < 16u; i++)
+        cf_pal[C_FOUR(0, i)] = FOUR[i];
     if (t == CF_TH_CONTRAST)
         for (i = 0; i < 7u; i++)
             cf_pal[i] = PLAIN[i];

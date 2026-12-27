@@ -536,7 +536,11 @@ static const char *sq_lane_name(uint32_t l)
     static const char *const N[SQ_NLANE] = {"Kick", "Snare", "Clap", "Hat", "Open hat", "Low tom", "Mid tom",
                                             "High tom", "Rim", "Bell", "Crash"};
     static const char *const H[4] = {"Low conga", "Mid conga", "High conga", "Clave"};   /* (KIT 1: hand drums) */
+    static const char *const D[SQ_NLANE] = {"Heart", "Taiko", "Frame", "Dust", "Rain", "Low skin", "Mid skin", "High skin",
+                                            "Wood", "Bowl", "Wind"};
     l %= SQ_NLANE;
+    if (sq_cur()->dkit[l] == SQ_KIT_DRONE)
+        return D[l];
     return (SQ_KITS[sq_cur()->dkit[l] % SQ_NKIT].e[0] & 1u) && l >= 5u && l <= 8u ? H[l - 5u] : N[l];
 }
 /* .. in capitals, 8 letters at most (the knob that turns its kit names it) */
@@ -545,7 +549,11 @@ static const char *sq_lane_label(uint32_t l)
     static const char *const N[SQ_NLANE] = {"KICK", "SNARE", "CLAP", "HAT", "OPEN HAT", "LOW TOM", "MID TOM",
                                             "HIGH TOM", "RIM", "BELL", "CRASH"};
     static const char *const H[4] = {"CONGA L", "CONGA M", "CONGA H", "CLAVE"};
+    static const char *const D[SQ_NLANE] = {"HEART", "TAIKO", "FRAME", "DUST", "RAIN", "LOW SKIN", "MID SKIN", "HI SKIN",
+                                            "WOOD", "BOWL", "WIND"};
     l %= SQ_NLANE;
+    if (sq_cur()->dkit[l] == SQ_KIT_DRONE)
+        return D[l];
     return (SQ_KITS[sq_cur()->dkit[l] % SQ_NKIT].e[0] & 1u) && l >= 5u && l <= 8u ? H[l - 5u] : N[l];
 }
 /* a drum's picture in kit `kit` (draw_drum_icon): its lane's, the hand kit's congas and clave on lanes 5..8 (rc6: "the
@@ -1244,74 +1252,97 @@ static void sq_song_remove(void)
     sq_touch();
 }
 
-/* the keys of the drums. As pads (LOOP and the SEQUENCER with the Drums in the frame, the drone's Drums): the upper keys
- * are the eleven drums, the lower ones the same struck hard, their last five the drums struck most once more. In the
- * DRUMS editor the upper ones pick the drum, the lower ones are the bar's steps: a tap sets one or clears it, held it
- * becomes an accent, held again a plain hit. On the song the upper ones are the patterns, the lower ones nothing */
+/* the keys of the drums. The upper keys are the eleven drums, the lower ones the steps of the one struck last: a tap sets
+ * one or clears it, held it becomes an accent, held again a plain hit. In the DRUMS editor the steps are the open bar's;
+ * as pads (LOOP and the SEQUENCER with the Drums in the frame, the drone's Drums) every bar's of the drums at once: a loop
+ * is what goes round. On the song the upper ones are the patterns, the lower ones nothing */
 static uint32_t sq_eaten;                         /* the keys whose press the sequencer took (their release too); a key
                                                   * held as the frame came to the Drums let go in the chord model */
 static uint32_t sq_row(int key) { return (uint32_t)cf_key_place(key); }
-static uint32_t sq_pad(int key)                  /* the drum it strikes */
+/* the bars a step's key works on: the open one, or (bar SQ_ALL) all the drums have; the steps set in every one of them */
+#define SQ_ALL 255u
+static void sq_step_bars(const sq_pat_t *p, uint32_t bar, uint32_t *b, uint32_t *e)
 {
-    static const uint8_t AGAIN[CF_NLOWER - SQ_NLANE] = {0, 1, 3, 4, 2};
-    uint32_t i = sq_row(key);
-    return i < SQ_NLANE ? i : AGAIN[(i - SQ_NLANE) % sizeof AGAIN];
+    *b = bar == SQ_ALL ? sq_ts(p, SQ_DRUMS) : bar;
+    *e = bar == SQ_ALL ? *b + sq_tbars(p, SQ_DRUMS) : bar + 1u;
+    *e = *e > SQ_BARS ? SQ_BARS : *e;
 }
-/* the step's key down now (DRUMS): what it does to a step already set is known when it is let go, or held on */
+static uint32_t sq_step_hits(const sq_pat_t *p, uint32_t l, uint32_t bar, uint32_t *any)
+{
+    uint32_t b, e, all = ~0u;
+    *any = 0;
+    if (sq_empty(p))
+        return 0;
+    for (sq_step_bars(p, bar, &b, &e); b < e; b++) {
+        all &= p->hit[l % SQ_NLANE][b];
+        *any |= p->hit[l % SQ_NLANE][b];
+    }
+    return all;
+}
+static uint32_t sq_steps_bar(void) { return sq_pads() ? SQ_ALL : squ.bar % SQ_BARS; }
+static int sq_steps_at(const sq_pat_t *p)        /* the step that sounds now, -1: none of those shown */
+{
+    return cf_sn.sq_on && cf_sn.sq_pat == squ.pat && cf_sn.sq_bt && (sq_pads() || sq_trk_bar(p, SQ_DRUMS, cf_sn.sq_n) == squ.bar) ?
+           (int)(cf_sn.sq_t * sq_dsteps() / cf_sn.sq_bt) : -1;
+}/* the step's key down now (DRUMS): what it does to a step already set is known when it is let go, or held on */
 #define SQ_ACCENT_MS 350u
 static struct { uint32_t t; uint8_t key, was, step, lane, bar; } sqs;   /* (key: + 1, 0 none) */
 static int sq_struck(uint32_t l)                 /* drum l was struck a moment ago, by hand or by the loop */
 {
     return cf_sn.sq_lane_t[l] && (int32_t)(cf_sn.now_ms - cf_sn.sq_lane_t[l]) < 110;
 }
+static void sq_step_put(uint32_t clear, uint32_t set)    /* on the step down */
+{
+    uint32_t b, e;
+    for (sq_step_bars(sq_cur(), sqs.bar, &b, &e); b < e; b++)
+        sq_cur()->hit[sqs.lane][b] = (sq_cur()->hit[sqs.lane][b] & ~clear) | set;
+    sq_touch();
+}
 static void sq_step_up(void)                     /* let go, or another pressed: tapped, a step set before is cleared */
 {
-    if (sqs.key && sqs.was) {
-        sq_cur()->hit[sqs.lane][sqs.bar] &= ~(SQ_HIT(sqs.step) | SQ_ACC(sqs.step));
-        sq_touch();
-    }
+    if (sqs.key && sqs.was)
+        sq_step_put(SQ_HIT(sqs.step) | SQ_ACC(sqs.step), 0);
     sqs.key = 0;
 }
 static void sq_step_down(int key, uint32_t i)
 {
-    uint32_t *h = &sq_cur()->hit[squ.lane % SQ_NLANE][squ.bar % SQ_BARS];
+    uint32_t any;
     sq_step_up();
+    if (sq_empty(sq_cur()))
+        sq_fresh_kept(sq_cur());
     sqs.key = (uint8_t)(key + 1);
     sqs.t = cu.now;
     sqs.step = (uint8_t)i;
     sqs.lane = (uint8_t)(squ.lane % SQ_NLANE);
-    sqs.bar = (uint8_t)(squ.bar % SQ_BARS);
-    sqs.was = (*h & SQ_HIT(i)) != 0u;
+    sqs.bar = (uint8_t)sq_steps_bar();
+    sqs.was = (sq_step_hits(sq_cur(), squ.lane, sqs.bar, &any) & SQ_HIT(i)) != 0u;
     if (sqs.was)
         return;
-    *h |= SQ_HIT(i);
-    sq_touch();
+    sq_step_put(0, SQ_HIT(i));
     if (!cf_sn.sq_on)
         sq_hear(sq_cur(), squ.lane);             /* (a step set: heard, while nothing plays) */
 }
 static void sq_step_poll(void)                   /* every frame: held on, its accent on or off */
 {
-    uint32_t *h;
+    uint32_t any, acc = SQ_ACC(sqs.step);
     if (!sqs.key || cu.now - sqs.t < SQ_ACCENT_MS)
         return;
     sqs.key = 0;
-    if (cu.scr != SCR_SQED || squ.trk != SQ_DRUMS || squ.lane != sqs.lane || squ.bar != sqs.bar)
+    if ((!sq_pads() && (cu.scr != SCR_SQED || squ.trk != SQ_DRUMS)) || squ.lane != sqs.lane || sq_steps_bar() != sqs.bar)
         return;
-    h = &sq_cur()->hit[sqs.lane][sqs.bar];
-    *h = (*h | SQ_HIT(sqs.step)) ^ SQ_ACC(sqs.step);
-    sq_touch();
+    acc = sq_step_hits(sq_cur(), sqs.lane, sqs.bar, &any) & acc ? 0u : acc;
+    sq_step_put(SQ_ACC(sqs.step), SQ_HIT(sqs.step) | acc);
     if (!cf_sn.sq_on)
-        sq_strike(sq_cur(), squ.lane, (*h & SQ_ACC(sqs.step)) != 0u);
-}
-/* A pad held while OCT+ or OCT- is down rolls, in sixteenths or in eighths (cf_seqp.c sqp_roll_tick keeps the time); the
- * lower row's with an accent on every beat. An OCT tapped alone says so. Every frame, and as a key goes down or up */
+        sq_strike(sq_cur(), squ.lane, acc != 0u);
+}/* A pad held while OCT+ or OCT- is down rolls, in sixteenths or in eighths (cf_seqp.c sqp_roll_tick keeps the time).
+ * An OCT tapped alone says so. Every frame, and as a key goes down or up */
 static void sq_roll(void)
 {
     uint32_t b = fm1_in.buttons, up = (b >> panel.btn[B_OCTUP]) & 1u, dn = (b >> panel.btn[B_OCTDN]) & 1u, now = 0, k;
     if (up != dn && sq_pads())
         for (k = 0; k < CF_NKEYS; k++)
-            if ((sq_eaten >> k) & 1u)
-                now |= 1u << sq_pad((int)k) | ((up ? 1u : 2u) | (cf_key_is_upper((int)k) ? 0u : 4u)) << 12;
+            if ((sq_eaten >> k) & 1u && cf_key_is_upper((int)k))
+                now |= 1u << sq_row((int)k) | (up ? 1u : 2u) << 12;
     if (squ.oct_tap && !now && !up && !dn && !squ.ocpy)
         cf_message(squ.oct_tap == 2u ? "Hold [OCT+] and a pad:\na roll in 1/16" : "Hold [OCT-] and a pad:\na roll in 1/8");
     if (now || (!up && !dn))
@@ -1321,11 +1352,19 @@ static void sq_roll(void)
     squ.roll = now;
     cf_post(CFE_SEQ, 9, now >> 12, (int)(now & 0xFFFu));
 }
-static const char *sq_roll_says(void)            /* for the line under the pads: a pad held, what OCT does with it */
+static const char *sq_roll_says(void)            /* for the line under the pads: a pad held, what OCT does with it; whose
+                                                  * steps the white keys are */
 {
+    static char m[28];
     if (squ.roll)
         return (squ.roll >> 12) & 1u ? "a roll in 1/16" : "a roll in 1/8";
-    return sq_pads() && sq_eaten && cu.now - squ.pad_ms > 600u ? "with [OCT-] or [OCT+] it rolls" : 0;
+    if (!sq_pads() || (!sq_eaten && cu.now - squ.pad_ms > 2500u))
+        return 0;
+    if (!sqs.key && sq_eaten && cu.now - squ.pad_ms > 600u)
+        return "with [OCT-] or [OCT+] it rolls";
+    str_cpy(m, sq_lane_name(squ.lane), sizeof m);
+    str_cpy(m + str_len(m), ": the steps below", 18);
+    return m;
 }
 static int sq_key(int key, int down)             /* returns 1: the key is the sequencer's */
 {
@@ -1340,8 +1379,11 @@ static int sq_key(int key, int down)             /* returns 1: the key is the se
         sq_roll();
         return 1;
     }
-    if (sq_pads()) {
-        squ.lane = (uint8_t)sq_pad(key);
+    if (sq_pads() && !upper) {
+        if (i < sq_dsteps() && !(squ.sel_down && cu.scr == SCR_SEQ))
+            sq_step_down(key, i);
+    } else if (sq_pads()) {
+        squ.lane = (uint8_t)i;
         if (squ.sel_down && cu.scr == SCR_SEQ) { /* (SEL held: that drum goes out of the loop) */
             char m[48];
             squ.cpy = 1;
@@ -1349,7 +1391,7 @@ static int sq_key(int key, int down)             /* returns 1: the key is the se
             str_cpy(m + str_len(m), sq_clear_window() ? " cleared:\nhold [REC] to undo" : ":\nnothing to clear", 32);
             cf_message(m);
         } else {
-            sq_strike(sq_cur(), squ.lane, !upper);
+            sq_strike(sq_cur(), squ.lane, 0);
         }
     } else if (cu.scr == SCR_SQ && squ.pat == SQ_SONGPG) {
         if (upper && i < SQ_NPAT)
@@ -1530,6 +1572,7 @@ static void sq_rec_poll(void)
 
 /* ------------------------------------------------------------------- PLAY --- */
 static int drn_quit(void);                       /* (cf_drone.c) */
+static void drn_play(void);
 /* whatever runs stops, whatever is shown (a take is kept): a loop, the song, the beat alone. 0: nothing ran */
 static int sq_stop_all(void)
 {
@@ -1662,6 +1705,9 @@ static int sq_take_len(sq_pat_t *p, uint32_t trk)
     p->bars = (uint8_t)n;
     return sq_own(p, trk);
 }
+static void sq_snd_keep(uint32_t pat, uint32_t trk);
+static void sq_snd_lend(uint32_t pat);
+static void sq_snd_ready(uint32_t pat);
 static void sq_home_end(int drop)                /* the take ends (drop: it goes, the loop as it was) */
 {
     sq_pat_t *p = &sq_st.pat[sqk.pat % SQ_NPAT];
@@ -1685,6 +1731,7 @@ static void sq_home_end(int drop)                /* the take ends (drop: it goes
         return;
     }
     sq_touch();
+    sq_snd_keep(sqk.pat, sqk.trk);
     cf_post(CFE_SEQ, 7, 0, 0);
     sqk.last = sqk.pat;                          /* (what PLAY on HOME plays) */
     sqk.song = 0;
@@ -1726,23 +1773,37 @@ static void sq_home_rec(void)                    /* REC tapped there */
     if (cf_sn.sq_on && !cf_sn.sq_song) {
         over = sq_count(&sq_st.pat[f], SQ_CHORDS) > 0;
         if (over && !sq_count(&sq_st.pat[f], SQ_LAYER) && !cfps.r[f][CF_PART_LAYER].own)
-            cfps_set((uint32_t)f, CF_PART_LAYER, &cf_snd[CF_PART_CHORD]);   /* (it goes on in the sound under the hands) */
+            sq_snd_lend((uint32_t)f);
     } else if ((f = sq_home_free()) < 0) {
         cf_message("All ten loops are used:\nclear one first");
         return;
+    } else {
+        uint32_t t;
+        for (t = 0; t < 3u; t++) {               /* (a new loop: HOME's sounds, not a cleared one's) */
+            cfps_set((uint32_t)f, t, 0);
+            cfk_drop((uint32_t)f + 1u, t);
+        }
     }
     sq_take_from((uint32_t)f, over ? SQ_LAYER : SQ_CHORDS);
 }
 static void sq_home_play(void)                   /* PLAY tapped there: the last loop, or the song from its frame's block */
 {
+    static uint32_t off;                         /* when it stopped the drone */
     if (sq_stop_all())
         return;
     if (sqk.song && sq_st.song.n) {
+        sq_snd_ready(sq_st.song.pat[squ.slot < sq_st.song.n ? squ.slot : 0u]);
         cf_post(CFE_SEQ, 1, SQ_NPAT, squ.slot < sq_st.song.n ? squ.slot : 0u);
     } else if (sqk.last < SQ_NPAT && sq_has(sqk.last)) {
+        sq_snd_ready(sqk.last);
         cf_post(CFE_SEQ, 1, sqk.last, 0);
     } else if (drn_quit()) {                     /* (nothing but the drone to stop or start: it stops) */
         cf_message("Drone off");
+        off = cu.now | 1u;
+    } else if (off && cu.now - off < 10000u) {   /* (stopped a moment ago: PLAY again is meant for it) */
+        drn_play();
+        off = 0;
+        cf_message("Drone on");
     } else {
         sq_beat_alone();
         cf_message("Metronome on");
@@ -1895,19 +1956,57 @@ static void sq_from_loop(void)
 }
 /* ------------------------------------------------------- the patterns' own sounds --- */
 /* 0.5: what you hear is the current pattern's sound (the owner's map, 2026-10-21): the pattern playing (the song's
- * block's), else the one PLAY plays (on a pattern's page: that one). Its track's own sound (cf_settings.c cfps), else
+ * block's), else the one on a pattern's page. Its track's own sound (cf_settings.c cfps), else
  * HOME's. Stopped, a change loads at once; playing, the next pattern's sounds are made ready (cf_sound.c cf_snd_build)
  * and the audio side puts them in at the bar line where it comes in (cf_stage_in) */
 static uint8_t sq_snd_force;                     /* (power-on: every part's sound taken again, its tweak with it) */
+static struct { uint32_t t; uint8_t pat, go; } sqn;   /* the pattern whose sounds are on, till then; it is about to play */
 static uint32_t sq_cur_pat(void)                 /* 0xFF: none (HOME's sounds) */
 {
-    if (sqp.on)                                  /* (the player's own: cf_sn's copy is a frame behind a swap) */
-        return sqp.pat % SQ_NPAT;
+    if (sqp.on) {                                /* (the player's own: cf_sn's copy is a frame behind a swap) */
+        sqn.pat = (uint8_t)(sqp.pat % SQ_NPAT);
+        sqn.go = 0;
+        sqn.t = cu.now + 500u;                   /* (stopped, its last notes die away in it, but a key is HOME's) */
+        return sqn.pat;
+    }
     if (sq_page(cu.scr) && squ.pat < SQ_NPAT)
         return squ.pat;
-    if (sqk.song && sq_st.song.n)
-        return sq_st.song.pat[squ.slot < sq_st.song.n ? squ.slot : 0u] % SQ_NPAT;
-    return sqk.last < SQ_NPAT ? sqk.last : 0xFFu;
+    /* Custom Edition: stopped, the hands have HOME's sounds: every loop keeps the ones it was recorded with, and
+     * PRESETS on HOME changes none of them */
+    return (!cu.keys || sqn.go) && (int32_t)(sqn.t - cu.now) > 0 ? sqn.pat : 0xFFu;
+}
+/* a take is over: the sounds it was played in are the loop's (Custom Edition), HOME's tweak on them too */
+static void sq_snd_keep(uint32_t pat, uint32_t trk)
+{
+    uint32_t part;
+    for (part = 0; part < 3u; part++) {
+        if (cfps.r[pat % SQ_NPAT][part].own || (part != trk && !(part == CF_PART_BASS && trk == SQ_CHORDS && cs.bass_on)))
+            continue;
+        cfk_build(part, &cfk_rec);
+        if (!cfk_own[part] && cfk_rec.edited && cfk_rec.check != cfk_st[part].saved)
+            (void)cfk_background_write(part, &cfk_rec, CFS_PLAY_HOW);   /* (HOME keeps it as well) */
+        cfps_set(pat, part, &cf_snd[part]);
+        cfk_own[part] = (uint8_t)(pat % SQ_NPAT + 1u);
+    }
+}
+/* .. and a Layer begun over a loop goes on in the sound under the hands, tweaked as it is */
+static void sq_snd_lend(uint32_t pat)
+{
+    int st;
+    uint8_t keep = cfk_own[CF_PART_LAYER];
+    cfps_set(pat, CF_PART_LAYER, &cf_snd[CF_PART_CHORD]);
+    cfk_drop(pat + 1u, CF_PART_LAYER);
+    cfk_build(CF_PART_CHORD, &cfk_rec);
+    if (!cfk_rec.edited)
+        return;
+    cfk_own[CF_PART_LAYER] = (uint8_t)(pat + 1u);
+    st = cfk_store_for(CF_PART_LAYER);
+    cfk_own[CF_PART_LAYER] = keep;
+    cfk_rec.part = CF_PART_LAYER;
+    cfk_rec.pat1 = (uint8_t)(pat + 1u);
+    cfk_rec.check = cfs_fnv(&cfk_rec, (uint32_t)__builtin_offsetof(cfk_rec_t, check));
+    if (st >= 3)
+        (void)cfk_background_write((uint32_t)st, &cfk_rec, CFS_PLAY_HOW);
 }
 static void sq_snd_want(uint32_t pat, uint32_t part, uint32_t *e, uint32_t *pos)   /* part's sound under pat */
 {
@@ -2001,6 +2100,20 @@ static void sq_snd_poll(void)
     sq_snd_force = 0;
     if (follow && cs.env_link)
         cf_env_follow();                         /* (linked: the bass takes the chord sound's envelope) */
+}
+static void sq_snd_ready(uint32_t pat)           /* PLAY on HOME: its sounds are on before its first note */
+{
+    uint32_t part, e, pos;
+    if (sqp.on)
+        return;
+    for (part = 0; part < 3u; part++)
+        if (cfps_where(pat % SQ_NPAT, part, &e, &pos) && cfk_own[part] != pat % SQ_NPAT + 1u) {
+            cf_pool_load(part, e, pos);
+            cfk_take(part, pat % SQ_NPAT + 1u);
+        }
+    sqn.pat = (uint8_t)(pat % SQ_NPAT);
+    sqn.go = 1;
+    sqn.t = cu.now + 500u;
 }
 /* HOME's sounds as what they are, and back as places in the row once a SAVE or a delete moved it (the parts may play
  * a pattern's own: HOME's are not theirs) */
@@ -2557,14 +2670,13 @@ static int sq_keycap(int key, cf_keycap_t *o)    /* returns 1: the cap is the se
     sq_pat_t *p = sq_cur();
     int upper = cf_key_is_upper(key), down = (cu.keys >> key) & 1u, song = cu.scr == SCR_SQ && squ.pat == SQ_SONGPG;
     uint32_t i = sq_row(key), h;
-    if (sq_pads() || (cu.scr == SCR_SQED && squ.trk == SQ_DRUMS && upper)) {
-        i = sq_pad(key);
+    if (upper && (sq_pads() || (cu.scr == SCR_SQED && squ.trk == SQ_DRUMS))) {
         o->btn = 1;
         o->icon = (uint8_t)(1u + sq_lane_pic(i, p->dkit[i]));
-        o->style = down ? KC_DOWN : upper && i == squ.lane ? KC_ON : sq_struck(i) ? KC_SOUNDING : KC_BTN;
+        o->style = down ? KC_DOWN : i == squ.lane ? KC_ON : sq_struck(i) ? KC_SOUNDING : KC_BTN;
         return 1;
     }
-    if (!song && (cu.scr != SCR_SQED || squ.trk != SQ_DRUMS))
+    if (!song && !sq_pads() && (cu.scr != SCR_SQED || squ.trk != SQ_DRUMS))
         return 0;
     o->style = KC_OFF;
     if (song) {
@@ -2574,18 +2686,20 @@ static int sq_keycap(int key, cf_keycap_t *o)    /* returns 1: the cap is the se
             o->btn = 1;
             o->style = down ? KC_DOWN : sq_st.song.n && sq_st.song.pat[squ.slot] == i ? KC_ON : sq_has(i) ? KC_BTN : KC_OFF;
         }
-    } else if (i < (uint32_t)SQ_ST(p)) {
-        int beat = (i * cs.beats) % SQ_ST(p) == 0;   /* a beat's step: the beat's number; the others a dot (as a
+    } else if (i < sq_dsteps()) {
+        uint32_t st = sq_dsteps(), any;
+        int beat = (i * cs.beats) % st == 0;   /* a beat's step: the beat's number; the others a dot (as a
                                                        * drum machine's 1 . . . 2 . . .; 16 numbers ran together); an accent
                                                        * its sign */
-        h = p->hit[squ.lane][squ.bar];
+        h = sq_step_hits(p, squ.lane, sq_steps_bar(), &any);
         if (h & SQ_ACC(i))
             kfmt(o->top, 8, ">");
         else if (beat)
-            kint(o->top, (int)(i * cs.beats / SQ_ST(p)) + 1, 0);
+            kint(o->top, (int)(i * cs.beats / st) + 1, 0);
         else
             kfmt(o->top, 8, ".");
-        o->style = down ? KC_DOWN : h & SQ_HIT(i) ? KC_ON : beat ? KC_ROOT : KC_OFF;
+        o->style = down ? KC_DOWN : h & SQ_HIT(i) ? KC_ON : any & SQ_HIT(i) || sq_steps_at(p) == (int)i ? KC_SOUNDING : beat ? KC_ROOT : KC_OFF;   /* (in some of its bars; or the
+                                                       * running light) */
     }
     return 1;
 }

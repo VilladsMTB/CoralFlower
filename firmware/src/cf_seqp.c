@@ -983,7 +983,7 @@ static void sqp_rec_stop(void)                   /* REC again: the take ends, th
  * own stroke on. Every stroke is an audition like the hand's, so a take writes it too */
 static struct {
     uint16_t on, kit[SQ_NLANE];  /* the drums held; each one's kit and level, as its pad said them */
-    uint8_t every, hard;         /* 1 every sixteenth, 2 every other one, 0 no roll; an accent on the beats */
+    uint8_t every;               /* 1 every sixteenth, 2 every other one, 0 no roll */
     uint32_t at, acc;            /* the sixteenth last seen; with no beat about: samples x bpm since the start */
 } sqo;
 
@@ -1044,7 +1044,6 @@ static void sqp_roll_set(uint32_t how, uint32_t on)
         sqo.at = sqp_roll_at();
     }
     sqo.every = how & 3u;
-    sqo.hard = (uint8_t)(how >> 2);
     sqo.on = (uint16_t)on;
 }
 static void sqp_roll_tick(uint32_t n)            /* every audio block */
@@ -1061,5 +1060,5 @@ static void sqp_roll_tick(uint32_t n)            /* every audio block */
         return;
     for (l = 0; l < SQ_NLANE; l++)               /* (not on the heels of the hand's own stroke, or the pattern's) */
         if ((sqo.on >> l) & 1u && cf_now_ms - sqp.lane_t[l] > 7500u * sqo.every / cfm.bpm)
-            sqp_audition(l | (sqo.hard && !(at & 3u) ? 128u : 0u), sqo.kit[l]);
+            sqp_audition(l, sqo.kit[l]);
 }

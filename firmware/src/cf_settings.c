@@ -99,7 +99,8 @@ static void cfs_sanitize(cf_set_t *s)
     if (s->chord.tonic > 11u) s->chord.tonic = d.chord.tonic;
     if (s->chord.scale >= CF_NSCALES) s->chord.scale = d.chord.scale;
     if (s->chord.octave < -3 || s->chord.octave > 3) s->chord.octave = 0;
-    if (!(s->chord.keys & 1u) || s->chord.keys > 5u) s->chord.keys = 0;   /* (1 | SUSTAIN << 1; padding in 8.1's record: 0) */
+    if (!(s->chord.keys & 1u) || CF_KEYS_SUS(s->chord.keys) > 2u || s->chord.keys >> CF_KEYS_CH > CF_KEYS_7)
+        s->chord.keys = 0;   /* (1 | SUSTAIN << 1; padding in 8.1's record: 0) */
     for (i = 0; i < NELEM(s->chord.top); i++)
         if (s->chord.top[i].type >= CF_NTYPES || s->chord.top[i].inv < CF_INV_AUTO || s->chord.top[i].inv > 3)
             s->chord.top[i] = d.chord.top[i];
@@ -182,7 +183,7 @@ static void cfs_sanitize(cf_set_t *s)
 /* the record keeps 8.1's version and size, so any build reads it: Custom Edition's own settings (cf_state.h cx) sit in
  * the chord buttons' padding, a byte in each of the eleven top ones and the seven Side ones, after a tag. A garden phrase
  * is stored as Up, the tag's third byte says which it is (0x80): a build without them plays Up. Its 2: the Side ones' bytes
- * are ours too (since 8.1-custom7) */
+ * are ours too (since 8.1-custom7). Its 4: the fourth of the four is EMBER (since custom8; it was BREATH) */
 #define CFS_NSPARE (CF_TOP_NBTN + 7u)
 _Static_assert(sizeof(cf_form_t) == 6 && __builtin_offsetof(cf_form_t, add) == 2 && CF_TOP_NBTN == 11 &&
                sizeof(((cf_chord_cfg_t *)0)->side) == 7u * sizeof(cf_form_t) && sizeof(cf_own_t) == CFS_NSPARE - 3u,
@@ -194,7 +195,7 @@ static uint8_t *cfs_spare(cf_set_t *s, uint32_t i)
 }
 static void cfs_own_put(cf_set_t *s, const cf_own_t *o)
 {
-    uint8_t wire[CFS_NSPARE] = {'C', 'E', (uint8_t)(s->arp.mode == CF_ARP_GARDEN ? 0x83 : 3)};
+    uint8_t wire[CFS_NSPARE] = {'C', 'E', (uint8_t)(s->arp.mode == CF_ARP_GARDEN ? 0x87 : 7)};
     uint32_t i;
     memcpy(wire + 3, o, sizeof *o);
     for (i = 0; i < CFS_NSPARE; i++)
@@ -202,7 +203,7 @@ static void cfs_own_put(cf_set_t *s, const cf_own_t *o)
     if (s->arp.mode == CF_ARP_GARDEN)
         s->arp.mode = CF_ARP_UP;
 }
-static int cfs_own_get(cf_set_t *s, cf_own_t *o)   /* 0: there are none, an older build's record */
+static int cfs_own_get(cf_set_t *s, cf_own_t *o)   /* 0: there are none, 8.1's record; 1: a Custom build's before custom8 */
 {
     static const cf_own_t D = CF_OWN_DEFAULT;
     uint8_t wire[CFS_NSPARE];
@@ -219,18 +220,21 @@ static int cfs_own_get(cf_set_t *s, cf_own_t *o)   /* 0: there are none, an olde
     if (!(wire[2] & 2u))
         memset(wire + CF_TOP_NBTN, 0, CFS_NSPARE - CF_TOP_NBTN);
     memcpy(o, wire + 3, sizeof *o);
+    if (!(wire[2] & 4u))
+        o->breath = o->amt[CFX_H_EMBER], o->amt[CFX_H_EMBER] = 0;
     for (i = 0; i < 4u; i++)
         bad |= o->amt[i] < -CFX_BLOOM_MAX || o->amt[i] > CFX_BLOOM_MAX;
+    bad |= o->breath < -CFX_BLOOM_MAX || o->breath > CFX_BLOOM_MAX;
     if (bad || o->arp_style >= GARDEN_N || o->arp_change > 100u || !o->arp_seed || o->arp_seed > 99u || o->human > 100u || o->night > 4u ||
         o->glide > 127u || (o->flags & CX_SUS) == CX_SUS)
         *o = D;
     if (wire[2] & 0x80u)
         s->arp.mode = CF_ARP_GARDEN;
-    return 1;
+    return wire[2] & 4u ? 2 : 1;
 }
 static uint32_t cfs_snapshot(void)
 {
-    memcpy(cx.amt, drn_hands(), sizeof cx.amt);
+    cx_hands_put(&cx, drn_hands());
     memcpy(&cf_rec.s, &cs, sizeof cs);
     cfs_own_put(&cf_rec.s, &cx);
     return cfs_fnv(&cf_rec.s, sizeof cf_rec.s);
@@ -273,12 +277,15 @@ static int cf_settings_load(void)
         return 0;
     cs_defaults(&cs);
     memcpy(&cs, &cf_rec.s, cf_rec.size);
-    if (!cfs_own_get(&cs, &cx)) {                 /* (an older build's, once: its keys that lit the scale go dark, and its Lime */
+    rc = cfs_own_get(&cs, &cx);
+    if (rc < 2)                                  /* (what ALGORITHM did was there) */
+        cs.seq_hint &= (uint8_t)~CF_HINT_FADE;
+    if (!rc) {                                   /* (an older build's, once: its keys that lit the scale go dark, and its Lime */
         cs.lights = 0;                           /* is the Original theme's own: a theme picked later comes in its own colour) */
         if (cs.accent == CF_COL_LIME)
             cs.accent = CF_COL_OWN;
     }
-    memcpy(cfx_amt, cx.amt, sizeof cx.amt);
+    cx_hands_get(&cx, cfx_amt);
     cfs_sanitize(&cs);
     cfs_saved = cfs_seen = cfs_snapshot();
     cfs_loaded = 1;

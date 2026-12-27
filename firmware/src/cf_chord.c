@@ -122,6 +122,18 @@ int cf_is_off(const cf_chord_cfg_t *cfg, int btn)
     return btn >= 0 && btn < CF_TOP_NBTN && cfg->top[btn].add == CF_OFF_ADD;
 }
 
+/* Keys with a chord on every key (Custom Edition): its form, 0 without. It is one of the upper keys' as Top has them, or
+ * the seventh that M and m7 make together */
+int cf_keys_form(const cf_chord_cfg_t *cfg, cf_form_t *f)
+{
+    static const cf_form_t SEVENTH = {CF_T_MAJ, CF_A_b7, 0, 0};
+    int k = cfg->keys >> CF_KEYS_CH;
+    if (!(cfg->keys & 1u) || !k || (k <= CF_TOP_NBTN && cfg->top[k - 1].add == CF_OFF_ADD))
+        return 0;
+    *f = k <= CF_TOP_NBTN ? cfg->top[k - 1] : SEVENTH;
+    return 1;
+}
+
 static uint16_t cfc_off_mask(const cf_chord_cfg_t *cfg)
 {
     uint16_t m = 0;
@@ -317,7 +329,8 @@ static int cfc_resolve(cf_chord_t *c)
     cf_chord_out_t o = c->out, *old = &c->out;
     const cf_chord_cfg_t *g = &c->cfg;
     uint16_t eff = cfc_effective(c), use, off;
-    int i, nb = cfc_is_top(g->algo) ? CF_TOP_NBTN : CF_SIDE_NBTN, changed;
+    cf_form_t each;
+    int i, nb = cfc_is_top(g->algo) ? CF_TOP_NBTN : CF_SIDE_NBTN, changed, every = cf_keys_form(g, &each);
     /* the lights show the buttons; the notes come from `play`, which follows them except while kept (cfc_root takes
      * them) */
     if (!(c->keep && c->nroots && !c->bare && (!c->hold || cfc_any_down(c))))
@@ -326,7 +339,7 @@ static int cfc_resolve(cf_chord_t *c)
     off = cfc_is_top(g->algo) ? cfc_off_mask(g) : 0u;
     /* single notes: Off held, or no chord button at all (the owner's rule, 2026-10-15: keys alone play notes, as many
      * as are held; a chord sounds only while a chord button is down, or latched in Lock) */
-    o.single = (uint8_t)((use & off) != 0 || use == 0);
+    o.single = (uint8_t)(((use & off) != 0 || use == 0) && !every);
     o.buttons = (eff & off) ? eff : cfc_used(c, eff, nb);
     o.sounding = c->nroots > 0;
     o.hold = c->hold;
@@ -366,11 +379,11 @@ static int cfc_resolve(cf_chord_t *c)
         }
         for (i = 0; i < nh; i++)
             held[i] = *cf_button_form(g, order[i]);
-        f = cf_merge_forms(held, nh);
+        f = every ? each : cf_merge_forms(held, nh);
         o.root_note = (uint8_t)cf_key_root_note(g, c->root_key[c->nroots - 1]);
         o.root_pc = (uint8_t)(o.root_note % 12);
         if (f.type == CF_TYPE_DEFAULT) {
-            mask = g->quantize == CF_Q_OFF ? cf_form_mask(&(cf_form_t){CF_T_MAJ, 0, 0, 0})
+            mask = every || g->quantize == CF_Q_OFF ? cf_form_mask(&(cf_form_t){CF_T_MAJ, 0, 0, 0})
                                            : cf_diatonic_mask(g->scale, g->tonic, o.root_pc, 3);
             {
                 cf_form_t only_adds = {CF_T_NONE, f.add, 0, 0};
@@ -379,7 +392,7 @@ static int cfc_resolve(cf_chord_t *c)
         } else {
             mask = cf_form_mask(&f);
         }
-        if (g->quantize == CF_Q_FULL || (g->quantize == CF_Q_BASIC && f.type == CF_TYPE_DEFAULT && f.add))
+        if (!every && (g->quantize == CF_Q_FULL || (g->quantize == CF_Q_BASIC && f.type == CF_TYPE_DEFAULT && f.add)))
             mask = cf_mask_snap(mask, o.root_pc, g->scale, g->tonic);
         base = o.root_note;
         inv = f.inv < 0 ? 0 : f.inv;
