@@ -20,7 +20,7 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
 
 <table>
   <tr>
-    <td><img src="docs/images/loop.png" width="260" alt="LOOP: four layers going round the flower"></td>
+    <td><img src="docs/images/loop.png" width="260" alt="LOOP: three layers and the drums going round the flower"></td>
     <td><img src="docs/images/drone.png" width="260" alt="The drone: rings that open like a flower round yours, and a garden behind them"></td>
     <td><img src="docs/images/live.png" width="260" alt="Live effects: their names over the lower keys, two held"></td>
   </tr>
@@ -70,6 +70,7 @@ SAVE lets all four rest at once, SELECT goes on to the whole chain of effects.
 It does nothing until you say what. Turn it, press GLO, and choose one of 26 settings: theme, colour, backdrop, tempo, key,
 scale, octave, glide, reverb, delay, a filter, Breath (the sound breathes, and the flower with it) and more. It can be
 another one with the chords, in Keys and in the drone, and no page opens when you turn it.
+
 ### Live effects
 
 Hold FX, on any screen, and the sixteen lower keys are effects on everything that sounds, each for as long as you hold it. The
@@ -89,24 +90,32 @@ screen shows their names over the keys.
 - While a beat runs they follow it. The upper keys stay what they are, so you can play or drum along.
 ### LOOP
 
-SEQ opens the looper: a ring with your flower in the middle, the notes around it where they sound. ALGORITHM picks the
-layer (Chords, Bass, Layer, Drums or the Click), SELECT one of ten loops.
+SEQ opens the looper: a ring with your flower in the middle, the notes around it where they sound. It is one loop of three
+free layers and the drums, for playing something now; the sequencer, SEQ once more, is for writing patterns and songs, and
+the two have nothing to do with each other. ALGORITHM or SELECT picks the layer.
 
 - **REC** records the layer after a bar's count-in; press it again and the take ends, and plays. Hold it to undo. The first
-  layer decides how long the loop is.
+  layer decides how long the loop is. REC on HOME takes into the next empty layer.
+- **Any layer is anything:** each has its own sound (PRESETS) and its own volume, and holds chords, single notes or a melody. Go
+  down with OCT- and it is your bass.
+- **OCTAVE** moves what a layer holds up or down. **PLAYS** (or LFO) plays it as you played it, in reverse, at half speed or
+  doubled, against the others, and all the way round it is as it was.
 - **Drums:** the upper keys are eleven drums. Tap one and the sixteen lower keys are its steps, with lights that run along: tap
   a step to put it there or take it away, hold it for an accent. RHYTHM lays down one of 31 ready rhythms (turn it back and
   your own is there again), SWING moves it; hold OCT- or OCT+ with a drum and it rolls.
-- **A loop remembers its instrument.** The sound you recorded it with goes with it, and HOME can have another one meanwhile.
-- **ENV tidies** a take that was a little early or late, without making it stiff. **HUMAN** goes the other way: small, living
-  differences in time and strength. Turned all the way left it says Tidy, and every take is tidied by itself.
-- **LFO makes a variation** in a free loop: the same with a twist.
+- **A layer remembers its instrument.** The sound you recorded it with goes with it, and HOME can have another one meanwhile.
+- **ENV tidies** a take that was a little early or late, without making it stiff. **HUMAN**, on the Drums, goes the other way:
+  small, living differences in time and strength. Turned all the way left it says Tidy, and every take is tidied by itself.
 - **SEL** mutes the layer, held it clears it; held with a pad it clears that drum alone. ARP gives it its arpeggiator. EDIT
-  opens it, note by note.
+  opens its sound, and EDIT again goes back.
 - **The Click** is a metronome: its sound, tempo and time signature on the knobs, and EDIT taps the tempo.
-- Press SEQ again for the sequencer: the loops are its patterns, and ENV, LFO and ARP do the same there.
-- **Five loops to start with,** if you like: GLO > Reset, KNOB1 to *New*, hold SAVE, SAVE again. A lo-fi, a night drive, a neo-soul,
-  a dembow and a piano piece, in your key, take the place of loops A to E. Back up first if you want to keep yours.
+- The loop is kept over a power-off. What you recorded before this version is in the sequencer, where it always was too.
+
+### The sequencer
+
+- ENV tidies there too, ARP gives a track its arpeggiator, and **LFO makes a variation** in a free pattern: the same with a
+  twist.
+- The five ready patterns of the version before this can no longer be laid over A to E. What is there stays.
 
 ### Drone
 
@@ -126,7 +135,7 @@ SELECT turns the knobs' pages:
 
 - **AUTO** turns the knobs and the four for you: Calm, Free or Wild. Switch it off and all of it goes back to where you had
   it. **Sleep** gets softer and slower and is silent after twenty minutes.
-- Its drums are its own: they start and stop with it, stay as you left them and have nothing to do with the loops.
+- Its drums are its own: they start and stop with it, stay as you left them and have nothing to do with the loop.
 - What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often over
   a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
 - The rings open like a flower round the plant, an oval seen a little from above, as Saturn's are: they go behind it and
@@ -143,7 +152,7 @@ SELECT turns the knobs' pages:
 SAVE on HOME or on the DRONE opens a window sill with sixteen pots, one over each lower key. Hold a key and its pot keeps
 everything as it is: the sounds, the key and scale, the effects, the four, the arpeggiator and the drone. Tap it and it is
 all back; tap it again and you have what you had before. Hold SAVE and tap a key to change it while you play, without a
-sound of its own. The tempo and the loops stay out of it.
+sound of its own. The tempo and the loop stay out of it: over a loop that plays, a preset is for the keys alone.
 
 ### How it looks
 
@@ -173,7 +182,8 @@ sound of its own. The tempo and the loops stay out of it.
 - Put right: a note held while EDIT opened no longer hangs; a pattern's chords stay the same when the keys are in Keys;
   panels no longer follow you to the next page; EDIT no longer shows a page the next sound has not got; looking at a page
   of ENV no longer changes the bass, and what the bass followed is kept over a power-off; a high-pass filter turned right up
-  no longer silences everything; a computer that lets go of many notes at once no longer leaves a key silent.
+  no longer silences everything; a computer that lets go of many notes at once no longer leaves a key silent; a knob turned on
+  HOME just before the looper opens is no longer lost.
 - Gone, to make room: the connection for a Playtronica Biotron, the rhythm machine's own screen (its rhythms are in LOOP) and
   the coral under water that the Side layout had.
 
