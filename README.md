@@ -45,22 +45,31 @@ This is a modified copy of CoralFlower 8.1 (changed in December 2026, under the 
 - **Lock:** hold the HOLD key for a second to turn it on or off. It is also in GLO > Controls.
 - **Up to 16 voices** for a chord with its tails (it was 12).
 - **Seven new sounds:** Felt Piano, Kalimba, Music Box, Harmonium, Singing Bowl, Bamboo and, among the basses, Boom Bass.
-- **Everything stays as you set it,** glide, sustain and ALGORITHM included, after a power-off too.
+- **A chord on every key, in Keys:** hold SEL and tap an upper key, and every key plays that chord, built on itself. The same
+  again and they are single notes.
+- **Everything stays as you set it,** glide, sustain and the four included, after a power-off too.
 
-### ALGORITHM: Bloom, Breath, Tide and Echo
+### Bloom, Ember, Tide and Echo
 
-A turn of ALGORITHM shows the four side by side. While they are up, OCT- and OCT+ pick which one it turns. Each stays where
-you leave it, so they sound together:
+Tap FX, on any screen, and the four knobs under it become four living pictures. Tap FX again and the screen's own knobs are
+back. The sound stays where you leave it, and the four sound together:
+
+<p align="center"><img src="docs/images/four.png" width="260" alt="HOME with the four in the knobs' place: a flower, embers, waves and echoes"></p>
 
 - **Bloom:** right, the sound opens into a huge room with echoes and a wide chorus, and the flower with it; left, it closes
   and darkens. In the middle your effects are as you set them.
-- **Breath:** the sound breathes, and the flower with it: right, deeper and slower; left, light and quick.
+- **Ember:** right, it glows, warm and full; left, it is dusty and worn.
 - **Tide:** movement, and a wave from one side to the other: right, slow and deep; left, a fast flutter.
 - **Echo:** long or short. It clicks to note values (1/32, 1/16T and 1/16 to the left; 1/8, 1/8 dotted and 1/4 to the right)
   and follows the tempo.
 
-GLO > Controls > ALGO gives the knob another job instead: Theme, Color, Backdrop or Tempo.
+SAVE lets all four rest at once, SELECT goes on to the whole chain of effects.
 
+### ALGORITHM: your own knob
+
+It does nothing until you say what. Turn it, press GLO, and choose one of 26 settings: theme, colour, backdrop, tempo, key,
+scale, octave, glide, reverb, delay, a filter, Breath (the sound breathes, and the flower with it) and more. It can be
+another one with the chords, in Keys and in the drone, and no page opens when you turn it.
 ### Live effects
 
 Hold FX, on any screen, and the sixteen lower keys are effects on everything that sounds, each for as long as you hold it. The
@@ -75,9 +84,9 @@ screen shows their names over the keys.
 | Tele, Bits, Cut | a telephone, a crunch, silence |
 
 - One from each half works at once: hold 1/16 and Rise for a build-up, let go, and everything is back.
+- **FADE** (KNOB1 while FX is held) says how long they take to end: at once, or gliding home over half a beat to four beats.
+  **LATCH** (KNOB2) keeps them on without holding: a key turns its effect on, and off again.
 - While a beat runs they follow it. The upper keys stay what they are, so you can play or drum along.
-- FX tapped does what it always did.
-
 ### LOOP
 
 SEQ opens the looper: a ring with your flower in the middle, the notes around it where they sound. ALGORITHM picks the
@@ -85,15 +94,17 @@ layer (Chords, Bass, Layer, Drums or the Click), SELECT one of ten loops.
 
 - **REC** records the layer after a bar's count-in; press it again and the take ends, and plays. Hold it to undo. The first
   layer decides how long the loop is.
-- **Drums:** the upper keys are pads. RHYTHM lays down one of 31 ready rhythms, SWING moves it; hold OCT- or OCT+ with a pad
-  and it rolls. Accents: hold a step in EDIT.
-- **FX tidies** a take that was a little early or late, without making it stiff. **HUMAN** goes the other way: small, living
+- **Drums:** the upper keys are eleven drums. Tap one and the sixteen lower keys are its steps, with lights that run along: tap
+  a step to put it there or take it away, hold it for an accent. RHYTHM lays down one of 31 ready rhythms (turn it back and
+  your own is there again), SWING moves it; hold OCT- or OCT+ with a drum and it rolls.
+- **A loop remembers its instrument.** The sound you recorded it with goes with it, and HOME can have another one meanwhile.
+- **ENV tidies** a take that was a little early or late, without making it stiff. **HUMAN** goes the other way: small, living
   differences in time and strength. Turned all the way left it says Tidy, and every take is tidied by itself.
 - **LFO makes a variation** in a free loop: the same with a twist.
 - **SEL** mutes the layer, held it clears it; held with a pad it clears that drum alone. ARP gives it its arpeggiator. EDIT
   opens it, note by note.
 - **The Click** is a metronome: its sound, tempo and time signature on the knobs, and EDIT taps the tempo.
-- Press SEQ again for the sequencer: the loops are its patterns, and FX, LFO and ARP do the same there.
+- Press SEQ again for the sequencer: the loops are its patterns, and ENV, LFO and ARP do the same there.
 
 ### Drone
 
@@ -105,13 +116,13 @@ SELECT turns the knobs' pages:
 | --- | --- |
 | Play | TONE, BREATH (how deep it breathes), PACE (how fast), LEVEL |
 | Chords | CHORD, SOUND, JOURNEY (it travels to other chords by itself; Follow goes along with what you play on HOME), AUTO |
-| Motion | MOTION, PULSE (it glides into a beat, 1 bar to 1/32), BEAT (Heart, Taiko, Frame, Dust or Ritual), BUSY |
-| Life | WANDER, MELODY (Sparks, Phrases or an Arp), SPARKS, GARDEN (how overgrown the picture may get) |
+| Motion | MOTION, WANDER, PULSE (it glides into a beat, 1 bar to 1/32), TEMPO |
+| Life | SPARKS, MELODY (Sparks, Phrases or an Arp), SPACE (the reverb), GARDEN (how overgrown the picture may get) |
 | Sound | WIDE, SUB, WIND, AIR (the breath itself) |
 | Picture | LOOK (seven of them, or Auto), COLOR (Mood goes from cool to hot with the music), SPEED, VIEW |
-| Drums | your own drums over it: the keys are pads, KNOB3 a ready rhythm, KNOB4 one of your loops, REC records one |
+| Drums | your own drums over it: the upper keys are drums, the lower ones the steps; VOLUME, KIT (*Drone* has soft ones: heart, taiko, frame drum, rain, wood, bowl, wind), RHYTHM, LOOP; REC records |
 
-- **AUTO** turns the knobs and ALGORITHM for you: Calm, Free or Wild. Switch it off and all of it goes back to where you had
+- **AUTO** turns the knobs and the four for you: Calm, Free or Wild. Switch it off and all of it goes back to where you had
   it. **Sleep** gets softer and slower and is silent after twenty minutes.
 - What it does by itself follows the scale: JOURNEY picks related chords and leads each voice the shortest way, often over
   a held bass; the melody moves mostly by step, comes back to its own tunes and ends on a note of the chord.
@@ -127,7 +138,7 @@ SELECT turns the knobs' pages:
 ### Presets
 
 SAVE on HOME or on the DRONE opens a window sill with sixteen pots, one over each lower key. Hold a key and its pot keeps
-everything as it is: the sounds, the key and scale, the effects, ALGORITHM, the arpeggiator and the drone. Tap it and it is
+everything as it is: the sounds, the key and scale, the effects, the four, the arpeggiator and the drone. Tap it and it is
 all back; tap it again and you have what you had before. Hold SAVE and tap a key to change it while you play, without a
 sound of its own. The tempo and the loops stay out of it.
 
@@ -141,9 +152,9 @@ sound of its own. The tempo and the loops stay out of it.
   *Comet* (the Milky Way, and a shooting star for every chord).
 - **The flower grows with the music,** on HOME and in the drone's rings: the more goes on, the longer and wider its petals, and
   in the end one more ring of them opens. When it gets quiet they slowly fold back.
-- **The land has depth.** The stars twinkle, more of them the louder you play, and a chord's light goes out through them. Every
-  chord has its place round the flower, the key's own in the middle: play away from home and the hills, the moon and the
-  stars shift behind it, the farthest the most.
+- **The land has depth.** The stars twinkle, more of them the louder you play, and a chord's light goes out through them. Play to
+  one side of the keys and you see the flower from there: the hills, the moon and the stars shift behind it, the farthest the
+  most.
 - **Night in the garden:** leave the FM-1 alone for a few minutes and it gets dark, but for the fireflies. The first touch
   brings the light back. GLO > Garden sets how long, and whether HOME's flower breathes.
 - **Top or Side,** the two places for the chord buttons, is a setting: GLO > Controls > LAYOUT. The flower and its landscape
