@@ -562,21 +562,6 @@ static void test_keyboard(int via_hub)
     host_on();
     assert(enumerate());
     assert(uh.run && uh.msg == UH_MSG_MIDI);
-    assert(cf_bio_link == (mock_biotron == 1));
-    if (cf_bio_link && !via_hub) {
-        uint8_t log[202];
-        assert(!cf_bio_received && !cf_bio_stats.notes && !cf_bio_stats.guide);
-        cf_bio_received=3;
-        cf_bio_stats.notes=132;
-        cf_bio_stats.roots=89;
-        cf_bio_stats.attacks=55;
-        cf_bio_stats.controls=12345;
-        cf_bio_stats.start=fm1_ms-8400u;
-        cf_bio_stats.last_note=fm1_ms-2320u;
-        cf_bio_stats.guide='1';
-        assert(uh_report(log)==sizeof log);
-        assert(strstr((const char *)log+58,"BIO NOTE+ CC90+ N0132 K0089 A0055 C9999 T0008 D0002 G1"));
-    }
     uh.msg = 0;
     assert(dev[KBD].cfg == 1 && dev[KBD].addr == uh.dev && dev[KBD].addr != 0);
     if (via_hub) {
@@ -1757,15 +1742,14 @@ static void test_biotron_composite(void)
     for (int hub = 0; hub < 2; ++hub) {
         auto_boot(-1, 0);
         auto_advance(325500);
-        assert(uh.host_windows >= 72 && !uh.ever_line && !uh.searches && !cf_bio_link);
+        assert(uh.host_windows >= 72 && !uh.ever_line && !uh.searches);
         model_connect(hub ? HUB : KBD);
         dev[KBD].cfgd = cfg;
         dev[KBD].cfglen = sizeof cfg;
-        uint32_t previous = cf_bio_session;
         auto_advance(6000);
         assert(uh.run && uh.midi.iface == 1 && uh.in_ep == 1 && uh.in_mps == 64);
-        assert(cf_bio_link && cf_bio_session == previous + 1 && !uh.events);
-        assert(!strcmp(cf_usb_host_status(), "Biotron connected"));
+        assert(!uh.events);
+        assert(!strcmp(cf_usb_host_status(), "Keyboard connected"));
         auto_advance(22000); /* No notes during the first 22 seconds. */
         push_packet(0x153e9109u);
         push_packet(0x405ab10bu);
@@ -1773,10 +1757,10 @@ static void test_biotron_composite(void)
         auto_advance(33);
         push_packet(0x003e8108u);
         poll_n(4);
-        assert(uh.events == 3 && mi_w - mi_r == 3 && cf_bio_session == previous + 1);
+        assert(uh.events == 3 && mi_w - mi_r == 3);
         line_state = 0;
         auto_advance(40);
-        assert(!cf_bio_link && !uh.run && usb.up);
+        assert(!uh.run && usb.up);
     }
     biotron_rev2 = mock_biotron = 0;
     puts("USB Auto: composite Biotron after empty windows, silent start, notes and CC90, direct and hub: OK");
@@ -1873,10 +1857,10 @@ static void test_auto_interrupted_read(void)
         mock_biotron=1; model_connect(KBD);
         auto_step(usb.sx_ms+UA_REPLUG_QUIET);
         auto_advance(1800);
-        printf("USB interrupted read: pending=%u windows=%u searches=%u Biotron=%u\n",
-               so_w-so_r,uh.host_windows,uh.searches,cf_bio_link);
-        assert(uh.host_windows==1 && uh.run && cf_bio_link && so_r==so_w);
-        line_state=0; auto_advance(12); assert(!uh.on && !cf_bio_link);
+        printf("USB interrupted read: pending=%u windows=%u searches=%u\n",
+               so_w-so_r,uh.host_windows,uh.searches);
+        assert(uh.host_windows==1 && uh.run && so_r==so_w);
+        line_state=0; auto_advance(12); assert(!uh.on);
         computer_reset(); usb.config=1; auto_step(fm1_ms);
         assert(uh.auto_state==UH_AUTO_COMPUTER && so_r==so_w);
         mock_biotron=0;
@@ -1918,8 +1902,8 @@ int main(void)
     /* Real VID/PID + string. Shared ID with a different name, and STALL,
      * must both stay ordinary keyboards. Include the hub & unplug paths. */
     for (mock_biotron=1; mock_biotron<=3; ++mock_biotron) {
-        test_keyboard(0); assert(!cf_bio_link);
-        test_keyboard(1); assert(!cf_bio_link);
+        test_keyboard(0);
+        test_keyboard(1);
     }
     mock_biotron = 0;
     test_no_midi();

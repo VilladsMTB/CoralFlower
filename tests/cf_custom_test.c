@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* CoralFlower Custom Edition: Keys on HOME, BLOOM on ALGORITHM, Lock on HOLD's key and GLO > Layout, the kept USB choice, the themes
+/* CoralFlower Custom Edition: Keys on HOME, BLOOM on ALGORITHM, Lock on HOLD's key and GLO > Controls, the kept USB choice, the themes
  * and the backdrops, through the real UI on the simulated panel.
  * cc -std=gnu11 -O1 -g -w -fsanitize=address,undefined -DEMU_WEB -Itools/emu/web/compat -Ibuild/gen -Ifirmware/src
  *    tests/cf_custom_test.c -o build/host/cf_custom_test -lm
@@ -7,15 +7,45 @@
 #include "../tools/emu/web/emu_web.c"
 #include <stdio.h>
 #include <math.h>
+/* the firmware's own memory functions, beside the C library's that all else here uses */
+#define memset fw_memset
+#define memcpy fw_memcpy
+#define memcmp fw_memcmp
+#define str_eq fw_str_eq
+#define str_len fw_str_len
+#define str_cpy fw_str_cpy
+#define fmt_fix fw_fmt_fix
+#define fmt_int fw_fmt_int
+#define rng fw_rng
+#define rng_state fw_rng_state
+#include "../firmware/src/libc.c"
+#undef memset
+#undef memcpy
+#undef memcmp
+#undef str_eq
+#undef str_len
+#undef str_cpy
+#undef fmt_fix
+#undef fmt_int
+#undef rng
+#undef rng_state
 
 static unsigned checks, failed;
 #define CHECK(c, m) do { checks++; if (!(c)) { failed++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, m); } } while (0)
 static const char *out_dir;
 
+static void seen(void)                           /* no tile that changed was left out */
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < 240u * 240u; i++)
+        n += emu_hal.lcd[i] != fb_lut[fb[i]];
+    CHECK(!n, "what the panel shows is the picture");
+}
 static void shot(const char *name)
 {
     char path[512];
     FILE *f;
+    seen();
     if (!out_dir)
         return;
     snprintf(path, sizeof path, "%s/%s.ppm", out_dir, name);
@@ -992,13 +1022,26 @@ static void drone_auto_calm(void) { drone_auto(DA_CALM, 45000); }
 static void drone_auto_free(void) { drone_auto(DA_FREE, 40000); }
 static void drone_auto_wild(void)
 {
-    uint8_t v[DV_N];
+    uint8_t v[DV_N], notes[DRN_N];
     drone_auto(DA_WILD, 30000);
     drone_in();                                  /* (PLAY while it is on: the drone goes out, and the knobs are back) */
+    web_step(40);
     memcpy(v, dru.v, DV_N);
+    memcpy(notes, dru.note, DRN_N);
     dru.v[DV_AUTO] = v[DV_AUTO] = DA_WILD;
     web_step(9000);
     CHECK(dru.live == 1 && memcmp(v, dru.v, DV_N), "on its way");
+    drn_set(DV_CHORD, (v[DV_CHORD] + 3) % DRN_NMOOD);
+    web_step(40);
+    CHECK(memcmp(notes, dru.note, DRN_N) && !memcmp(notes, drk.b, DRN_N), "another chord: the player's notes are the ones kept");
+    drn_presets(1);
+    web_step(40);
+    CHECK(!memcmp(dru.note, drk.b, DRN_N), ".. and the notes of a scene picked meanwhile");
+    drn_presets(-1);
+    memcpy(dru.v, v, DV_N);
+    memcpy(dru.mine, v, DV_N);
+    drn_harmony();
+    web_step(3000);
     button(EMU_B_PLAY);
     web_step(6000);
     CHECK(!dru.on && !dru.live && !memcmp(v, dru.v, DV_N), "PLAY: silent, the knobs back, AUTO as it is set");
@@ -1725,14 +1768,14 @@ static void stumbles(void)
     web_step(3000);
     CHECK(cu.scr == SCR_HOME && !cf_sn.running, "HOME, quiet");
 }
-static void algo_choices(void)                   /* GLO > Layout > ALGO: what ALGORITHM does */
+static void algo_choices(void)                   /* GLO > Controls > ALGO: what ALGORITHM does */
 {
     cf_fx_t was = cs.fx;
     int s, i, n, a = cs.accent, b = cs.backdrop, t = cs.bpm, h = cs.seq_hint;
     char name[32];
     CHECK(ui_hand() == CFX_H_BLOOM, "ALGORITHM starts as Bloom");
     button(EMU_B_GLO);
-    turn(EMU_E_SELECT, GLO_LAYOUT - GLO_DISPLAY);
+    turn(EMU_E_SELECT, GLO_CONTROLS - GLO_DISPLAY);
     for (n = 1; n < CFX_H_N; n++) {
         i = UI_ORDER[n];
         turn(EMU_E_K3, 1);
@@ -1774,10 +1817,10 @@ static void algo_choices(void)                   /* GLO > Layout > ALGO: what AL
     CHECK(ui_hand() == UH_TEMPO && cs.bpm == t + 5, "Tempo");
     turn(EMU_E_ALGO, -5);
     web_step(300);
-    shot("32-layout-algo");
+    shot("32-controls-algo");
     turn(EMU_E_K3, 1);
     CHECK(ui_hand() == CFX_H_BLOOM && cs.seq_hint == h && cs.backdrop == b && cs.bpm == t, "round to Bloom, nothing else moved");
-    turn(EMU_E_SELECT, GLO_DISPLAY - GLO_LAYOUT);
+    turn(EMU_E_SELECT, GLO_DISPLAY - GLO_CONTROLS);
     button(EMU_B_GLO);
     web_step(1600);
 }
@@ -1785,10 +1828,10 @@ static void algo_choices(void)                   /* GLO > Layout > ALGO: what AL
 static void records(void)                        /* what an older record says */
 {
     cf_set_t s = cs;
-    s.accent = 3;
+    s.accent = CF_COL_LIME;
     s.chord.keys = 0;
     cfs_sanitize(&s);
-    CHECK(s.accent == CF_COL_OWN, "8.1's Lime: the theme's own colour");
+    CHECK(s.accent == CF_COL_LIME, "Lime picked here stays");
     s.accent = 5;
     cfs_sanitize(&s);
     CHECK(s.accent == 5, "a colour picked in 8.1 stays");
@@ -1800,6 +1843,22 @@ static void records(void)                        /* what an older record says */
     s.chord.keys = 4;
     cfs_sanitize(&s);
     CHECK(s.accent == CF_COL_OWN && s.chord.keys == 0, "out of range: the defaults");
+    {                                            /* .. and the whole way in: a record of 8.1 */
+        cf_set_t was = cs;
+        cf_own_t own = cx;
+        cs.accent = CF_COL_LIME;
+        cs.lights = 1;
+        cf_settings_record();
+        cf_rec.s = cs;                           /* (nothing of this edition's in it) */
+        cf_rec.check = cfs_fnv(&cf_rec.s, sizeof cf_rec.s);
+        CHECK(st_put(CF_SET_OBJ, &cf_rec, sizeof cf_rec, 0) == 0 && cf_settings_load(), "a record of 8.1");
+        CHECK(cs.accent == CF_COL_OWN && !cs.lights, "8.1's Lime: the theme's own colour, and its lit keys dark");
+        cs = was;
+        cx = own;
+        memcpy(cfx_amt, cx.amt, sizeof cfx_amt);
+        cf_send_config();
+        web_step(3000);
+    }
 }
 
 static void lock_on_hold(void)
@@ -1832,25 +1891,33 @@ static void lock_on_hold(void)
     web_step(2200);
 }
 
-static void layout_page(void)
+static void controls_page(void)
 {
     button(EMU_B_GLO);
-    turn(EMU_E_SELECT, GLO_LAYOUT - GLO_DISPLAY);
-    CHECK(cu.scr == SCR_GLO && cu.page[SCR_GLO] == GLO_LAYOUT, "GLO > Layout");
+    turn(EMU_E_SELECT, GLO_CONTROLS - GLO_DISPLAY);
+    CHECK(cu.scr == SCR_GLO && cu.page[SCR_GLO] == GLO_CONTROLS, "GLO > Controls");
     web_step(300);
-    shot("30-layout-land");
+    shot("30-controls-top");
     turn(EMU_E_K1, 1);
-    CHECK(cs.chord.algo == CF_ALG_SIDE_LOCK, "WORLD right: the water, Lock kept");
+    CHECK(cs.chord.algo == CF_ALG_SIDE_LOCK, "LAYOUT right: Side, Lock kept");
     turn(EMU_E_K1, 1);
     CHECK(cs.chord.algo == CF_ALG_SIDE_LOCK, "and it stops there");
     turn(EMU_E_K2, -1);
     CHECK(cs.chord.algo == CF_ALG_SIDE, "LOCK left: off");
     web_step(300);
-    shot("31-layout-water");
+    shot("31-controls-side");
+    button(EMU_B_GLO);
+    web_keys(1u << 14 | 1u << 3);
+    web_step(1500);
+    shot("31-side-home");                        /* (the same flower, in the same landscape) */
+    CHECK(cf_sn.out.sounding && !cf_sn.out.single, "Side: a chord button on the left, a root on the right");
+    web_keys(0);
+    button(EMU_B_GLO);
+    CHECK(cu.page[SCR_GLO] == GLO_CONTROLS, "the page it was left on");
     turn(EMU_E_K2, 1);
     turn(EMU_E_K1, -1);
-    CHECK(cs.chord.algo == CF_ALG_TOP_LOCK, "back on land with Lock");
-    turn(EMU_E_SELECT, GLO_OTG - GLO_LAYOUT);
+    CHECK(cs.chord.algo == CF_ALG_TOP_LOCK, "back in Top with Lock");
+    turn(EMU_E_SELECT, GLO_OTG - GLO_CONTROLS);
     CHECK(cf_usb_host_mode() == CF_USB_COMPUTER, "USB starts in Computer");
     turn(EMU_E_K1, 1);
     CHECK(cf_usb_host_mode() == CF_USB_AUTO && CF_USB_KEPT[cs.seq_hint >> 6] == CF_USB_AUTO, "Auto is kept");
@@ -1865,9 +1932,8 @@ static void layout_page(void)
 
 static void looks(void)
 {
-    static const char *const WORLD[2] = {"land", "water"};
     char name[64];
-    int s, i, n, seen = 0;
+    int i, n, seen = 0;
     button(EMU_B_GLO);
     CHECK(cu.page[SCR_GLO] == GLO_DISPLAY, "Display first");
     cx.garden = CG_SNOW | CG_ROCKETS;            /* (found: cf_night.c) */
@@ -1885,49 +1951,50 @@ static void looks(void)
     }
     CHECK(cs.accent == CF_COL_OWN, "THEME comes round");
     button(EMU_B_GLO);
-    for (s = 0; s < 2; s++) {
-        cs.chord.algo = s ? CF_ALG_SIDE_LOCK : CF_ALG_TOP_LOCK;
-        cs.accent = CF_COL_OWN;
+    cs.chord.algo = CF_ALG_TOP_LOCK;
+    cs.accent = CF_COL_OWN;
+    cf_palette_build();
+    cf_send_config();
+    for (i = 0; i < FL_NBD; i++) {
+        cs.backdrop = (uint8_t)i;
+        web_keys(1u << 11);
+        web_step(2600);
+        snprintf(name, sizeof name, "4%d-%s", i, CF_BD_NAME[i]);
+        shot(name);
+        web_keys(0);
+        web_step(3000);
+        button(EMU_B_GLO);                       /* (and small, as it is picked) */
+        web_step(300);
+        snprintf(name, sizeof name, "4%d-%s-pick", i, CF_BD_NAME[i]);
+        shot(name);
+        button(EMU_B_GLO);
+    }
+    for (n = 1; n < CF_NTHEMES; n++) {
+        cs.accent = (uint8_t)(n << 4 | CF_COL_OWN);
+        cs.backdrop = (uint8_t)(n % 2 ? FL_BD_SCENE : FL_BD_GLOW);
         cf_palette_build();
-        cf_send_config();
-        for (i = 0; i < FL_NBD; i++) {
-            cs.backdrop = (uint8_t)i;
-            web_keys(1u << (s ? 14 : 11));
-            web_step(2600);
-            snprintf(name, sizeof name, "4%d-%s-%s", i, CF_BD_NAME[i], WORLD[s]);
-            shot(name);
-            web_keys(0);
-            web_step(3000);
-        }
-        for (n = 1; n < CF_NTHEMES; n++) {
-            cs.accent = (uint8_t)(n << 4 | CF_COL_OWN);
-            cs.backdrop = (uint8_t)(n % 2 ? FL_BD_SCENE : FL_BD_GLOW);
-            cf_palette_build();
-            web_keys(1u << (s ? 14 : 11));
-            web_step(2600);
-            snprintf(name, sizeof name, "5%d-%s-%s", n, CF_THEME_NAME[n], WORLD[s]);
-            shot(name);
-            web_keys(0);
-            web_step(400);
-            button(EMU_B_HOME);                  /* Keys: the piano in this theme, then with another colour */
-            web_step(1600);
-            web_keys(1u << 11);
-            web_step(200);
-            snprintf(name, sizeof name, "6%d-keys-%s-%s", n, CF_THEME_NAME[n], WORLD[s]);
-            shot(name);
-            web_keys(0);
-            button(EMU_B_HOME);
-            web_step(1600);
-            if (!s) {
-                cs.accent = (uint8_t)(n << 4 | (n * 3) % CF_COL_OWN);
-                cf_palette_build();
-                button(EMU_B_GLO);
-                web_step(300);
-                snprintf(name, sizeof name, "7%d-display-%s", n, CF_COLORS[(n * 3) % CF_COL_OWN].name);
-                shot(name);
-                button(EMU_B_GLO);
-            }
-        }
+        web_keys(1u << 11);
+        web_step(2600);
+        snprintf(name, sizeof name, "5%d-%s", n, CF_THEME_NAME[n]);
+        shot(name);
+        web_keys(0);
+        web_step(400);
+        button(EMU_B_HOME);                      /* Keys: the piano in this theme, then with another colour */
+        web_step(1600);
+        web_keys(1u << 11);
+        web_step(200);
+        snprintf(name, sizeof name, "6%d-keys-%s", n, CF_THEME_NAME[n]);
+        shot(name);
+        web_keys(0);
+        button(EMU_B_HOME);
+        web_step(1600);
+        cs.accent = (uint8_t)(n << 4 | (n * 3) % CF_COL_OWN);
+        cf_palette_build();
+        button(EMU_B_GLO);
+        web_step(300);
+        snprintf(name, sizeof name, "7%d-display-%s", n, CF_COLORS[(n * 3) % CF_COL_OWN].name);
+        shot(name);
+        button(EMU_B_GLO);
     }
     cs.accent = CF_TH_CONTRAST << 4 | CF_COL_OWN;
     cs.backdrop = FL_BD_SCENE;
@@ -1939,7 +2006,7 @@ static void looks(void)
     shot("57-Contrast-knob");
     turn(EMU_E_K2, -2);
     web_step(1600);
-    CHECK(CF_NTHEMES == 8 && fb_lut[C_WARN(1)] && fb_lut[C_KEYB(1)] && fb_lut[C_TILE(CF_TH_CONTRAST - 1, 2)], "the panel's table has every colour");
+    CHECK(CF_NTHEMES == 8 && fb_lut[C_WARN(1)] && fb_lut[C_KEYB] && fb_lut[C_TILE(CF_TH_CONTRAST - 1, 2)], "the panel's table has every colour");
 }
 
 /* a report on 8.1 (its issue 19): the SEQUENCER stops answering while the drums' sound is changed again and again */
@@ -2366,20 +2433,16 @@ static void loop_first(void)                     /* the first take makes the loo
     shot("70-loop-click");
     turn(EMU_E_ALGO, 1);
     CHECK(!lpu.click && squ.trk == SQ_CHORDS, "and round");
-    {                                            /* on every backdrop, over land and water */
-        int bd = cs.backdrop, algo = cs.chord.algo;
-        for (i = 0; i < 6; i++) {
+    {                                            /* on every backdrop */
+        int bd = cs.backdrop;
+        for (i = 0; i < 7; i++) {
             char name[48];
             cs.backdrop = (uint8_t)i;
-            cs.chord.algo = i & 1 ? CF_ALG_SIDE : CF_ALG_TOP;
-            cf_send_config();
             web_step(1500);
             snprintf(name, sizeof name, "85-loop-backdrop-%d", i);
             shot(name);
         }
         cs.backdrop = (uint8_t)bd;
-        cs.chord.algo = (uint8_t)algo;
-        cf_send_config();
     }
     /* HOME: what plays is on the plaque; REC there adds to it */
     button(EMU_B_HOME);
@@ -2501,16 +2564,10 @@ static void loop_tools(void)                     /* silent, cleared, undone, cop
     button(EMU_B_FX);
     CHECK(sq_count(p, SQ_CHORDS) == 2 && p->ev[0].pos == was.ev[0].pos && p->ev[1].pos == was.ev[1].pos, "a third time: as played");
     web_step(900);
-    web_buttons(1u << EMU_B_FX);
-    web_step(800);
-    CHECK(cx.flags & CX_TIDY, "FX held: every take");
-    web_buttons(0);
-    web_step(100);
-    web_buttons(1u << EMU_B_FX);
-    web_step(800);
-    web_buttons(0);
-    web_step(100);
-    CHECK(!(cx.flags & CX_TIDY), "held again: no longer");
+    turn(EMU_E_K4, -1);
+    CHECK(cx.flags & CX_TIDY, "HUMAN to its left end: every take");
+    turn(EMU_E_K4, 1);
+    CHECK(!(cx.flags & CX_TIDY), "Off: no longer");
     /* a twist */
     web_step(900);
     button(EMU_B_LFO);
@@ -3583,24 +3640,21 @@ static void sill_full(void)                      /* every pot with its flower: t
 static void skies(void)
 {
     static const struct { uint8_t bd; const char *nm; } B[] = {{FL_BD_GLOW, "glow"}, {FL_BD_SNOW, "snow"}, {FL_BD_ROCKETS, "rockets"}};
-    uint32_t i, k, s;
+    uint32_t i, k;
     char nm[32];
-    for (s = 0; s < 2; s++) {
-        cs.chord.algo = (uint8_t)(s ? CF_ALG_SIDE : CF_ALG_TOP);
-        cf_send_config();
-        web_step(1800);
-        for (i = 0; i < NELEM(B); i++) {
-            cs.backdrop = B[i].bd;
-            for (k = 0; k < 3; k++) {
-                web_step(k ? 700 : 1500);
-                if (k == 1)
-                    press(14, 300);
-                snprintf(nm, sizeof nm, "73-sky-%s-%s-%u", s ? "sea" : "land", B[i].nm, (unsigned)k + 1u);
-                shot(nm);
-            }
+    cs.chord.algo = CF_ALG_TOP;
+    cf_send_config();
+    web_step(1800);
+    for (i = 0; i < NELEM(B); i++) {
+        cs.backdrop = B[i].bd;
+        for (k = 0; k < 3; k++) {
+            web_step(k ? 700 : 1500);
+            if (k == 1)
+                press(14, 300);
+            snprintf(nm, sizeof nm, "73-sky-%s-%u", B[i].nm, (unsigned)k + 1u);
+            shot(nm);
         }
     }
-    cs.chord.algo = CF_ALG_TOP;
     cs.backdrop = FL_BD_SCENE;
     cf_send_config();
     web_step(1500);
@@ -3860,15 +3914,704 @@ static void new_sounds(void)
     cf_snd_load_index(CF_PART_BASS, bass);
     ui_snd_heard(CF_PART_BASS);
 }
+static void same_buttons(void)                   /* FX, LFO and ARP: on the SEQUENCER and in a track what they are on LOOP */
+{
+    static const uint8_t B[5] = {EMU_B_FX, EMU_B_LFO, EMU_B_ARP, EMU_B_ENV, EMU_B_REC};
+    sq_pat_t *p = &sq_st.pat[0], was;
+    int i;
+    loops_in();
+    two_bars();
+    web_step(900);
+    button(EMU_B_SEQ);
+    CHECK(cu.scr == SCR_SQ && !squ.pat && squ.trk == SQ_CHORDS && sq_count(p, SQ_CHORDS) == 2, "SEQ: the same loop on the SEQUENCER");
+    for (i = 0; i < (int)p->nev; i++)
+        p->ev[i].pos = (uint8_t)(p->ev[i].pos + 6);
+    p->ev[0].len = 30;
+    sq_touch();
+    web_step(900);
+    was = *p;
+    button(EMU_B_FX);
+    CHECK(p->ev[0].pos % 12 == 0 && p->ev[1].pos % 12 == 0, "FX: tidied there too");
+    button(EMU_B_FX);
+    button(EMU_B_FX);
+    CHECK(p->ev[0].pos == was.ev[0].pos && p->ev[1].pos == was.ev[1].pos, "round: as played");
+    web_step(900);
+    button(EMU_B_LFO);
+    web_step(200);
+    CHECK(cu.scr == SCR_SQ && squ.pat == 1 && sq_has(1) && memcmp(&sq_st.pat[1], p, sizeof *p), "LFO: a variation in B");
+    shot("92-sequencer-variation");
+    turn(EMU_E_SELECT, -1);
+    button(EMU_B_ARP);
+    CHECK(!squ.pat && (p->arp & 1u << SQ_CHORDS), "ARP: the track's own");
+    button(EMU_B_ARP);
+    CHECK(!(p->arp & 1u << SQ_CHORDS), "off again");
+    web_step(900);
+    button(EMU_B_EDIT);
+    CHECK(cu.scr == SCR_SQED, "EDIT: the track opens");
+    button(EMU_B_FX);
+    CHECK(p->ev[0].pos % 12 == 0 && p->ev[1].pos % 12 == 0, "FX: tidied in it");
+    button(EMU_B_ARP);
+    CHECK(p->arp & 1u << SQ_CHORDS, "ARP in it");
+    button(EMU_B_ARP);
+    button(EMU_B_LFO);
+    CHECK(cu.scr == SCR_SQED && squ.pat == 2 && sq_has(2), "LFO in it: C, open");
+    web_step(400);
+    shot("93-track-variation");
+    button(EMU_B_REC);
+    web_step(100);
+    was = sq_st.pat[2];
+    button(EMU_B_LFO);
+    button(EMU_B_FX);
+    CHECK(squ.pat == 2 && !memcmp(&was, &sq_st.pat[2], sizeof was) && squ_rec_on(), "a take in it: they wait");
+    button(EMU_B_REC);
+    web_step(300);
+    button(EMU_B_SAVE);
+    CHECK(cu.scr == SCR_SQ, "SAVE: back");
+    for (i = 0; i < 12 && squ.pat != SQ_SONGPG; i++)
+        turn(EMU_E_SELECT, 1);
+    CHECK(squ.pat == SQ_SONGPG, "the song");
+    for (i = 0; i < 5; i++) {
+        cu.pop = POP_NONE;
+        button(B[i]);
+        CHECK(cu.scr == SCR_SQ && cu.pop == POP_MSG, "nothing for them there: they say where they are");
+    }
+    shot("94-song-hint");
+    button(EMU_B_HOME);
+    loops_out();
+}
+
+static uint32_t bass_patch(void)                 /* the bass's sound, all of it, as one number */
+{
+    static uint8_t b[ENG_BLOB_MAX];
+    memset(b, 0, sizeof b);
+    if (cfk_deep(&trk[1]))
+        cfk_deep(&trk[1])->blob_get(&trk[1], b);
+    return cfs_fnv(b, sizeof b) ^ cfs_fnv(trk[1].p, sizeof trk[1].p) * 3u;
+}
+static void env_page(uint32_t at)                /* ENV on that page: 0 both, 1 the chords', 2 the bass's */
+{
+    int i;
+    if (cu.scr != SCR_ENV)
+        button(EMU_B_ENV);
+    for (i = 0; i < 4 && cu.env_tgt != at; i++)
+        turn(EMU_E_SELECT, 1);
+    CHECK(cu.scr == SCR_ENV && cu.env_tgt == at, "ENV, its page");
+}
+static void env_kept(const char *what)
+{
+    uint32_t h = bass_patch();
+    int link = cs.env_link;
+    power();
+    CHECK(bass_patch() == h && cs.env_link == link, what);
+}
+static void envelopes(void)                      /* linked, parted, shaped in EDIT: the bass's the same after a power-off */
+{
+    uint32_t s, g, h;
+    int k, i, found = 0;
+    env_page(0);
+    CHECK(cs.env_link, "chords and bass together");
+    h = bass_patch();
+    for (k = 0; k < 4; k++)
+        turn(EMU_E_K1 + k, k & 1 ? -9 : 12);
+    CHECK(bass_patch() != h && cs.env_link, "the bass follows");
+    env_kept("together: the bass as it was");
+    env_page(1);
+    turn(EMU_E_K1, 5);
+    CHECK(!cs.env_link, "the chords' own page: parted");
+    env_kept("parted: the bass keeps what it had followed");
+    env_page(2);
+    turn(EMU_E_K1, 7);
+    turn(EMU_E_K3, -5);
+    env_kept("the bass's own");
+    env_page(0);
+    turn(EMU_E_K4, 3);
+    CHECK(cs.env_link, "their common page: together again");
+    env_kept("and kept");
+    button(EMU_B_EDIT);
+    CHECK(cu.scr == SCR_EDIT, "EDIT");
+    cu.edit_part = CF_PART_CHORD;
+    for (s = 0; s < CFE_NSEC && !found; s++)
+        for (g = 0; g < cfe_npages(CF_PART_CHORD, s) && !found; g++)
+            for (k = 0; k < 4 && !found; k++) {
+                int was[4];
+                for (i = 0; i < 4; i++)
+                    was[i] = cf_env_val(CF_PART_CHORD, i);
+                cu.edit_sec = (uint8_t)s;
+                cu.page[SCR_EDIT] = (uint8_t)g;
+                turn(EMU_E_K1 + k, -4);
+                for (i = 0; i < 4; i++)
+                    found |= was[i] != cf_env_val(CF_PART_CHORD, i);
+            }
+    CHECK(found && cs.env_link, "the chords' envelope shaped in EDIT");
+    env_kept("the bass went along at once");
+    cf_snd_load_index(CF_PART_CHORD, cs.snd[0]);
+    cf_snd_load_index(CF_PART_BASS, cs.snd[1]);
+    button(EMU_B_HOME);
+}
+
+/* a chord button of your own: its name is a chord symbol, and every name there is stays on its key */
+static void button_names(void)
+{
+    static const struct { uint8_t type, add; const char *is; } N[16] = {      /* (add: its place in CF_ADDS) */
+        {CF_T_MAJ, 5, "9"}, {CF_T_MAJ, 10, "11"}, {CF_T_MAJ, 11, "13"}, {CF_T_MAJ, 18, "M\x11\x13"}, {CF_T_MAJ, 12, "7\x11\x11"},
+        {CF_T_MAJ, 15, "7\x1B\x19"}, {CF_T_MIN, 2, "mM7"}, {CF_T_MIN, 11, "m\x11\x13"}, {CF_T_MIN, 5, "m7\x19"}, {CF_T_DIM, 1, "\xF8"},
+        {CF_T_DIM, 17, "\xB0" "7"}, {CF_T_AUG, 1, "+7"}, {CF_T_SUS4, 5, "9s4"}, {CF_T_SUS4, 11, "13s"}, {CF_T_NONE, 0, "1"},
+        {CF_T_POWER, 4, "5\x19"}};
+    static uint16_t was[2][15][14];
+    const cf_form_t keep = cs.chord.top[1];
+    uint32_t i, t, a, s, x, y, over = 0, seen = 0;
+    char l[8];
+    for (i = 0; i < 16u; i++) {
+        cf_form_t f = keep;
+        f.type = N[i].type;
+        f.add = CF_ADDS[N[i].add];
+        cf_form_label(&f, l);
+        CHECK(!strcmp(l, N[i].is), "its name");
+    }
+    for (t = 0; t < CF_NTYPES; t++)
+        for (a = 0; a < CF_NADDS; a++) {
+            cs.chord.top[1].type = (uint8_t)t;
+            cs.chord.top[1].add = CF_ADDS[a];
+            web_step(60);
+            for (s = 0; s < 2u; s++) {           /* the keys at both sides of it */
+                int kx, ky, kw, kh;
+                key_box(s ? 5 : 1, &kx, &ky, &kw, &kh);
+                for (y = 0; y < 15u; y++)
+                    for (x = 0; x < 14u; x++) {
+                        uint16_t v = emu_hal.lcd[(ky + (int)y) * 240 + kx + (int)x];
+                        if (!seen)
+                            was[s][y][x] = v;
+                        over += was[s][y][x] != v;
+                    }
+            }
+            seen = 1;
+        }
+    CHECK(!over, "the keys beside it are not written on");
+    cs.chord.top[1] = keep;
+    web_step(200);
+}
+
+/* EDIT on a sound's last page, and PRESETS brings one that has fewer (found by simulated user 218; 8.1 had it too) */
+static void edit_pages(void)
+{
+    uint32_t s, i, fewer = 0, off = 0;
+    button(EMU_B_EDIT);
+    CHECK(cu.scr == SCR_EDIT, "EDIT");
+    cu.edit_part = CF_PART_CHORD;
+    for (s = 0; s < CFE_NSEC; s++)
+        for (i = 0; i < 24u; i++) {
+            uint32_t n;
+            cu.edit_sec = (uint8_t)s;
+            web_step(40);
+            n = cfe_npages(CF_PART_CHORD, cu.edit_sec);
+            cu.page[SCR_EDIT] = (uint8_t)(n - 1u);
+            turn(EMU_E_PRESETS, 3);
+            fewer += cfe_npages(CF_PART_CHORD, cu.edit_sec) < n;
+            off += cu.page[SCR_EDIT] >= cfe_npages(CF_PART_CHORD, cu.edit_sec);
+        }
+    CHECK(fewer > 3u, "some sounds have fewer pages than others");
+    CHECK(!off, "EDIT is always on a page the sound has");
+    cu.edit_sec = 0;
+    cf_snd_load_index(CF_PART_CHORD, cs.snd[0]);
+    button(EMU_B_HOME);
+}
+
+static void memory_words(void)                   /* fills and copies: every place and length, nothing beside them touched */
+{
+    static uint8_t a[96], b[96], s[96];
+    uint32_t d, q, n, i, wrong = 0;
+    for (i = 0; i < sizeof s; i++)
+        s[i] = (uint8_t)(i * 37u + 5u);
+    for (d = 0; d < 8u; d++)
+        for (n = 0; n < 70u; n++) {
+            memset(a, 0xEE, sizeof a);
+            memset(b, 0xEE, sizeof b);
+            memset(b + d, 0x5A, n);
+            wrong += fw_memset(a + d, 0x5A, n) != a + d || memcmp(a, b, sizeof a);
+            for (q = 0; q < 8u; q++) {
+                memset(a, 0xEE, sizeof a);
+                memset(b, 0xEE, sizeof b);
+                memcpy(b + d, s + q, n);
+                wrong += fw_memcpy(a + d, s + q, n) != a + d || memcmp(a, b, sizeof a);
+            }
+        }
+    CHECK(!wrong, "memset and memcpy, by words where they can");
+    for (d = 0; d < 8u; d++)
+        for (q = d + 1u; q < 20u; q++) {
+            memcpy(a, s, sizeof a);
+            memcpy(b, s, sizeof b);
+            memmove(b + d, b + q, 70);
+            fw_memcpy(a + d, a + q, 70);
+            wrong += memcmp(a, b, sizeof a) != 0;
+        }
+    CHECK(!wrong, "a copy downwards over itself");
+}
+/* the live effects by themselves: a tone, or noise, through cf_live.c a block at a time */
+static int32_t lvt_l[CTL], lvt_r[CTL], lvt_in[1 << 18], lvt_out[1 << 18];
+static uint32_t lvt_n, lvt_ph;
+static void lvt_go(uint32_t blocks, uint32_t hz, int amp)
+{
+    uint32_t i;
+    for (; blocks; blocks--) {
+        for (i = 0; i < CTL; i++, lvt_ph += (uint32_t)(((uint64_t)hz << 32) / FS))
+            lvt_l[i] = lvt_r[i] = osc_sine(lvt_ph) * amp >> 15;
+        for (i = 0; i < CTL; i++)
+            lvt_in[(lvt_n + i) & 0x3FFFF] = lvt_l[i];
+        lv_run(lvt_l, lvt_r, CTL);
+        for (i = 0; i < CTL; i++)
+            lvt_out[(lvt_n + i) & 0x3FFFF] = lvt_l[i];
+        lvt_n += CTL;
+    }
+}
+static int32_t lvt_step(uint32_t from)               /* the largest step from one sample to the next */
+{
+    int32_t top = 0, d;
+    uint32_t i;
+    for (i = from + 1u; i < lvt_n; i++) {
+        d = lvt_out[i] - lvt_out[i - 1u];
+        top = (d < 0 ? -d : d) > top ? (d < 0 ? -d : d) : top;
+    }
+    return top;
+}
+static int32_t lvt_loud(uint32_t from)               /* the mean of what comes out */
+{
+    int64_t sum = 0;
+    uint32_t i;
+    for (i = from; i < lvt_n; i++)
+        sum += lvt_out[i] < 0 ? -lvt_out[i] : lvt_out[i];
+    return (int32_t)(sum / (int32_t)(lvt_n - from));
+}
+static void live_sound(void)
+{
+    static const char *const T[9] = {"", "1/4", "1/8", "1/16", "1/32", "Back", "Slow", "Fast", "Stop"};
+    static const char *const C[9] = {"", "Gate", "Chop", "Pump", "Dive", "Rise", "Phone", "Bits", "Cut"};
+    char m[96];
+    uint32_t e, i, k, from, was, bad, s;
+    int32_t top, dry, wet;
+    xf.d_live = 0;
+    xf_bpm = 120;
+    drb.grid = 0;
+    memset(xd_buf, 0, sizeof xd_buf);
+    lvt_n = 0;
+    lvt_go(200, 220, 12000);
+    CHECK(!memcmp(lvt_in, lvt_out, 200u * CTL * 4u), "nothing held: the sound as it comes");
+    for (e = 1; e <= 8u; e++) {
+        uint32_t tempo;
+        for (tempo = 0; tempo < 3u; tempo++) {
+            xf_bpm = (uint16_t)(tempo == 0 ? 120 : tempo == 1 ? 63 : 240);
+            lvt_n = 0;
+            lvt_go(20, 220, 12000);
+            lv_time = (uint8_t)e;
+            lvt_go(3500, 220, 12000);
+            top = lvt_step(0);
+            snprintf(m, sizeof m, "%s at %d: no click (%d)", T[e], xf_bpm, (int)top);
+            CHECK(top < 1100, m);
+            if (e <= 4u) {
+                s = FS * 60u / xf_bpm >> (e - 1u);
+                while (s > XD_N - 512u)
+                    s /= 2u;
+                for (bad = 0, i = lvt_n - 40000u; i < lvt_n; i++)
+                    bad += lvt_out[i] != lvt_out[i - s];
+                snprintf(m, sizeof m, "%s at %d: the same slice again and again", T[e], xf_bpm);
+                CHECK(!bad, m);
+            }
+            if (e == LV_STOP)
+                CHECK(!lvt_loud(lvt_n - 2000u), "Stop: the tape stands still");
+            was = lvt_n;
+            lv_time = 0;
+            lvt_go(40, 220, 12000);
+            top = lvt_step(was - 32u);
+            snprintf(m, sizeof m, "%s at %d: no click as it is let go (%d)", T[e], xf_bpm, (int)top);
+            CHECK(top < 1100, m);
+            for (bad = 0, i = was + 200u; i < lvt_n; i++)
+                bad += lvt_out[i] != lvt_in[i];
+            for (i = 0; i < XD_N; i++)
+                bad += xd_buf[0][i] || xd_buf[1][i];
+            snprintf(m, sizeof m, "%s: 5 ms later all is as it was, the delay's line clean", T[e]);
+            CHECK(!bad && !lv.own && !lv.hush, m);
+        }
+    }
+    xf_bpm = 120;
+    /* the pitch: at half the speed an octave lower, at twice one higher (counted: how often it crosses the middle) */
+    for (e = LV_SLOW; e <= LV_FAST; e++) {
+        lvt_n = 0;
+        lv_time = (uint8_t)e;
+        lvt_go(3000, 440, 12000);
+        for (k = 0, i = lvt_n - FS; i < lvt_n; i++)
+            k += lvt_out[i] >= 0 && lvt_out[i - 1u] < 0;
+        snprintf(m, sizeof m, "%s: 440 Hz sound as %u", T[e], (unsigned)k);
+        CHECK(e == LV_SLOW ? k > 205 && k < 235 : k > 860 && k < 900, m);
+        lv_time = 0;
+        lvt_go(40, 220, 12000);
+    }
+    /* backwards: a rising tone falls */
+    lvt_n = 0;
+    lv_time = LV_BACK;
+    for (i = 0; i < 1400u; i++)
+        lvt_go(1, 200 + i, 12000);
+    {
+        uint32_t a = 0, b = 0, at = lvt_n - lv.s - (lv.s - lv.left) + 200u, half = lv.s / 2u - 200u;
+        for (i = at; i < at + half; i++) {
+            a += lvt_out[i] >= 0 && lvt_out[i - 1u] < 0;
+            b += lvt_out[i + half] >= 0 && lvt_out[i + half - 1u] < 0;
+        }
+        snprintf(m, sizeof m, "Back: what rose falls (%u, then %u)", (unsigned)a, (unsigned)b);
+        CHECK(a > b + 2u, m);
+    }
+    /* from one to the next without letting go */
+    lv_time = 0;
+    lvt_go(60, 220, 12000);
+    lvt_n = 0;
+    for (e = 0; e < 40u; e++) {
+        lv_time = (uint8_t)(1u + e * 5u % 8u);
+        lvt_go(20 + e * 37u % 300u, 220, 12000);
+    }
+    CHECK(lvt_step(1) < 1100, "from one to the next: no click");
+    lvt_n = 0;
+    lv_time = LV_L8;
+    lvt_go(2000, 220, 12000);
+    lv_time = LV_L32;
+    from = lvt_n;
+    lvt_go(700, 220, 12000);
+    s = FS * 60u / 120u >> 3;
+    for (bad = 0, i = lvt_n - 9000u; i < lvt_n; i++)
+        bad += lvt_out[i] != lvt_out[i - s];
+    CHECK(!bad && lvt_step(from) < 1100, "1/8, then 1/32: shorter, at once, the same sound");
+    lv_time = 0;
+    lvt_go(40, 220, 12000);
+    /* on the beat: the slice that is repeated begins at a line of it */
+    drb.grid = 1;
+    lvt_n = 0;
+    for (i = 0; i < 4000u; i++) {
+        drb.g24 = 24u + i * CTL * 24u / (FS / 2u);
+        lvt_go(1, 220, i * CTL % (FS / 4u) < CTL ? 20000 : 0);       /* (a stroke on every eighth, a block long) */
+        if (i == 100u)
+            lv_time = LV_L8;
+    }
+    for (bad = 0, k = 0, i = FS; i + CTL < lvt_n; i++)
+        if (lvt_out[i] && i % (FS / 4u) >= CTL + 40u && i % (FS / 4u) < FS / 4u - 40u)
+            bad++;
+    CHECK(!bad && lvt_loud(FS) > 5, "on the beat: the strokes stay where they were");
+    lv_time = 0;
+    lvt_go(60, 220, 0);
+    drb.grid = 0;
+    lvt_go(2, 220, 0);
+
+    for (e = 1; e <= 8u; e++) {
+        lvt_n = 0;
+        lvt_go(20, 220, 12000);
+        lv_tone = (uint8_t)e;
+        lvt_go(3000, 220, 12000);
+        top = lvt_step(0);
+        snprintf(m, sizeof m, "%s: no click (%d)", C[e], (int)top);
+        CHECK(top < (e == LV_BITS ? 2600 : 1100), m);
+        was = lvt_n;
+        lv_tone = 0;
+        lvt_go(40, 220, 12000);
+        top = lvt_step(was);
+        for (bad = 0, i = was + 200u; i < lvt_n; i++)
+            bad += lvt_out[i] != lvt_in[i];
+        snprintf(m, sizeof m, "%s: let go, all is as it was (%d)", C[e], (int)top);
+        CHECK(!bad && top < 2600 && !lv.tone, m);
+    }
+    for (e = LV_GATE8; e <= LV_CUT; e++) {
+        static const uint16_t HZ[3] = {80, 1240, 6000};
+        for (k = 0; k < 3u; k++) {
+            lvt_n = 0;
+            lv_tone = (uint8_t)e;
+            lvt_go(2200, HZ[k], 12000);
+            was = lvt_n - FS / 2u;
+            wet = lvt_loud(was);
+            dry = 7639;
+            snprintf(m, sizeof m, "%s: %u Hz at %d %%", C[e], (unsigned)HZ[k], (int)(wet * 100 / dry));
+            CHECK(e == LV_CUT ? !wet : e <= LV_GATE16 ? wet > 4300 && wet < 5300 : e == LV_PUMP ? wet > 4000 && wet < 6600 :
+                  e == LV_DIVE ? (k == 0 ? wet > 6000 : wet < 500) : e == LV_RISE ? (k == 2 ? wet > 6500 : k == 1 ? wet < 4500 : wet < 100) :
+                  e == LV_PHONE ? (k == 1 ? wet > 6500 : wet < 1600) : wet > 6000, m);
+            lv_tone = 0;
+            lvt_go(40, 220, 12000);
+        }
+    }
+    /* one of each at once */
+    lv_time = LV_L16;
+    lv_tone = LV_RISE;
+    lvt_n = 0;
+    lvt_go(3000, 220, 12000);
+    CHECK(lvt_step(0) < 1100 && lvt_loud(lvt_n - 4000u) < 1000, "a loop that rises");
+    lv_time = lv_tone = 0;
+    lvt_go(60, 220, 0);
+    CHECK(!lv.own && !lv.tone && !lvt_loud(lvt_n - 1000u), "and nothing is left of it");
+}
+#define LVK(slot) (1u << LVT_KEY[(slot) - 1])
+static const uint8_t LVT_KEY[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+static void live_hands(void)
+{
+    uint32_t t;
+    double top;
+    sq_pat_t *p = &sq_st.pat[0];
+    button(EMU_B_HOME);
+    settle();
+    web_buttons(1u << EMU_B_FX);
+    web_step(60);
+    CHECK(cu.scr == SCR_FX && !lvu.up, "FX: its page at once");
+    web_step(400);
+    CHECK(lvu.up, "held on: the live effects' names");
+    shot("95-live");
+    web_keys(LVK(LV_L16));
+    web_step(200);
+    CHECK(lv_time == LV_L16 && !lv_tone && !cf_sn.out.n, "a lower key: its effect, and no note");
+    shot("96-live-loop");
+    web_keys(LVK(LV_L16) | LVK(8 + LV_RISE));
+    web_step(200);
+    CHECK(lv_time == LV_L16 && lv_tone == LV_RISE, "one of the other half with it");
+    shot("97-live-both");
+    web_keys(LVK(LV_L16) | LVK(8 + LV_RISE) | LVK(LV_L32));
+    web_step(60);
+    CHECK(lv_time == LV_L32, "another of its half: the last one");
+    web_keys(LVK(LV_L16) | LVK(8 + LV_RISE));
+    web_step(60);
+    CHECK(lv_time == LV_L16, "that let go: the one still held");
+    web_buttons(0);
+    web_step(100);
+    CHECK(cu.scr == SCR_HOME && !lvu.up && lv_time == LV_L16 && lv_tone == LV_RISE, "FX let go: back on HOME, the keys hold on");
+    shot("98-live-on-home");
+    web_keys(0);
+    web_step(100);
+    CHECK(!lv_time && !lv_tone && !lvu.mine && !cf_sn.out.n, "the keys let go: all as it was");
+    web_step(300);
+    press(12, 200);
+    CHECK(cu.scr == SCR_HOME, "HOME");
+    web_keys(1u << 12);
+    web_step(100);
+    CHECK(cf_sn.out.n, "the key plays again");
+    web_keys(0);
+    web_step(600);
+    /* quick: FX and a key together, off again */
+    web_buttons(1u << EMU_B_FX);
+    web_keys(LVK(8 + LV_BITS));
+    web_step(150);
+    CHECK(lv_tone == LV_BITS && lvu.up, "both at once");
+    web_keys(0);
+    web_buttons(0);
+    web_step(100);
+    CHECK(cu.scr == SCR_HOME && !lv_tone, "and off: HOME");
+    button(EMU_B_FX);
+    CHECK(cu.scr == SCR_FX, "tapped: the effects' page");
+    shot("99-fx-hint");
+    button(EMU_B_FX);
+    CHECK(cu.scr == SCR_HOME, "again: HOME");
+    /* over the drone */
+    drone_in();
+    web_step(3000);
+    t = cu.scr;
+    web_buttons(1u << EMU_B_FX);
+    web_step(100);
+    web_keys(LVK(8 + LV_CUT));
+    web_step(400);
+    CHECK(level(300, &top) < 0.0001, "Cut: the drone is silent");
+    web_keys(0);
+    web_step(100);
+    CHECK(level(300, &top) > 0.0005, "let go: it sounds");
+    web_buttons(0);
+    web_step(100);
+    CHECK(cu.scr == t, "FX let go: the drone's page");
+    drone_out();
+    /* LOOP: a tap is Tidy, held it is not */
+    loops_in();
+    two_bars();
+    web_step(900);
+    web_buttons(1u << EMU_B_FX);
+    web_step(500);
+    CHECK(cu.scr == SCR_SEQ && lvu.up, "on LOOP the same");
+    t = lp_sum(p, SQ_CHORDS);
+    web_buttons(0);
+    web_step(100);
+    CHECK(lp_sum(p, SQ_CHORDS) == t && !lvu.up, "looked at, let go: nothing is tidied");
+    turn(EMU_E_K4, -1);
+    CHECK(cx.flags & CX_TIDY && !cx.human, "HUMAN to the left of Off: every take is tidied");
+    shot("99-human-tidy");
+    turn(EMU_E_K4, 1);
+    CHECK(!(cx.flags & CX_TIDY) && !cx.human, "Off");
+    turn(EMU_E_K4, 1);
+    CHECK(cx.human == 5, "5 %");
+    turn(EMU_E_K4, -1);
+    CHECK(!cx.human && !(cx.flags & CX_TIDY), "Off again");
+    loops_out();
+}
+static uint32_t lane_hits(uint32_t lane)
+{
+    uint32_t b, n = 0;
+    for (b = 0; b < SQ_BARS; b++)
+        n |= sq_st.pat[0].hit[lane][b];
+    return n;
+}
+static void drum_out(void)                       /* SEL held and a pad: that drum goes out of the loop, no other */
+{
+    uint32_t snare = 1, was, l, n;
+    int t;
+    drums_in();
+    turn(EMU_E_K2, 1);                           /* (a ready rhythm) */
+    web_step(1200);
+    CHECK(lane_hits(0), "a rhythm");
+    for (l = 1; l < SQ_NLANE; l++)
+        if (lane_hits(l))
+            snare = l;
+    was = lane_hits(snare);
+    web_buttons(1u << EMU_B_SEL);
+    web_step(100);
+    web_keys(1u << pad_key(0, 1));
+    web_step(100);
+    web_keys(0);
+    web_step(60);
+    shot("99-drum-out");
+    web_buttons(0);
+    web_step(100);
+    CHECK(!lane_hits(0) && lane_hits(snare) == was, "the kick is gone, the others stay");
+    CHECK(!(sq_st.pat[0].mute & 1u << SQ_DRUMS), "and the drums are not muted by it");
+    web_step(900);
+    web_buttons(1u << EMU_B_REC);
+    web_step(1300);
+    web_buttons(0);
+    web_step(200);
+    CHECK(lane_hits(0), "REC held: it is back");
+    button(EMU_B_SEL);
+    CHECK(sq_st.pat[0].mute & 1u << SQ_DRUMS, "SEL alone: silent");
+    button(EMU_B_SEL);
+    CHECK(!(sq_st.pat[0].mute & 1u << SQ_DRUMS), "and back");
+    /* FX held: the lower keys are effects, the upper ones still the pads */
+    web_buttons(1u << EMU_B_FX);
+    web_step(50);
+    n = sqp.lane_t[2];
+    web_keys(1u << pad_key(2, 1) | LVK(LV_L8));
+    web_step(200);
+    CHECK(lv_time == LV_L8 && sqp.lane_t[2] != n, "FX held: an effect below, a drum above");
+    shot("99-live-drums");
+    web_keys(0);
+    web_buttons(0);
+    web_step(200);
+    CHECK(cu.scr == SCR_SEQ && !lv_time, "and LOOP again");
+    /* tapped quickly a few times with a key: no Tidy by mistake */
+    for (t = 0; t < 4; t++) {
+        l = lp_sum(&sq_st.pat[0], SQ_DRUMS);
+        web_buttons(1u << EMU_B_FX);
+        web_keys(LVK(LV_L16 + t % 2));
+        web_step(40);
+        web_buttons(0);
+        web_step(30);
+        web_keys(0);
+        web_step(60);
+        CHECK(lp_sum(&sq_st.pat[0], SQ_DRUMS) == l && !lv_time, "a quick one: the effect alone");
+    }
+    loops_out();
+}
+static void help_one(const char *what)           /* GLO here: every line inside its panel, 8 px from the edge */
+{
+    char msg[48], name[32];
+    int x, y, n = 0, bad = 0;
+    button(EMU_B_GLO);
+    web_step(300);
+    for (y = Y_VIEW + 8; y < Y_VIEW + H_VIEW && fb[y * FB_W + 14] == FL_BG1; y++, n++)
+        for (x = 223; x < 229; x++)
+            bad += fb[y * FB_W + x] != FL_BG1;
+    snprintf(name, sizeof name, "help-%s", what);
+    shot(name);
+    snprintf(msg, sizeof msg, "%s: its help, all of it (%d, %d)", what, n, bad);
+    CHECK(n > 40 && !bad, msg);
+    button(EMU_B_GLO);
+    web_step(100);
+}
+static void help_fits(void)
+{
+    static const char *const LAYER[] = {"loop-chords", "loop-bass", "loop-layer", "loop-drums", "loop-click"};
+    static const char *const TRACK[] = {"sq-chords", "sq-bass", "sq-layer", "sq-drums"};
+    int i;
+    loops_in();
+    for (i = 0; i < 5; i++) {
+        help_one(lpu.click ? LAYER[4] : LAYER[squ.trk == SQ_DRUMS ? 3 : i]);
+        turn(EMU_E_ALGO, 1);
+    }
+    CHECK(!lpu.click && squ.trk == SQ_CHORDS, "round again");
+    button(EMU_B_SEQ);
+    CHECK(cu.scr == SCR_SQ, "the sequencer");
+    help_one("sequencer");
+    for (i = 0; i < 4; i++) {
+        button(EMU_B_EDIT);
+        CHECK(cu.scr == SCR_SQED, "a track");
+        help_one(TRACK[squ.trk]);
+        button(EMU_B_SAVE);
+        turn(EMU_E_ALGO, 1);
+    }
+    for (i = 0; i < 12 && squ.pat != SQ_SONGPG; i++)
+        turn(EMU_E_SELECT, 1);
+    CHECK(squ.pat == SQ_SONGPG, "the song");
+    help_one("song");
+    loops_out();
+    drone_in();
+    help_one("drone");
+    for (i = 0; i < 8 && !drn_pads(); i++)
+        turn(EMU_E_SELECT, 1);
+    help_one("drone-drums");
+    drone_out();
+}
+static void outside(uint32_t st, uint32_t n, uint32_t source)   /* a note on (0x90) or off (0x80): 1 USB, 3 Bluetooth */
+{
+    uint32_t pkt = st >> 4 | st << 8 | n << 16 | (st == 0x90u ? 90u << 24 : 0u);
+    if (source == 1u)
+        while (!web_midi_in(pkt))                /* (no room: the computer waits, and sends it again) */
+            web_step(1);
+    else
+        midi_enqueue(pkt, source);
+}
+static void midi_flood(void)                     /* more note-offs at once than there is room for: no key stays down */
+{
+    double top, on;
+    int i, k;
+    CHECK(cs.notes_in == CF_NI_KEYS, "a computer's notes press the keys");
+    settle();
+    for (k = 0; k < 3; k++) {
+        outside(0x90, 64, k ? 1 : 3);
+        outside(0x90, 71, k ? 1 : 3);
+        web_step(300);
+        on = level(200, &top);
+        CHECK(on > 1e-7 && cu.xkeys == (1u << 11 | 1u << 18), "two keys down, from outside");
+        if (k == 0) {
+            for (i = 0; i < 128; i++)            /* Bluetooth: all in one go, more than the queue takes */
+                outside(0x80, (uint32_t)i, 3);
+        } else if (k == 1) {
+            for (i = 0; i < 640; i++)            /* USB: as fast as it goes, a frame is drawn meanwhile */
+                outside(0x80, (uint32_t)(127 - i % 128), 1);
+        } else {                                 /* they never come: both OCT */
+            web_buttons(1u << EMU_B_OCTUP | 1u << EMU_B_OCTDN);
+            web_step(100);
+            web_buttons(0);
+        }
+        web_step(200);
+        CHECK(!cu.xkeys, k == 2 ? "both OCT: they are up" : "a flood of note-offs: they are up");
+        settle();
+        web_step(4000);
+        press(11, 0);
+        web_keys(1u << 11);
+        web_step(200);
+        CHECK(level(200, &top) > 1e-7, "and the key sounds under the finger");
+        web_keys(0);
+        web_step(1500);
+    }
+    outside(0x90, 60, 1);                        /* and after it all a note as always */
+    web_step(200);
+    CHECK(cu.xkeys == 1u << 7, "the next note is heard");
+    outside(0x80, 60, 1);
+    web_step(200);
+    CHECK(!cu.xkeys, "and ends");
+}
 static void (*const PART[])(void) = {
     drone_calm, drone_garden, drone_wild, drone_sings_a, drone_sings_b, drone_sings_c, drone_looks_a, drone_looks_b,
     drone_garden_looks, drone_scenes, drone_knobs, drone_dice, drone_wanders, drone_first, drone_orbits, drone_beats,
     drone_keys, drone_theory, drone_home, drone_ways, keys_mode, bloom, together, which_chord, echo_in_time, stumbles,
-    algo_choices, records, lock_on_hold, layout_page, looks, drums_kept_turning, round_and_round, chord_names, arp_phrases, kept,
+    algo_choices, records, lock_on_hold, controls_page, looks, drums_kept_turning, round_and_round, chord_names, arp_phrases, kept,
     breath_and_tide, drone_breathes, drone_pulses, drone_auto_calm, drone_auto_free, drone_auto_wild,
     home_breathes, loop_first, loop_tools, loop_rhythms, loop_click, loop_over_drone, loop_feel, next_chords, many_voices,
     remembers, presets, presets_live, presets_ready, presets_backed_up,
-    garden_page, night_falls, golden, skies, frog, sill_full, pads_roll, tap_tempo, new_sounds, drone_sleep};
+    garden_page, night_falls, golden, skies, frog, sill_full, pads_roll, tap_tempo, new_sounds, drone_sleep,
+    same_buttons, envelopes, memory_words, live_sound, live_hands, drum_out, help_fits, midi_flood, edit_pages, button_names};
 #define NPART ((int)(sizeof PART / sizeof PART[0]))
 int main(int argc, char **argv)
 {

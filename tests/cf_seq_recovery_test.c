@@ -95,12 +95,7 @@ static void seq_power_cuts(unsigned chip)
     seq_record(8, SQ_CHORDS, 0, 60, 7);
     seq_record(8, SQ_LAYER, 1, 65, CF_KEY_EXT + 65);
     seq_record(8, SQ_DRUMS, 0, 4, 0);
-    /* Both the plain lead-in and its recorded Biotron answer must
-     * survive a cut between the checksum and pattern chunks. */
-    sq_ev_t answer = sq_st.pat[8].ev[0];
-    answer.bar = 2;
-    answer.btns |= 0x8000u | (GARDEN_TIDE << 11);
-    CHECK(sq_put_played(&sq_st.pat[8], &answer) >= 0, "record Tide into the recovery fixture");
+    seq_record(8, SQ_CHORDS, 2, 64, 9);          /* (enough of it to reach into another chunk) */
     after = sq_st.pat[8];
     for (unsigned reverse = 0; reverse < 2; reverse++) {
         memcpy(emu_flash, baseline, sizeof baseline); seq_reboot(chip);
@@ -302,12 +297,9 @@ static void seq_sanitize_fuzz(void)
                       "fuzz event indices and note counts");
                 CHECK(e->len >= 1 && e->pos < 7u * SQ_UB && e->root < 12 && !(e->mask & ~0xfffu),
                       "fuzz event timing and chord");
-                CHECK(!(e->algo_oct & ~(31u | SQ_BIO_FULL)) && ((e->algo_oct >> 2) & 7u) <= 6,
+                CHECK(!(e->algo_oct & ~31u) && ((e->algo_oct >> 2) & 7u) <= 6,
                       "fuzz recorded algorithm and octave");
-                CHECK(!(e->algo_oct & SQ_BIO_FULL) || (e->trk != SQ_BASS && sq_bio_style(e)),
-                      "saved Full is limited to Biotron steps");
-                CHECK(!(e->btns & ~SQ_BUTTONS) || (e->trk != SQ_BASS && sq_bio_style(e) &&
-                      sq_bio_style(e) < 16), "only valid R slots on synth tracks");
+                CHECK(!(e->btns & ~SQ_BUTTONS), "only the chord buttons there are");
                 for (unsigned n = 0; n < e->n; n++) CHECK(e->note[n] <= 127, "fuzz active note range");
                 for (unsigned n = 0; n < e->nb; n++) CHECK(e->bass[n] <= 127, "fuzz active bass range");
             }

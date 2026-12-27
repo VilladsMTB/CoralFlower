@@ -10,7 +10,7 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 script = """wait 2200
 btn GLO
-turn SELECT 1
+turn SELECT 2
 turn K1 1
 turn K2 1
 btn HOME

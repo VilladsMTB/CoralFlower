@@ -312,7 +312,7 @@ int main(int argc,char **argv) {
     ua_reset();ua_cfg_build();ua_rate_set(rate);ua_set_interface(UA_IF_CAP,1);ua_service();sim_on=1;
     flash_run_ms(300,0);
     unsigned programs=fnor.programs;cs.bpm++;cf_send_config();flash_run_ms(750,1);
-    CHECK(fnor.programs>programs&&cfs_saved==cfs_fnv(&cs,sizeof cs),"real 500ms autosave persists while sound and capture continue");
+    CHECK(fnor.programs>programs&&cfs_saved==cfs_snapshot(),"real 500ms autosave persists while sound and capture continue");
     /* Exhaust the settings log with actual valid whole records (not direct
      * memory corruption). The next timed autosave must erase while ARP plays. */
     /* Prepare two full valid logs using the normal store, without charging
@@ -331,7 +331,7 @@ int main(int argc,char **argv) {
      * save. Await its asynchronous completion explicitly, retaining capture
      * and the held/updated chord throughout; this is not a latency oracle. */
     for(unsigned i=0;st_async_busy()&&i<5000;i++)flash_run_ms(1,0);
-    CHECK(fnor.erases>full_erases&&cfs_saved==cfs_fnv(&cs,sizeof cs),"full-log autosave erases and commits without waiting for DAW silence");
+    CHECK(fnor.erases>full_erases&&cfs_saved==cfs_snapshot(),"full-log autosave erases and commits without waiting for DAW silence");
     unsigned saved_bpm=cs.bpm;
     programs=fnor.programs;
     CHECK(cf_snd_save(0,1,"Flash test")==0,"real SAVE callback succeeds during audio capture");
@@ -366,7 +366,7 @@ int main(int argc,char **argv) {
     next_midi=UINT64_MAX;
     flash_run_ms(4,0);
     CHECK(midi_clocks>200&&mi_r==mi_w&&!midi_in_overflow,"parallel MIDI received and consumed");
-    CHECK(!cfm.running&&!sqp.on&&!dmp.on,"clock without transport cannot start stored playback");
+    CHECK(!cfm.running&&!sqp.on,"clock without transport cannot start stored playback");
     unsigned commands=fnor.commands,packets_before=ua.tx_packets;
     const uint8_t query[]={0x7d,0x46,0x4c,CRB_FLASH_AUDIO};
     CHECK(crb_handle(query,sizeof query)&&crb_n==73&&CRB_OUT[5]==1&&CRB_OUT[6]==13,"flash diagnostic schema is returned");

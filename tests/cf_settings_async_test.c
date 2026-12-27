@@ -77,7 +77,7 @@ static void autosave_controls(int full)
         }
     }
     sim_on = 1; cu.scr = SCR_HOME; cs.bpm++;
-    cfs_seen = cfs_fnv(&cs, sizeof cs); cfs_changed_ms = fm1_ms - CF_SET_QUICK_MS;
+    cfs_seen = cfs_snapshot(); cfs_changed_ms = fm1_ms - CF_SET_QUICK_MS;
     uint32_t snapshot = cfs_seen, start = fm1_ms;
     begin_programs = fnor.programs; begin_erases = fnor.erases;
     watch = 1; injected = served = 0; cu.now = fm1_ms;
@@ -100,7 +100,7 @@ static void autosave_controls(int full)
     /* In the mutant process the controls remain queued; service them now so
      * later assertions still check their intended state independently. */
     advance_us(1000); cf_ui_input();
-    CHECK(cs.accent == 0x13u && cfs_saved != cfs_fnv(&cs, sizeof cs), "edit during save remains dirty");
+    CHECK(cs.accent == 0x13u && cfs_saved != cfs_snapshot(), "edit during save remains dirty");
     settings_save();
     cf_rec_t disk;
     CHECK(st_load(CF_SET_OBJ, &disk, sizeof disk) == sizeof disk && disk.s.accent == 0x13u,
@@ -112,10 +112,10 @@ static void autosave_controls(int full)
 static void background_records(void)
 {
     st_async_drain(); sim_on=0;
-    sq_fresh(&sq_st.pat[0],4); sq_save_write();
-    dmr.kit[0]=0; dm_flush();
-    sim_on=1; cu.scr=SCR_HOME; dm_play(0); flash_run_ms(20,0);
-    CHECK(dmp.on,"rhythm transport is playing during background save tests");
+    sq_fresh(&sq_st.pat[0],4); sq_st.pat[0].hit[0][0]=1; sq_save_write();
+    drk.a[0]=0; drk_flush();
+    sim_on=1; cu.scr=SCR_HOME; cf_post(CFE_SEQ,1,0,0); flash_run_ms(20,0);
+    CHECK(sqp.on,"a loop is playing during background save tests");
     sq_st.pat[0].hit[0][0]=2; sq_dirty=1;
     sq_changed_ms=fm1_ms-CF_SET_QUIET_MS; sq_retry_ms=0; cu.now=fm1_ms;
     uint32_t start=fm1_ms, before=fnor.programs;
@@ -126,25 +126,25 @@ static void background_records(void)
     CHECK(fnor.programs>before && !sq_dirty, "background pattern commits and clears only saved hashes");
     unsigned pattern_ms=fm1_ms-start;
 
-    dmr.kit[0]=1; dm_seen=dm_check();
-    dm_changed_ms=fm1_ms-CF_SET_QUICK_MS; dm_retry_ms=0;
-    start=fm1_ms; dm_poll_store(fm1_ms); record_service(start);
-    CHECK(st_async_busy() && st_async.obj==OBJ_CFLOOP, "rhythm change queues a background job while sounding");
-    uint32_t rhythm_hash=dm_seen;
+    drk.a[0]=1; drk_seen=drk_sum(&drk);
+    drk_changed_ms=fm1_ms-CF_SET_QUICK_MS; drk_retry_ms=0;
+    start=fm1_ms; drk_poll(fm1_ms); record_service(start);
+    CHECK(st_async_busy() && st_async.obj==OBJ_CFLOOP, "a change of the drone's queues a background job while sounding");
+    uint32_t drone_hash=drk_seen;
     drive_job();
-    CHECK(dm_saved==rhythm_hash, "rhythm completion marks its immutable snapshot saved");
-    unsigned rhythm_ms=fm1_ms-start;
+    CHECK(drk_saved==drone_hash, "the drone's completion marks its immutable snapshot saved");
+    unsigned drone_ms=fm1_ms-start;
 
     /* Reconstruct the persisted state with the same loaders as boot; no
      * cached async record or old in-RAM value may satisfy these assertions. */
     sim_on=0; memset(&st_async,0,sizeof st_async); memset(st_blank,0,sizeof st_blank);
     sq_dirty=0; memset(&sq_st,0,sizeof sq_st); sq_load();
-    memset(&dmr,0,sizeof dmr); dm_load();
+    memset(&drk,0,sizeof drk); drk_load();
     CHECK(sq_st.pat[0].hit[0][0]==2 && !sq_dirty, "pattern loader after reboot returns the saved edit");
-    CHECK(dmr.kit[0]==1 && dm_saved==rhythm_hash, "rhythm loader after reboot returns the saved change");
+    CHECK(drk.a[0]==1 && drk_saved==drone_hash, "the drone's loader after reboot returns the saved change");
     sim_on=1;
-    printf("BACKGROUND pattern_ms=%u rhythm_ms=%u service_max_ms=%u physical_timing=false\n",
-           pattern_ms,rhythm_ms,service_max_ms);
+    printf("BACKGROUND pattern_ms=%u drone_ms=%u service_max_ms=%u physical_timing=false\n",
+           pattern_ms,drone_ms,service_max_ms);
 }
 
 static void background_snapshot_edits(void)
@@ -169,23 +169,23 @@ static void background_snapshot_edits(void)
     cu.now=fm1_ms; sq_save_poll(); drive_job(); cu.now=fm1_ms; sq_save_poll();
     CHECK(!sq_dirty,"following background job saves the edit received during writing");
 
-    dmr.kit[0]=2; dm_seen=dm_check(); dm_changed_ms=fm1_ms-CF_SET_QUICK_MS; dm_retry_ms=0;
-    start=fm1_ms; dm_poll_store(fm1_ms); record_service(start);
-    dm_rec_t rhythm=*(const dm_rec_t *)st_async.source;
-    dmr.kit[0]=3;
+    drk.a[0]=2; drk_seen=drk_sum(&drk); drk_changed_ms=fm1_ms-CF_SET_QUICK_MS; drk_retry_ms=0;
+    start=fm1_ms; drk_poll(fm1_ms); record_service(start);
+    drk_rec_t drone=*(const drk_rec_t *)st_async.source;
+    drk.a[0]=3;
     start=fm1_ms;
     while(st_async_busy() && fm1_ms-start<20000u) {
         uint32_t iteration=fm1_ms;
         advance_us(100); cf_flash_input(); st_async_poll(); record_service(iteration);
     }
-    dm_rec_t got;
-    CHECK(!st_async_busy() && dm_saved==rhythm.check && dm_saved!=dm_check(),"rhythm edit during save remains dirty");
-    CHECK(st_load(OBJ_CFLOOP,&got,sizeof got)==sizeof got && !memcmp(&got,&rhythm,sizeof got),
-          "rhythm background job persists the immutable snapshot");
-    dm_seen=dm_check(); dm_changed_ms=fm1_ms-CF_SET_QUICK_MS; dm_retry_ms=0;
-    dm_poll_store(fm1_ms); drive_job();
-    sim_on=0; sq_dirty=0; memset(st_blank,0,sizeof st_blank); sq_load(); dm_load();
-    CHECK(sq_st.pat[0].hit[0][0]==4 && dmr.kit[0]==3,"reboot loads both edits received during background saves");
+    drk_rec_t got;
+    CHECK(!st_async_busy() && drk_saved==drone.check && drk_saved!=drk_sum(&drk),"the drone's edit during save remains dirty");
+    CHECK(st_load(OBJ_CFLOOP,&got,sizeof got)==sizeof got && !memcmp(&got,&drone,sizeof got),
+          "the drone's background job persists the immutable snapshot");
+    drk_seen=drk_sum(&drk); drk_changed_ms=fm1_ms-CF_SET_QUICK_MS; drk_retry_ms=0;
+    drk_poll(fm1_ms); drive_job();
+    sim_on=0; sq_dirty=0; memset(st_blank,0,sizeof st_blank); sq_load(); drk_load();
+    CHECK(sq_st.pat[0].hit[0][0]==4 && drk.a[0]==3,"reboot loads both edits received during background saves");
     sim_on=1;
 }
 
@@ -197,7 +197,7 @@ static void background_power_cuts(unsigned chip)
     static uint8_t old_flash[sizeof emu_flash];
     st_async_drain(); sim_on=0;
     sq_st.pat[0].hit[0][0]=2; sq_save_write();
-    dmr.kit[0]=1; dm_flush(); cs.bpm=123; cf_settings_write(ST_WHOLE);
+    drk.a[0]=1; drk_flush(); cs.bpm=123; cf_settings_write(ST_WHOLE);
     cfps.r[0][0].own=0; cfps_saved=~cfps_check(); cfps_flush();
     trk[0].p[P_ATK]=31; cf_edited(0); cfk_build(0,&cfk_rec);
     CHECK(cfk_write(0,&cfk_rec,ST_ROLL)==0,"sound baseline committed before cuts");
@@ -209,15 +209,15 @@ static void background_power_cuts(unsigned chip)
         memcpy(emu_flash,old_flash,sizeof old_flash);
         memset(&st_async,0,sizeof st_async); memset(st_blank,0,sizeof st_blank);
         st_io_active=0; sim_irq_off=0; sim_nor_only=0;
-        sq_load(); dm_load(); cf_settings_load();
+        sq_load(); drk_load(); cf_settings_load();
         fnor_reset(emu_flash,chip,1); st_flash_identify(chip?0xB36014u:0x856014u); st_runtime=0;
-        cu.now=fm1_ms; sq_retry_ms=dm_retry_ms=cfs_retry_ms=0;
+        cu.now=fm1_ms; sq_retry_ms=drk_retry_ms=cfs_retry_ms=0;
         if (kind==0) {
             sq_st.pat[0].hit[0][0]=3; sq_dirty=1; sq_changed_ms=cu.now-CF_SET_QUIET_MS;
             sq_save_poll();
         } else if (kind==1) {
-            dmr.kit[0]=2; dm_seen=dm_check(); dm_changed_ms=cu.now-CF_SET_QUICK_MS;
-            dm_poll_store(cu.now);
+            drk.a[0]=2; drk_seen=drk_sum(&drk); drk_changed_ms=cu.now-CF_SET_QUICK_MS;
+            drk_poll(cu.now);
         } else if(kind==2) {
             cs.bpm=124; cf_settings_record();
             CHECK(cfs_background_put(CF_SET_OBJ,&cf_rec,sizeof cf_rec,ST_ROLL)==0,"settings power-cut job queued");
@@ -242,10 +242,10 @@ static void background_power_cuts(unsigned chip)
         sim_nor_only=0; sim_irq_off=0; st_io_active=0;
         memset(&st_async,0,sizeof st_async); memset(st_blank,0,sizeof st_blank);
         fnor_reset(emu_flash,chip,1); st_flash_identify(chip?0xB36014u:0x856014u);
-        memset(&sq_st,0,sizeof sq_st); sq_load(); memset(&dmr,0,sizeof dmr); dm_load();
+        memset(&sq_st,0,sizeof sq_st); sq_load(); memset(&drk,0,sizeof drk); drk_load();
         CHECK(cf_settings_load() && cs.bpm==123,"power cut preserves previous settings copy");
         CHECK(sq_st.pat[0].hit[0][0]==2,"power cut preserves previous pattern copy");
-        CHECK(dmr.kit[0]==1,"power cut preserves previous rhythm copy");
+        CHECK(drk.a[0]==1,"power cut preserves previous copy of the drone's");
         cfps_rec_t sounds; cfk_rec_t tweak;
         CHECK(st_load(OBJ_CFPSND,&sounds,sizeof sounds)==sizeof sounds && !memcmp(&sounds,&old_sounds,sizeof sounds),
               "power cut preserves previous pattern sounds copy");

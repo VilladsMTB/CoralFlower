@@ -234,7 +234,7 @@ int CF_USB_HOST_TEST_MAIN(int argc, char **argv)
             fm1_ms++;
         } else active_host_set(CF_USB_KEYBOARD);
         /* A pattern, drums and clock keep playing throughout enumeration. */
-        sqp.on = dmp.on = cfm.running = 1;
+        sqp.on = cfm.running = 1;
         active_step();
         assert(uh.on && !uh.run);
         uint32_t presses = 0, turns = 0;
@@ -249,11 +249,11 @@ int CF_USB_HOST_TEST_MAIN(int argc, char **argv)
             assert(!active_host_abort());
             active_step();
             assert(host_enc[panel.enc[EN_K1]] == ((k & 1u) ? 1 : -1));
-            assert(sqp.on && dmp.on && cfm.running);
+            assert(sqp.on && cfm.running);
             presses += host_pressed != 0;
             turns += panel_enc(EN_K1) != 0;
         }
-        assert(uh.run && presses && turns && sqp.t && dmp.t);
+        assert(uh.run && presses && turns && sqp.t);
         assert(!strcmp(active_host_status(), "Keyboard connected"));
         active_host_set(CF_USB_COMPUTER); active_step();
         assert(!uh.run && !uh.on && active_host_abort());

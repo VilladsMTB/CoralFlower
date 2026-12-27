@@ -85,7 +85,7 @@ int main(int argc,char **argv) {
     unsigned writes=emu_flash_writes;
     web_enc(EMU_E_K2,1);pump(10200);
     CHECK(cs.arp.mode==1&&cfp_cfg.arp.mode==1,"MODE change is selected and applied");
-    CHECK(emu_flash_writes>writes&&cfs_saved==cfs_fnv(&cs,sizeof cs),"actual settings autosave completed");
+    CHECK(emu_flash_writes>writes&&cfs_saved==cfs_snapshot(),"actual settings autosave completed");
     CHECK(cfa_k.n>=3&&cfa_k.steps>30,"held ARP continues after autosave (default 100 BPM eighth notes)");
     fseek(wav,0,SEEK_SET);header(frames);fclose(wav);wav=NULL;
 #if CF_EVENT_DIAG

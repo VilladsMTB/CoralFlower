@@ -220,16 +220,24 @@ static void undo_or_redo(void)
     web_step(200);
 }
 
+/* LOOP's Drums, with a ready rhythm in them */
 static void open_rhythm_page(void)
 {
     { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     tap_button(EMU_B_SEQ);
-    turn_knob(EMU_E_SELECT, 1);
-    tap_button(EMU_B_SEQ);
-    CHECK(cu.scr == SCR_DRUM, "rhythm page opened");
+    turn_knob(EMU_E_ALGO, 3);
+    turn_knob(EMU_E_K2, 1);
+    CHECK(cu.scr == SCR_SEQ && sq_drums(sq_cur()), "a ready rhythm in the loop's Drums");
 }
 
-static void check_rhythm_copy(unsigned target, int cancel_button)
+static void copy_to(int steps)                   /* LOOP: OCT+ held, SELECT turned, let go */
+{
+    hold_button(EMU_B_OCTUP, 1);
+    turn_knob(EMU_E_SELECT, steps);
+    hold_button(EMU_B_OCTUP, 0);
+    web_step(800);
+}
+static void check_loop_copy(unsigned target)
 {
     sq_pat_t before[SQ_NPAT], copied;
     tap_button(EMU_B_SEQ);
@@ -238,42 +246,32 @@ static void check_rhythm_copy(unsigned target, int cancel_button)
     tap_key(7);                                  /* C4 */
     web_step(800);
     CHECK(sq_st.pat[0].nev == 1, "A contains the chord played in its editor");
-    tap_button(EMU_B_SAVE);
-    hold_button(EMU_B_OCTUP, 1);
-    turn_knob(EMU_E_SELECT, 1);
-    hold_button(EMU_B_OCTUP, 0);
-    web_step(800);
+    { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
+    tap_button(EMU_B_SEQ);
+    copy_to(1);
     CHECK(squ.pat == 1 && sq_st.pat[1].nev == 1, "A copied to B, B selected");
-    memcpy(before, sq_st.pat, sizeof before);
-
     open_rhythm_page();
-    hold_button(EMU_B_OCTUP, 1);
-    turn_knob(EMU_E_SELECT, (int)target + 1);
-    CHECK(dmc.on && dmc.tgt == target, "rhythm copy chose the requested target");
-    if (cancel_button >= 0)
-        tap_button((unsigned)cancel_button);
-    hold_button(EMU_B_OCTUP, 0);
     web_step(800);
-    if (cancel_button >= 0) {
-        CHECK(!memcmp(before, sq_st.pat, sizeof before), "cancelled copy preserves every pattern");
-        undo_or_redo();
-        CHECK(!sq_has(1) && !memcmp(&before[0], &sq_st.pat[0], sizeof before[0]),
-              "cancelled copy preserves the preceding A-to-B undo action");
+    memcpy(before, sq_st.pat, sizeof before);
+    CHECK(squ.pat == 1 && sq_drums(&before[1]) && !sq_drums(&before[0]), "the rhythm is B's alone");
+
+    copy_to((int)target - 1);
+    CHECK(squ.pat == target, "the copy is shown");
+    if (target == 1) {
+        CHECK(!memcmp(before, sq_st.pat, sizeof before), "a loop copied to itself: nothing changes");
         return;
     }
-
-    CHECK(sq_drums(&sq_st.pat[target]), "rhythm copied into the target");
-    CHECK(sq_st.pat[target].nev == before[target].nev &&
-          !memcmp(sq_st.pat[target].ev, before[target].ev, before[target].nev * sizeof before[target].ev[0]),
-          "rhythm copy preserves the target's notes");
+    CHECK(sq_drums(&sq_st.pat[target]) && sq_st.pat[target].nev == before[1].nev &&
+          !memcmp(sq_st.pat[target].hit, before[1].hit, sizeof before[1].hit) &&
+          !memcmp(sq_st.pat[target].ev, before[1].ev, before[1].nev * sizeof before[1].ev[0]), "notes and drums came along");
     for (unsigned i = 0; i < SQ_NPAT; i++)
         if (i != target)
             CHECK(!memcmp(&before[i], &sq_st.pat[i], sizeof before[i]), "copy preserves other patterns");
     copied = sq_st.pat[target];
     undo_or_redo();
-    CHECK(!memcmp(before, sq_st.pat, sizeof before), "undo restores every pattern to before the rhythm copy");
+    CHECK(!memcmp(before, sq_st.pat, sizeof before), "undo restores every pattern to before the copy");
     undo_or_redo();
-    CHECK(!memcmp(&copied, &sq_st.pat[target], sizeof copied), "redo restores the copied rhythm exactly");
+    CHECK(!memcmp(&copied, &sq_st.pat[target], sizeof copied), "redo restores the copy exactly");
     for (unsigned i = 0; i < SQ_NPAT; i++)
         if (i != target)
             CHECK(!memcmp(&before[i], &sq_st.pat[i], sizeof before[i]), "undo/redo preserves other patterns");
@@ -476,11 +474,9 @@ int main(int argc, char **argv)
     if (migration) check_migration();
     else if (str_eq(argv[1], "ten-patterns")) check_ten_patterns();
     else if (str_eq(argv[1], "background-save")) check_background_gesture();
-    else if (str_eq(argv[1], "copy-other")) check_rhythm_copy(0, -1);
-    else if (str_eq(argv[1], "copy-same")) check_rhythm_copy(1, -1);
-    else if (str_eq(argv[1], "copy-empty")) check_rhythm_copy(2, -1);
-    else if (str_eq(argv[1], "copy-cancel-play")) check_rhythm_copy(0, EMU_B_PLAY);
-    else if (str_eq(argv[1], "copy-cancel-rec")) check_rhythm_copy(0, EMU_B_REC);
+    else if (str_eq(argv[1], "copy-other")) check_loop_copy(0);
+    else if (str_eq(argv[1], "copy-same")) check_loop_copy(1);
+    else if (str_eq(argv[1], "copy-empty")) check_loop_copy(2);
     else if (str_eq(argv[1], "sel-bars")) check_clear_cue(CHANGE_BARS);
     else if (str_eq(argv[1], "sel-position")) check_clear_cue(CHANGE_POSITION);
     else if (str_eq(argv[1], "sel-drum")) check_clear_cue(CHANGE_DRUM);

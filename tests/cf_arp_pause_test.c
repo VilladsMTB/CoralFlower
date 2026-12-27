@@ -47,9 +47,9 @@ static void pump(unsigned ms) {
 }
 static void tap(unsigned b){web_buttons(1u<<b);pump(40);web_buttons(0);pump(40);}
 static void clocks(unsigned bpm){clock_bpm=bpm;clock_origin=web_ms();clock_pulse=0;}
-static void stopped(unsigned t,unsigned d,unsigned g) {
-    CHECK(!sqp.on&&!dmp.on&&!cfm.running,"manual ARP does not start transport");
-    CHECK(sqp.t==t&&dmp.t==d&&cf_grid.g24==g,"manual ARP does not move stored transport or global grid");
+static void stopped(unsigned t,unsigned g) {
+    CHECK(!sqp.on&&!cfm.running,"manual ARP does not start transport");
+    CHECK(sqp.t==t&&cf_grid.g24==g,"manual ARP does not move stored transport or global grid");
     CHECK(!cfa_sq[0].cur&&!cfa_sq[1].cur,"stored track arps stay stopped");
 }
 static void progress(unsigned ms,unsigned lo,unsigned hi,const char *label) {
@@ -95,22 +95,22 @@ int main(int argc,char **argv) {
     tap(EMU_B_SEQ);tap(EMU_B_SEQ);tap(EMU_B_EDIT);
     web_keys(1u<<7);pump(40);web_keys(0);pump(100);
     CHECK(sq_st.pat[0].nev==1,"panel creates a stored pattern to guard against free-run");
-    { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }tap(EMU_B_GLO);web_enc(EMU_E_SELECT,1);pump(40);web_enc(EMU_E_K2,1);pump(40);
+    { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }tap(EMU_B_GLO);web_enc(EMU_E_SELECT,GLO_MIDI);pump(40);web_enc(EMU_E_K2,1);pump(40);
     CHECK(cs.clock_in==1&&cfp_cfg.clock_in,"GLO MIDI CLOCK In selected by the actual panel controls");
     { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }tap(EMU_B_ARP);web_enc(EMU_E_K1,1);pump(40);
     cs.bpm=120;cs.arp.rate=6;cs.arp.gate=50;cs.arp.swing=50;cs.bass_on=0;cs.midi_out=1;
     cf_send_config();cf_send_metro();pump(40);{ if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }
     CHECK(cfa_k.on&&!cfm.running,"live ARP on while transport stopped");
-    unsigned t=sqp.t,d=dmp.t,g=cf_grid.g24;
+    unsigned t=sqp.t,g=cf_grid.g24;
     wav=fopen(argv[2],"wb");if(!wav)return 3;header(0);
     web_keys(1u<<7);pump(40);CHECK(cfa_k.n>0,"manual chord reaches live ARP");
-    progress(1100,8,10,"initial no clock uses local120");stopped(t,d,g);
+    progress(1100,8,10,"initial no clock uses local120");stopped(t,g);
     web_keys(0);pump(500);CHECK(!cfa_k.n&&!cfa_k.cur,"release stops unlatched ARP");
     cancel_before_clock(0xfa,0);cancel_before_clock(0xfb,0);cancel_before_clock(0xfa,1);
     clocks(90);pump(1200);rt(0xfc);pump(4);
     CHECK(cfa_bpm()==90,"idle F8 establishes DAW tempo");
-    web_keys(1u<<7);pump(40);progress(1400,8,9,"Stop with F8 uses90");stopped(t,d,g);
-    clock_bpm=0;progress(1400,8,9,"Stop without F8 retains90");stopped(t,d,g);
+    web_keys(1u<<7);pump(40);progress(1400,8,9,"Stop with F8 uses90");stopped(t,g);
+    clock_bpm=0;progress(1400,8,9,"Stop without F8 retains90");stopped(t,g);
     CHECK(!cfx_in.active,"clock timeout was exercised");
     /* The physical HOLD button, separately from ARP LATCH. */
     unsigned hold_key=27;
@@ -126,7 +126,7 @@ int main(int argc,char **argv) {
     cs.arp.latch=0;cf_send_config();pump(500);CHECK(!cfa_k.n&&!cfa_k.cur,"LATCH off releases notes");
     web_keys(1u<<7);pump(40);resume(0xfa);progress(700,4,5,"manual chord continues after Stop");
     resume(0xfb);web_keys(0);pump(500);
-    CHECK(!cfa_k.n&&!cfa_k.cur&&!sqp.on&&!sqp.n&&!dmp.on,"Stop plus key release clears live and stored voices");
+    CHECK(!cfa_k.n&&!cfa_k.cur&&!sqp.on&&!sqp.n,"Stop plus key release clears live and stored voices");
     /* Roots input is a manual player too, not direct synth-bypass input. */
     cs.notes_in=CF_NI_ROOTS;cf_send_config();pump(40);
     CHECK(web_midi_in(9u|0x90u<<8|60u<<16|100u<<24),"manual USB MIDI root accepted");pump(40);

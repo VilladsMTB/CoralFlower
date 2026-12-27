@@ -162,21 +162,26 @@ static void locate(void) {
     rt(0xfa); drain(); clock_at(web_ms()+10);
     CHECK(sqp.slot==0 && sqp.t==0, "Start overrides previous SPP and resets to beginning");
 }
+/* a ready rhythm in the loop's Drums, chosen on the panel, and nothing playing yet */
+static void drums(void) {
+    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ); web_enc(EMU_E_ALGO,3); web_step(40); web_enc(EMU_E_K2,1); web_step(40);
+    CHECK(cu.scr==SCR_SEQ && sq_drums(sq_cur()), "a rhythm chosen through the panel");
+    if (sqp.on) { rt(0xfc); drain(); }
+}
 static void rhythm(void) {
-    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
-    CHECK(cu.scr==SCR_DRUM, "rhythm page selected through panel");
+    drums();
     rt(0xfa); drain();
-    CHECK(dmp.on && dmp.t==0, "Start arms selected rhythm");
+    CHECK(sqp.on && sqp.t==0, "Start arms the selected rhythm");
     clock_at(web_ms()+10);
     CHECK(sqp.lane_t[0]==cfm.beat_ms, "rhythm downbeat matches metronome");
     unsigned start=web_ms();
     for(unsigned p=1;p<=48;p++) clock_at(start+(p*500+12)/24);
-    CHECK(dmp.t==192, "rhythm uses shared 96-PPQN clock");
-    rt(0xfc); drain(); unsigned pos=dmp.t;
-    CHECK(!dmp.on && !sqp.doff, "Stop ends rhythm and sends drum note-offs");
-    clock_at(web_ms()+100); CHECK(dmp.t==pos, "stopped rhythm does not advance");
+    CHECK(sqp.t==192, "rhythm uses shared 96-PPQN clock");
+    rt(0xfc); drain(); unsigned pos=sqp.t;
+    CHECK(!sqp.on && !sqp.doff, "Stop ends rhythm and sends drum note-offs");
+    clock_at(web_ms()+100); CHECK(sqp.t==pos, "stopped rhythm does not advance");
     rt(0xfb); drain(); clock_at(web_ms()+10);
-    CHECK(dmp.on && dmp.t>=pos && dmp.t<=pos+4, "Continue resumes rhythm");
+    CHECK(sqp.on && sqp.t>=pos && sqp.t<=pos+4, "Continue resumes rhythm");
 }
 static void recovery(void) {
     setup(); rt(0xfa); drain();
@@ -225,7 +230,7 @@ static void arpeggio(void) {
     rt(0xfc); drain(); unsigned index=cfa_k.idx;
     for(unsigned p=0;p<24;p++) clock_at(web_ms()+28);
     CHECK(cfa_k.idx>=index+3 && cfa_k.idx<=index+5, "live arp remains playable on external Stop");
-    CHECK(!sqp.on&&!dmp.on&&!cfm.running, "live arp does not restart stored transport");
+    CHECK(!sqp.on&&!cfm.running, "live arp does not restart stored transport");
     web_keys(0); web_step(20);
 }
 static void output_clock(void) {
@@ -290,33 +295,16 @@ static void switch_without_source(void) {
     CHECK(!sqp.n,"In without clocks releases previously playing notes after 300ms");
 }
 
-static void rhythm_to_recording(void) {
-    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
-    rt(0xfa); drain();
-    unsigned start=web_ms()+10;
-    clock_at(start);
-    cf_post(CFE_DRUM,3,0,SQ_CHORDS); web_step(3);
-    CHECK(dmp.rin,"recording transfer armed");
-    for(unsigned p=1;p<=96;p++) clock_at(start+(p*500+12)/24);
-    printf("TRANSFER atbar sq_on=%u drum_on=%u note_count=%u t=%u wait=%u beat_ms=%u now=%u\n",
-           sqp.on,dmp.on,sqp.n,sqp.t,cfx_in.wait,cfm.beat_ms,cf_now_ms);
-    CHECK(sqp.on && !dmp.on,"sequence takes over at bar boundary");
-    CHECK(sqp.n && !cfx_in.wait,"sequence downbeat plays at rhythm-to-sequence bar boundary");
-    clock_at(start+(97*500+12)/24);
-    printf("TRANSFER nextclock note_count=%u t=%u wait=%u beat_ms=%u now=%u\n",
-           sqp.n,sqp.t,cfx_in.wait,cfm.beat_ms,cf_now_ms);
-}
-
 static void lost_rhythm_start(void) {
-    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ); web_enc(EMU_E_SELECT,1); web_step(40); tap(EMU_B_SEQ);
+    drums();
     rt(0xfa); drain(); unsigned start=web_ms()+10;
     for(unsigned p=0;p<=10;p++) clock_at(start+(p*500+12)/24);
     web_step(500);
     rt(0xfa); drain();
-    printf("RHYTHM RESTART beforeclock t=%u sub=%u wait=%u lost=%u\n",dmp.t,cfx_in.sub,cfx_in.wait,cfx_in.lost);
+    printf("RHYTHM RESTART beforeclock t=%u sub=%u wait=%u lost=%u\n",sqp.t,cfx_in.sub,cfx_in.wait,cfx_in.lost);
     clock_at(web_ms()+10);
-    printf("RHYTHM RESTART firstclock t=%u sub=%u wait=%u\n",dmp.t,cfx_in.sub,cfx_in.wait);
-    CHECK(dmp.t==0,"Start after clock loss restarts rhythm on the next F8");
+    printf("RHYTHM RESTART firstclock t=%u sub=%u wait=%u\n",sqp.t,cfx_in.sub,cfx_in.wait);
+    CHECK(sqp.t==0,"Start after clock loss restarts rhythm on the next F8");
 }
 int main(int argc, char **argv) {
     if (argc<2) return 2;
@@ -331,7 +319,6 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1],"out")) output_clock();
     else if (!strcmp(argv[1],"count-in")) count_in();
     else if (!strcmp(argv[1],"switch")) switch_without_source();
-    else if (!strcmp(argv[1],"transfer")) rhythm_to_recording();
     else if (!strcmp(argv[1],"restart")) lost_rhythm_start();
     else return 2;
     printf("clock %s: %u checks, %u failures\n",argv[1],checks,failures);

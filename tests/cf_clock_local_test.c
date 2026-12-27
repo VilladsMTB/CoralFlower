@@ -49,7 +49,7 @@ static void pump(unsigned ms) {
 static void tap(unsigned b) { web_buttons(1u<<b); pump(40); web_buttons(0); pump(40); }
 static void turn(unsigned e,int delta) { web_enc(e,delta); pump(40); }
 static void clocks(unsigned bpm) { clock_bpm=bpm; clock_origin=web_ms(); clock_pulse=0; }
-static unsigned position(void) { return dmp.nbar*sqp_bar_ticks()+dmp.t; }
+static unsigned position(void) { return sqp.nbar*sqp_bar_ticks()+sqp.t; }
 static void playing(unsigned ms,unsigned bpm,const char *label) {
     unsigned t=position(), on=drum_ons, f=frames; double e=energy;
     pump(ms);
@@ -57,7 +57,7 @@ static void playing(unsigned ms,unsigned bpm,const char *label) {
     double rms=sqrt((energy-e)/(2.0*(frames-f)));
     printf("LOCAL CLOCK %s: ticks=%u expected=%u drum_ons=%u rms=%.3f bpm=%u active=%u wait=%u\n",
            label,ticks,expected,drum_ons-on,rms,cfm.bpm,cfx_in.active,cfx_in.wait);
-    CHECK(dmp.on&&cfm.running,"rhythm transport is running");
+    CHECK(sqp.on&&cfm.running,"rhythm transport is running");
     CHECK(abs((int)ticks-(int)expected)<=2,"drum position advances at the requested tempo");
     CHECK(drum_ons>on+2,"multiple drum notes actually reach MIDI output");
     CHECK(rms>10,"drums actually reach rendered PCM without a held chord or metronome");
@@ -65,7 +65,7 @@ static void playing(unsigned ms,unsigned bpm,const char *label) {
 static void stopped(unsigned ms,const char *label) {
     unsigned t=position(), on=drum_ons; pump(ms);
     printf("LOCAL CLOCK %s: position=%u drum_ons=%u\n",label,position(),drum_ons-on);
-    CHECK(!dmp.on&&!sqp.on&&!cfm.running,"external/local Stop leaves stored transport stopped");
+    CHECK(!sqp.on&&!cfm.running,"external/local Stop leaves stored transport stopped");
     CHECK(position()==t&&drum_ons==on,"stopped transport emits no new drum notes or ticks");
 }
 static void live_arp(unsigned ms,const char *label) {
@@ -86,18 +86,18 @@ static void manual_continue(int idle_clock) {
      * returned F8 arrives while stopped. Observe a real drum downbeat and the
      * metronome's independently generated beat timestamp after Continue. */
     pump(400); tempo(120); tap(EMU_B_PLAY); pump(173); tap(EMU_B_PLAY);
-    unsigned t=position(), bar=dmp.nbar;
+    unsigned t=position(), bar=sqp.nbar;
     CHECK(t%96>8&&t%96<88,"manual Stop happened inside a beat, not at a passing-by-chance downbeat");
     if (idle_clock) { rt(0xf8); pump(3); }
     rt(0xfb); pump(30);
     CHECK(position()==t,"Continue preserves local stopped position until F8");
     unsigned start=web_ms();
-    for (unsigned p=0;p<120&&dmp.nbar==bar;p++) {
+    for (unsigned p=0;p<120&&sqp.nbar==bar;p++) {
         unsigned at=start+(p*500+12)/24;
         if (web_ms()<at) pump(at-web_ms());
         rt(0xf8); pump(3);
     }
-    CHECK(dmp.nbar==bar+1,"continued rhythm reached the next bar within the bounded pulse count");
+    CHECK(sqp.nbar==bar+1,"continued rhythm reached the next bar within the bounded pulse count");
     printf("LOCAL CONTINUE idle_f8=%d stopped_tick=%u drum_downbeat_ms=%u metro_beat_ms=%u\n",
            idle_clock,t,sqp.lane_t[0],cfm.beat_ms);
     CHECK(sqp.lane_t[0]==cfm.beat_ms,"drum downbeat and metronome stay in phase after manual Stop/Continue");
@@ -112,12 +112,13 @@ int main(int argc,char **argv) {
     if (argc<3) return 2;
     if (!strcmp(argv[1],"seed")) {
         web_boot(); pump(2000);
-        tap(EMU_B_GLO); turn(EMU_E_SELECT,1); turn(EMU_E_K1,1); turn(EMU_E_K2,1);
+        tap(EMU_B_GLO); turn(EMU_E_SELECT,GLO_MIDI); turn(EMU_E_K1,1); turn(EMU_E_K2,1);
         CHECK(cs.clock_in==1&&cfp_cfg.clock_in&&cs.midi_out,"panel selects CLOCK In and MIDI Out");
-        { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tempo(120); tap(EMU_B_SEQ); turn(EMU_E_SELECT,1); tap(EMU_B_SEQ);
-        CHECK(cu.scr==SCR_DRUM,"panel selects rhythm page");
-        { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } pump(1800);
-        CHECK(cfs_saved==cfs_fnv(&cs,sizeof cs),"normal autosave completed");
+        { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tempo(120); tap(EMU_B_SEQ); turn(EMU_E_ALGO,3); turn(EMU_E_K2,1);
+        CHECK(cu.scr==SCR_SEQ&&sq_drums(sq_cur()),"panel selects a rhythm for the loop's Drums");
+        if (sqp.on) tap(EMU_B_PLAY);
+        { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } pump(5000);
+        CHECK(cfs_saved==cfs_snapshot(),"normal autosave completed");
         FILE *f=fopen(argv[2],"wb"); if (!f) return 3;
         CHECK(fwrite(web_flash(),1,WEB_FLASH_SIZE,f)==WEB_FLASH_SIZE,"full saved flash written"); fclose(f);
         return finish("seed",0);
@@ -128,7 +129,7 @@ int main(int argc,char **argv) {
     web_flash_stage_len(WEB_FLASH_SIZE); web_boot(); pump(2200);
     CHECK(cs.clock_in==1&&cfp_cfg.clock_in&&!cfx_in.seen&&!cfx_in.active,"cold boot restores In without receiving any MIDI");
     CHECK(!cfm.running&&!cfm.on,"boot does not start transport or metronome");
-    CHECK((cft_target&3)==2,"HOME PLAY restores the last rhythm target");
+    CHECK((cft_target&3)==1,"HOME PLAY restores the last loop");
     unsigned preset=(unsigned)atoi(argv[3]);
     turn(EMU_E_PRESETS,(int)preset-(int)cf_snd_pos(0));
     CHECK(cf_snd_pos(0)==preset,"actual requested preset selected, independent of boot default");
@@ -152,9 +153,9 @@ int main(int argc,char **argv) {
     tap(EMU_B_PLAY); playing(2100,90,"explicit PLAY after disconnect");
     tempo(60); playing(3100,60,"manual TEMPO overrides stale external 90");
     rt(0xfa); pump(4); before=position(); on=drum_ons; pump(100);
-    CHECK(dmp.on&&before==0&&position()==before&&drum_ons==on,"external Start re-arms local playback at zero until F8");
+    CHECK(sqp.on&&before==0&&position()==before&&drum_ons==on,"external Start re-arms local playback at zero until F8");
     rt(0xf8); pump(3);
-    CHECK(dmp.t<=1&&drum_ons>on,"first F8 sounds the Start downbeat");
+    CHECK(sqp.t<=1&&drum_ons>on,"first F8 sounds the Start downbeat");
     clocks(90); pump(1300); rt(0xfc); pump(4);
     stopped(600,"DAW Stop with continuing F8");
     tap(EMU_B_ARP); turn(EMU_E_SELECT,-(int)cu.page[SCR_ARP]); turn(EMU_E_K1,1); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }
@@ -166,14 +167,14 @@ int main(int argc,char **argv) {
     web_keys(0); pump(600);
     CHECK(!cfa_k.n&&!cfa_k.cur,"key release stops live ARP");
     before=position(); rt(0xfb); pump(100);
-    CHECK(dmp.on&&position()==before,"Continue waits at the stopped position");
+    CHECK(sqp.on&&position()==before,"Continue waits at the stopped position");
     rt(0xf8); pump(3);
     CHECK(position()>=before&&position()<=before+4,"Continue's first F8 resumes, never restarts the rhythm");
     clocks(90); pump(1000); rt(0xfc); pump(4); stopped(400,"returned external Stop");
     clocks(0); pump(400); rt(0xfa); pump(100);
     CHECK(position()==0&&cfx_in.wait,"Start with no F8 stays armed, despite the local fallback feature");
     pump(600); CHECK(position()==0,"armed DAW Start does not fall back automatically");
-    rt(0xf8); pump(3); CHECK(dmp.t<=1,"returned F8 starts the armed downbeat");
+    rt(0xf8); pump(3); CHECK(sqp.t<=1,"returned F8 starts the armed downbeat");
     rt(0xfc); pump(4); stopped(500,"final Stop");
     manual_continue(0); manual_continue(1);
     CHECK(cs.clock_in==1&&cfp_cfg.clock_in,"CLOCK In remains selected throughout");
