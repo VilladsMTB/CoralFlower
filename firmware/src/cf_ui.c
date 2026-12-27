@@ -2251,10 +2251,23 @@ static uint8_t cf_fl_quality(uint32_t mask, int single)
         return (mask & 1u << 6) && !(mask & 1u << 7) ? FL_Q_DIM : FL_Q_MINOR;
     return mask & 1u << 5 ? FL_Q_SUS4 : mask & 1u << 2 ? FL_Q_SUS2 : FL_Q_MAJOR;
 }
+/* where one looks at the plant from: every chord has its place on the circle of fifths round it, the key's own straight
+ * before it, the dominant's on the right, and one goes there with it; the DRONE rocks one to and fro, and lifts one as it
+ * breathes in. The landscape shows it: what is far off goes along (flora_bd.c), and the drone's rings lean */
+static void cf_look_from(uint32_t dt)
+{
+    static int32_t at;                           /* 1/16 */
+    int by = flo.chord.n && !(cx.garden & CG_STILL) ? (flo.chord.root + 12 - cs.chord.tonic % 12) * 7 % 12 : 0;
+    at = fl_approach(at, fl_fsin(by * 256 / 3) * 200 >> 10, dt, flo.chord.n ? 1500 : 4000);
+    flo.pan = (int16_t)(at * (510 - dru.show) / 8160 + (fl_fsin((int32_t)(dru.vt >> 6 & 0xFFFFFu) / 7) * 230 >> 14) * dru.show / 255);
+    flo.rise = (int16_t)((brt.lung - 128) * dru.v[DV_BREATH] / 60 * dru.show / 255);
+}
 static void cf_feed_plant(uint32_t dt)
 {
+    static int32_t lively;                       /* 0 .. 1000: every stroke raises it, in a few seconds it is gone */
     const cf_chord_out_t *o = &cf_sn.out;
     uint32_t i, lvl = 0, src, ser;
+    int struck = 0;
     flo.backdrop = cs.backdrop;
     flo.behind = cu.scr != SCR_HOME;
     if (cx.garden & CG_GOLDEN)
@@ -2289,6 +2302,7 @@ static void cf_feed_plant(uint32_t dt)
             c.quality = cf_fl_quality(cf_sn.sq_dmask, cf_sn.sq_dsingle);
             c.bass = (int8_t)(cf_sn.sq_bn ? cf_sn.sq_bass[cf_sn.sq_bn - 1] : -1);
             flora_set_chord(&flo, &c);
+            struck = strike;
             if (strike)                          /* (each chord the sequencer strikes sparkles, as the keys' onset) */
                 for (i = 0; i < c.n; i++)
                     flora_note_on(&flo, c.note[i], cs.vel);
@@ -2317,12 +2331,14 @@ static void cf_feed_plant(uint32_t dt)
     }
     if (cf_sn.onset != cu_last_onset) {
         cu_last_onset = cf_sn.onset;
+        struck = 1;
         if (!cf_sn.arp_on)                       /* (the arpeggiator: a pulse a note, below) */
             for (i = 0; i < cf_sn.n; i++)
                 flora_note_on(&flo, cf_sn.note[i], cs.vel);
     }
     if (cf_sn.arp_steps != cu_last_arp) {        /* each note the arpeggiator plays sparkles out of its branch */
         cu_last_arp = cf_sn.arp_steps;
+        struck |= cf_sn.arp_on;
         if (cf_sn.arp_on)
             flora_note_on(&flo, cf_sn.arp_note, cs.vel);
     }
@@ -2354,6 +2370,12 @@ static void cf_feed_plant(uint32_t dt)
         v = m >= 0 ? v + m * 260 : v / 16 * (CFX_FULL + 16 + m) / (CFX_FULL + 16) * 16;
         flora_set_level(&flo, (uint16_t)(v > 65535 ? 65535 : v));
     }
+    /* how big the flower gets: a chord every few seconds leaves it as it is, one a beat half opens it, a run all the way;
+     * and the drone, when much goes on in it. Behind words it stays small */
+    lively = struck ? lively + (1000 - lively) * cs.vel / 640 : fl_approach(lively, 0, dt, 3500);
+    flo.wild = (uint8_t)(cu.scr != SCR_HOME && cu.scr != SCR_DRONE ? 0 :
+                         clampi((lively - 330) * 5 / 8, dru.on ? clampi((drn_heat() - 56) * 5 / 3, 0, 255) : 0, 255));
+    cf_look_from(dt);
     flora_tick(&flo, dt);
 }
 

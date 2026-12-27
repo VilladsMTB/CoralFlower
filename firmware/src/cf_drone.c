@@ -6,11 +6,12 @@
  * then and sing over the harmony (WANDER, MELODY: single sparks, short phrases, a run through the chord), beat with the
  * tempo (PULSE), have a soft drum tuned to them (BEAT) and travel to other chords (JOURNEY), or go along with the ones
  * played on HOME (Follow). AUTO turns the knobs by itself, and gives them back. PRESETS turns through whole scenes, a
- * sound and a picture that belong together; SELECT turns the knobs' six pages; REC rolls the dice. It rings on under the
+ * sound and a picture that belong together; SELECT turns the knobs' pages; REC rolls the dice. It rings on under the
  * other screens, so there is something to play over; its own voices (cf_fx.c drn_mix) take none from the parts, and the
  * effects, with ALGORITHM's four, are on it as on the rest. The audio side only follows the pitches, levels and
  * brightnesses set here once a frame.
- * Its picture (LOOK, GARDEN) is cf_dronev.c's. Left alone it takes the whole screen (VIEW). Kept over a power-off, silent (drn_keep). Included by cf_ui.c. */
+ * Its picture (LOOK, GARDEN) is cf_dronev.c's. Left alone it takes the whole screen (VIEW). Kept over a power-off, silent
+ * (drn_keep). Included by cf_ui.c. */
 #define DRN_LOW 29                               /* the leftmost key's note, F1 */
 #define DRN_NHARM 12
 #define DRN_NSEEN 8                              /* sparks on the screen */
@@ -161,7 +162,7 @@ static void drn_wave(void)
 {
     int i, at = -1;
     for (i = 0; i < DRN_NWAVE; i++)
-        if (!dru.wv[i].on)
+        if (!dru.wv[i].on || dru.wt - dru.wv[i].t > 150000u)   /* (free, or long gone in a look without them) */
             at = i;
         else if (dru.wt - dru.wv[i].t < 8750u)
             return;
