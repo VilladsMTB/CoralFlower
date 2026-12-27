@@ -31,7 +31,8 @@ typedef uint16_t __attribute__((may_alias)) fb_pair_t;   /* .. two, from an even
 static uint16_t fb_lut[FB_PAL + FB_LIT] __attribute__((section(".ble_bss"), aligned(4)));   /* index -> RGB565, byte-
                                                   * swapped as the panel takes it */
 static uint32_t fb_hash[FB_TX * FB_TY] __attribute__((section(".pool")));
-static uint16_t fb_dma[2][FB_W * FB_TS] __attribute__((section(".pool"), aligned(4)));   /* (a whole row of tiles each) */
+#define FB_DMA (FB_W * FB_TS / 2)                 /* (half a row of tiles; a wider run of them goes out in two) */
+static uint16_t fb_dma[2][FB_DMA] __attribute__((section(".pool"), aligned(4)));
 static uint8_t fb_full = 1;                       /* resend every tile at the next present */
 static uint32_t fb_tiles_sent;                    /* diagnostics: tiles sent since power-on */
 static int16_t fb_cx0, fb_cy0, fb_cx1 = FB_W, fb_cy1 = FB_H;   /* the clip rectangle */
@@ -317,19 +318,21 @@ static void cf_present(void)
             }
         }
         for (tx = 0; dirty >> tx; tx++) {
-            int t0 = tx, w, r, i;
+            int t0 = tx, w, n, y, r, i;
             const uint8_t *s = row + tx * FB_TS;
-            uint16_t *d = fb_dma[which];
             if (!(dirty >> tx & 1u))
                 continue;
             while (dirty >> tx & 1u)             /* (up to the first tile that stays as it is) */
                 tx++;
             w = (tx - t0) * FB_TS;
-            for (r = 0; r < FB_TS; r++, s += FB_W - w)
-                for (i = 0; i < w; i++)
-                    *d++ = fb_lut[*s++];
-            lcd_blit((uint32_t)(t0 * FB_TS), (uint32_t)(ty * FB_TS), (uint32_t)w, FB_TS, fb_dma[which]);
-            which ^= 1;
+            n = w * FB_TS > FB_DMA ? FB_TS / 2 : FB_TS;
+            for (y = 0; y < FB_TS; y += n, which ^= 1) {
+                uint16_t *d = fb_dma[which];
+                for (r = 0; r < n; r++, s += FB_W - w)
+                    for (i = 0; i < w; i++)
+                        *d++ = fb_lut[*s++];
+                lcd_blit((uint32_t)(t0 * FB_TS), (uint32_t)(ty * FB_TS + y), (uint32_t)w, (uint32_t)n, fb_dma[which]);
+            }
 #if CF_EVENT_DIAG
             if (changed & (((1u << (tx - t0)) - 1u) << t0)) CFR_SUBMITTED();
 #endif
