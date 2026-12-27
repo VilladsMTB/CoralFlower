@@ -785,10 +785,10 @@ static double changed(void)                      /* how much of the screen is no
     memcpy(last, fb, sizeof last);
     return (double)n / (FB_W * FB_H);
 }
-static double flower_free(int low)               /* how much of the flower's head nothing is drawn over, 0 .. 1; low: its nearer half */
+static double flower_free(int low)               /* how much of the flower's head nothing is drawn over, 0 .. 1; low: of its stem under it */
 {
     int x, y, n = 0, all = 0, up = drf.cy - dru.hy;
-    for (y = dru.hy - (low ? 0 : 9); y < dru.hy + (low ? 9 : 0); y++)
+    for (y = dru.hy + (low ? 5 : -9); y < dru.hy + (low ? 25 : 0); y++)
         for (x = dru.hx - 11; x <= dru.hx + 11; x++) {
             if (y < 1 || y >= FLH - 3 || fl_px[y * FLW + x] == FL_BG)
                 continue;
@@ -824,9 +824,9 @@ static void drone_orbits(void)                   /* the flower in the middle, th
             shot(name);
         }
     }
-    printf("ORBITS: at least %.0f %% of the head's further half free, %.0f %% of the nearer one\n", back * 100.0, front * 100.0);
+    printf("ORBITS: at least %.0f %% of the head free, %.0f %% of the stem\n", back * 100.0, front * 100.0);
     CHECK(back > 0.97, "the further half of a ring is behind the flower");
-    CHECK(front < 0.97 && front > 0.3, "the nearer one before it");
+    CHECK(front < 0.95 && front > 0.3, "the nearer one before its stem");
     drone_out();
 }
 static void drone_breathes(void)                 /* BREATH, PACE and AIR: one breath for the sound, the rings and the flower */
@@ -1192,32 +1192,34 @@ static void drone_garden(void)                   /* the scenes' own garden over 
     drone_out();
 }
 /* the rings are one figure: as many petals as the lowest note gives, never one line over another however wild it gets, and
- * all of it goes round the flower: behind it, and before its stem */
+ * they lie round the flower as Saturn's do: behind it, more than one of them, and before its stem */
 static void drone_rosette(void)
 {
-    int i, j, k, a, x, y, gap = 9999, behind = 0, before = 0;
+    int i, j, k, a, x, y, gap = 9999, apart = 9999, out = 0, back = 0, behind[3] = {0}, before = 0;
     drone_in();
     for (i = 0; i < 40; i++) {
-        drn_ring_t g;
-        int up, hid = 0, over = 0;
+        int up, over = 0;
         web_step(i ? 260 : 4000);
-        g = drn_line(drs.r[1], drs.ph + drs.late);
         up = drf.cy - dru.hy;
-        for (a = 0; a < 1024; a++) {
-            uint8_t p, q;
-            drn_ring_xy(&g, a, drn_ring_r(&g, a * drs.lobes), &x, &y);
-            if (x < 1 || x >= FLW - 1 || y <= up || y >= up + FLH - 2)
-                continue;
-            p = fl_px[(y - up) * FLW + x];
-            q = fb[(drf.y0 + 2 * y) * FB_W + 2 * x];
-            hid += y < drf.mid && p != FL_BG && q == p;
-            over += y >= drf.mid && p != FL_BG && q != p;
+        for (k = 0; k < 3; k++) {
+            drn_ring_t g = drn_line(drs.r[k + 1], drs.ph + drs.late * (k + 1));
+            int hid = 0;
+            for (a = 0; a < 1024; a++) {
+                uint8_t p, q;
+                drn_ring_xy(a, drn_ring_r(&g, a * drs.lobes), &x, &y);
+                if (x < 1 || x >= FLW - 1 || y <= up || y >= up + FLH - 2)
+                    continue;
+                p = fl_px[(y - up) * FLW + x];
+                q = fb[(drf.y0 + 2 * y) * FB_W + 2 * x];
+                hid += y < drf.mid && p != FL_BG && q == p;
+                over += y >= drf.mid && p != FL_BG && q != p;
+            }
+            behind[k] += hid > 0;
         }
-        behind += hid > 0;
         before += over > 0;
     }
-    printf("RINGS: behind the flower in %d of 40 pictures, before its stem in %d\n", behind, before);
-    CHECK(behind > 34 && before > 34, "they go round the flower");
+    printf("RINGS: behind the flower in %d, %d and %d of 40 pictures, before its stem in %d\n", behind[0], behind[1], behind[2], before);
+    CHECK(behind[0] > 34 && behind[1] > 34 && before > 34, "they go round the flower");
     dru.v[DV_TONE] = 100;
     dru.v[DV_MOTION] = 100;
     for (i = 0; i < 4; i++) {
@@ -1233,13 +1235,26 @@ static void drone_rosette(void)
             web_step(60);
             for (a = 0; a < 1024; a += 16) {
                 int last = -1;
-                for (k = 0; k < 3 * DRN_N; k++) {
-                    drn_ring_t g = drn_line(drs.r[k / 3] + (drs.r[k / 3 + 1] - drs.r[k / 3]) * (k % 3 + 1) / 3, drs.ph + drs.late * (k + 1) / 3);
+                for (k = 0; k < 2 * DRN_N; k++) {
+                    drn_ring_t g = drn_line(drs.r[k / 2] + (drs.r[k / 2 + 1] - drs.r[k / 2]) * (k % 2 + 1) / 2, drs.ph + drs.late * (k + 1) / 2);
                     int r = drn_ring_r(&g, a);
-                    if (dru.lvl[k / 3] < 128)
+                    if (dru.lvl[k / 2] < 128)
                         continue;
                     gap = last >= 0 && r - last < gap ? r - last : gap;
                     last = r;
+                }
+                for (k = 0; k < DRN_NWAVE; k++) {   /* .. those on their way: over the next one out, or over the rim */
+                    drn_ring_t g, h;
+                    int m;
+                    if (drn_wave_at(k, &g) < 0)
+                        continue;
+                    out++;
+                    back += drn_ring_r(&g, a) < last;
+                    for (m = 0; m < DRN_NWAVE; m++)
+                        if (m != k && drn_wave_at(m, &h) >= 0 && h.r > g.r) {
+                            x = drn_ring_r(&h, a) - drn_ring_r(&g, a);
+                            apart = x < apart ? x : apart;
+                        }
                 }
             }
         }
@@ -1247,9 +1262,214 @@ static void drone_rosette(void)
         snprintf(name, sizeof name, "93-rosette-%d", dru.petals);
         shot(name);
     }
-    printf("RINGS: never closer than %d sixteenths of a pixel, heat %d\n", gap, drn_heat());
-    CHECK(gap > 4, "no line over another");
+    printf("RINGS: never closer than %d sixteenths of a pixel, those on their way %d (%d seen), heat %d\n", gap, apart, out, drn_heat());
+    CHECK(gap > 4 && apart > 4, "no line over another");
+    CHECK(out > 1000 && !back, "those that leave go outwards from the rim");
     drone_out();
+}
+/* the sky goes on over the land when there is the whole screen for it: as dark as it gets at the top, stars in all of it,
+ * and they twinkle; and the land has depth: seen from the right, from the left, what is far off is somewhere else */
+static int slid(const uint8_t *a, const uint8_t *b)   /* .. how far a ridge has gone to the right from a to b */
+{
+    int s, x, best = 1 << 30, at = 99;
+    for (s = -14; s <= 14; s++) {
+        int d = 0;
+        for (x = 16; x < FLW - 16; x++)
+            d += abs((b[x + s] & 127) - (a[x] & 127));
+        if (d < best)
+            best = d, at = s;
+    }
+    return at;
+}
+static int moon_x(void)                          /* .. where the moon is on the canvas */
+{
+    int x, y, n = 0, sum = 0;
+    for (y = 12; y < 38; y++)
+        for (x = 76; x < FLW; x++)
+            if (fl_px[y * FLW + x] == FL_C(FL_R_SAND, 0))
+                n++, sum += x;
+    return n ? sum / n : -99;
+}
+static void drone_sky(void)
+{
+    static uint8_t was[2][3][FL_BW], seen[FLW * FL_UP];
+    int i, k, x, y, up, dark[3] = {0, 0, 0}, stars = 0, places = 0, glints = 0, none = 0, moon[2];
+    drone_in();
+    dru.v[DV_GARDEN] = 0;
+    web_step(15000);
+    CHECK(drn_full() && drf.h == FLW, "the whole screen");
+    up = drf.h - FLH;
+    for (x = 0; x < FLW; x++)
+        for (y = 0; y < 8; y++) {                /* (the top; the last rows of the sky's canvas, the first of the land's) */
+            dark[0] += fb[(2 * y) * FB_W + 2 * x] == FL_BG;
+            dark[1] += fb[(2 * (up - 8 + y)) * FB_W + 2 * x] == FL_BG;
+            dark[2] += fb[(2 * (up + y)) * FB_W + 2 * x] == FL_BG;
+        }
+    printf("SKY: dark %d %% at the top, %d and %d %% where the land's begins\n", dark[0] * 100 / 960, dark[1] * 100 / 960, dark[2] * 100 / 960);
+    CHECK(dark[0] < 958 && dark[0] > dark[1] && dark[1] - dark[2] < 160 && dark[1] - dark[2] > -160, "one sky, without a seam");
+    for (i = 0; i < 160; i++) {
+        int now = 0;
+        web_step(130);
+        for (y = 1; y < up - 6; y++)
+            for (x = 1; x < 76; x++) {           /* (left of the moon) */
+                const uint8_t *p = fb + (2 * y) * FB_W + 2 * x;
+                uint8_t c = p[0], r = p[2];
+                stars += i == 0 && c >= FL_C(0, 0) && (c == FL_INK || c < FL_PAL_SIZE);
+                if (r == p[-2] && r == p[2 * FB_W] && r == p[-2 * FB_W] && r != c && r >= FL_C(0, 0) &&
+                    (c == FL_INK || c == r - 1 || c == r - 2)) {   /* (four rays alike, brighter in the middle) */
+                    now++;
+                    places += !seen[y * FLW + x];
+                    seen[y * FLW + x] = 1;
+                }
+            }
+        glints += now;
+        none += !now;
+    }
+    shot("94-sky-whole");
+    printf("STARS: %d there, %.1f of them glint at a time, none in %d of 160 pictures, %d places in 20 s\n", stars, glints / 160.0, none, places);
+    CHECK(glints > 160 && glints < 160 * 8 && none < 40 && places >= 10, "they twinkle, now here, now there");
+    for (k = 0; k < 2; k++) {
+        flo.pan = k ? 256 : -256;
+        flo.rise = 0;
+        flo.backdrop = FL_BD_SCENE;
+        fl_backdrop(&flo, &fl_cv);
+        memcpy(was[k], fl_bg.ridge, sizeof was[k]);
+        moon[k] = moon_x();
+    }
+    printf("DEPTH: from one side to the other the moon goes %d, the range %d, the hills %d, the ground %d\n", moon[1] - moon[0],
+           slid(was[0][0], was[1][0]), slid(was[0][1], was[1][1]), slid(was[0][2], was[1][2]));
+    CHECK(moon[1] - moon[0] >= 9 && slid(was[0][0], was[1][0]) == 8 && slid(was[0][1], was[1][1]) == 4 && !slid(was[0][2], was[1][2]),
+          "the further off, the more it goes along");
+    {
+        int lo = 999, hi = -999, low = 999, up = -999;
+        for (i = 0; i < 300; i++) {
+            web_step(130);
+            lo = flo.pan < lo ? flo.pan : lo, hi = flo.pan > hi ? flo.pan : hi;
+            low = flo.rise < low ? flo.rise : low, up = flo.rise > up ? flo.rise : up;
+        }
+        printf("LOOKED AT from %d to %d, and from %d to %d high\n", lo, hi, low, up);
+        CHECK(hi - lo > 280 && hi < 360 && lo > -360, "the drone rocks one to and fro");
+        CHECK(low < -30 && up > 30, "and lifts one with its breath");
+    }
+    drone_out();
+    web_step(9000);
+    CHECK(!flo.pan && !flo.rise, "HOME, nothing sounds: straight before it");
+    for (i = 0; i < 3; i++) {                    /* C, G and F in C: the key's own, its dominant's, its subdominant's place */
+        static const uint8_t KEY[3] = {7, 14, 0};
+        web_keys(1u << KEY[i]);
+        web_step(5000);
+        moon[0] = flo.pan;
+        printf("CHORD on %d: from %d\n", flo.chord.root, flo.pan);
+        CHECK(i == 0 ? abs(flo.pan) < 12 : i == 1 ? flo.pan > 80 : flo.pan < -80, "every chord has its place round it");
+        web_keys(0);
+        web_step(300);
+    }
+    web_step(12000);
+    CHECK(abs(flo.pan) < 10, "and back, in no hurry");
+}
+/* the more goes on, the bigger the flower gets: longer, wider petals and one more ring of them; and slowly back. A quiet
+ * drone's, and HOME's, is as it always was; and there is room for it */
+static int bloom_wide(int *top)                  /* .. the crown's width on the canvas, and its highest tip */
+{
+    int i, lo = 999, hi = -999;
+    for (i = 0; i < flo.nseg; i++) {
+        const fl_seg_t *s = &flo.seg[i];
+        if (s->slot < FL_SLOT_CROWN || s->kind != FL_K_PETAL || !s->alive || s->sx < 0)
+            continue;
+        lo = s->sx < lo ? s->sx : lo;
+        hi = s->sx > hi ? s->sx : hi;
+        *top = s->sy < *top ? s->sy : *top;
+    }
+    return hi - lo;
+}
+static int bloom_mean(int hot, int *top)
+{
+    int i, sum = 0;
+    for (i = 0; i < 40; i++) {
+        if (hot)
+            dru.act = 1000;
+        web_step(100);
+        sum += bloom_wide(top);
+    }
+    return sum / 40;
+}
+static void drone_blooms(void)
+{
+    int i, k, calm, wild, after, top = 99, shown = 0;
+    drone_in();
+    dru.v[DV_WANDER] = 0;
+    web_step(9000);
+    calm = bloom_mean(0, &top);
+    CHECK(!flo.lush, "a quiet drone: as it always was");
+    for (i = 0; i < flo.nseg; i++)
+        shown += flo.seg[i].slot == FL_SLOT_OUTER && flo.seg[i].sx >= 0;
+    CHECK(!shown, "its outer ring not out");
+    shot("96-bloom-calm");
+    bloom_mean(1, &top);
+    top = 99;
+    wild = bloom_mean(1, &top);
+    shot("96-bloom-wild");
+    CHECK(flo.lush > 240, "all of it");
+    CHECK(top > 0, "there is room for it");
+    for (i = 0; i < 120 && flo.lush; i++)
+        web_step(100);
+    CHECK(i > 20 && i < 120, "it goes slowly");
+    after = bloom_mean(0, &k);
+    printf("BLOOMS: %d wide, %d when much goes on (its highest tip %d from the top), %d after %d ms\n", calm, wild, top, after, i * 100);
+    CHECK(wild * 10 > calm * 14 && wild < 60, "much bigger");
+    CHECK(abs(after - calm) <= 3, "and it is the old one again");
+    button(EMU_B_HOME);                          /* .. on HOME too while the drone goes on, whatever is played over it */
+    top = 99;
+    for (i = 0; i < 6; i++) {
+        web_keys(1u << (i * 2) | 1u << 17);      /* (a ninth: the tallest plant) */
+        bloom_mean(1, &top);
+        web_keys(0);
+        web_step(200);
+    }
+    printf("BLOOMS on HOME: the highest tip %d from the top\n", top);
+    CHECK(top >= 0, "never cut off at the top");
+    shot("96-bloom-home");
+    drone_out();
+    web_step(9000);
+    CHECK(!flo.wild && !flo.lush, "gone with the drone");
+}
+/* .. and with what is played on HOME: now and then a chord leaves it as it is, the faster they come the bigger it gets */
+static int bloom_played(int n, int ms, int *top)   /* n chords, one in so many ms: how wide it is at the last ones */
+{
+    static const uint8_t KEY[4] = {7, 4, 0, 14};
+    int i, wide = 0;
+    for (i = 0; i < n; i++) {
+        web_keys(1u << KEY[i & 3] | 1u << 3);    /* (with M7) */
+        web_step((uint32_t)(ms * 2 / 3));
+        web_keys(0);
+        web_step((uint32_t)(ms - ms * 2 / 3));
+        if (i >= n - 8)
+            wide += bloom_wide(top);
+    }
+    return wide / 8;
+}
+static void home_blooms(void)
+{
+    int calm, beat, fast, i, top = 99, big;
+    calm = bloom_played(12, 2400, &top);
+    CHECK(!flo.lush && !flo.wild, "a chord every other second: as it always was");
+    beat = bloom_played(24, 500, &top);
+    big = flo.lush;
+    fast = bloom_played(60, 200, &top);
+    shot("16-home-blooms");
+    printf("BLOOMS as it is played: %d wide, %d with a chord a beat (%d), %d with five a second (%d); the highest tip %d\n", calm,
+           beat, big, fast, flo.lush, top);
+    CHECK(big > 60 && big < 200 && flo.lush > 210, "the faster the bigger");
+    CHECK(beat > calm + 2 && fast > beat + 4 && fast * 10 > calm * 14, "and one sees it");
+    CHECK(top >= 0, "there is room for it");
+    button(EMU_B_FX);
+    CHECK(cu.scr == SCR_FX && !flo.wild, "not behind words");
+    button(EMU_B_HOME);
+    web_step(200);
+    CHECK(flo.wild > 150, "back on HOME: again");
+    for (i = 0; i < 150 && flo.lush; i++)
+        web_step(100);
+    CHECK(i > 20 && i < 150, "slowly back");
 }
 static void drone_garden_looks(void)             /* .. over the bright pictures too */
 {
@@ -4679,7 +4899,7 @@ static void (*const PART[])(void) = {
     remembers, presets, presets_live, presets_ready, presets_backed_up,
     garden_page, night_falls, golden, skies, frog, sill_full, pads_roll, tap_tempo, new_sounds, drone_sleep,
     same_buttons, envelopes, memory_words, live_sound, live_hands, drum_out, help_fits, midi_flood, edit_pages, button_names,
-    drone_rosette};
+    drone_rosette, drone_sky, drone_blooms, home_blooms};
 #define NPART ((int)(sizeof PART / sizeof PART[0]))
 int main(int argc, char **argv)
 {
