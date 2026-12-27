@@ -203,31 +203,63 @@ static void keys_mode(void)
     web_step(1600);
 }
 
-static void settle(void) { web_step(900); }        /* ALGORITHM: the sound follows the knob in small steps */
+static int pad_key(uint32_t lane);
+static void settle(void) { web_step(900); }        /* the four: the sound follows the knob in small steps */
+static void hand(int h, int d)                   /* one of the four turned, FX tapped before if they are not up; BREATH by ALGORITHM */
+{
+    int k;
+    if (h == CFX_H_BREATH) {
+        uint8_t *a = &drk.rsv[algo_place()], was = *a;
+        *a = AC_BREATH;
+        turn(EMU_E_ALGO, d);
+        *a = was;
+        return;
+    }
+    if (!four.on)
+        button(EMU_B_FX);
+    CHECK(four.on, "FX: the four");
+    for (k = 0; k < 4; k++)
+        if (FOUR_H[k] == h)
+            turn(EMU_E_K1 + k, d);
+}
+static void hand_down(void)                      /* .. and away */
+{
+    if (four.on)
+        button(EMU_B_FX);
+    CHECK(!four.on, "FX again: the knobs of the page");
+}
+static void fx_page(void)                        /* the chain of effects */
+{
+    button(EMU_B_FX);
+    turn(EMU_E_SELECT, 1);
+    CHECK(cu.scr == SCR_FX && !four.on, "FX, SELECT: the effects' pages");
+}
 static void bloom(void)
 {
     cf_fx_t was = cs.fx;
     int i, e, bad = 0;
     CHECK(!memcmp(&cfx_set, &cs.fx, sizeof was), "BLOOM in the middle: the player's own effects");
     web_keys(1u << 11);
-    turn(EMU_E_ALGO, 6);
-    turn(EMU_E_ALGO, 20);
-    CHECK(cfx_amt[0] == CFX_BLOOM_MAX && !cfx_amt[1] && !cfx_amt[2] && !cfx_amt[3] && cu.pop == POP_BLOOM, "right to the end");
+    web_step(100);
+    hand(CFX_H_BLOOM, 6);
+    hand(CFX_H_BLOOM, 20);
+    CHECK(cfx_amt[0] == CFX_BLOOM_MAX && !cfx_amt[1] && !cfx_amt[2] && !cfx_amt[3] && !cfx_amt[4], "right to the end");
     CHECK(cfx_at[0] < CFX_FULL, "the sound is on its way");
     settle();
     CHECK(cfx_set.v[CFX_REVERB][2] == 85 && (cfx_set.on >> CFX_CHORUS & 1u) && (cfx_set.on >> CFX_REVERB & 1u), "open: a big room");
     web_step(400);
     shot("24-bloom-open");
-    turn(EMU_E_ALGO, -20);
+    hand(CFX_H_BLOOM, -20);
     settle();
     CHECK(cfx_amt[0] == 0 && !memcmp(&cfx_set, &cs.fx, sizeof was), "a fast turn back rests in the middle");
-    turn(EMU_E_ALGO, -20);
+    hand(CFX_H_BLOOM, -20);
     settle();
     CHECK(cfx_amt[0] == -CFX_BLOOM_MAX && cfx_set.v[CFX_FILTER][1] < 30 && (cfx_set.on & 1u), "left: closed");
     web_step(400);
     shot("25-bloom-closed");
     web_keys(0);
-    turn(EMU_E_ALGO, 20);
+    hand(CFX_H_BLOOM, 20);
+    hand_down();
     CHECK(!memcmp(&was, &cs.fx, sizeof was), "the settings were never touched");
     for (i = 0; i < 25 * 25 * 25; i++) {         /* every place of the three together */
         cfx_amt[0] = (int8_t)(i % 25 - 12);
@@ -267,7 +299,7 @@ static double level(int ms, double *top)         /* what comes out: its RMS, 1.0
     }
     return n ? sum / n : 0;                      /* (the square of it: compared, never shown) */
 }
-static void together(void)                       /* the panel: ALGORITHM turns, OCT- and OCT+ pick which, all are kept */
+static void together(void)                       /* the four at once, and Breath: all are kept, SAVE lets them rest */
 {
     cf_fx_t was = cs.fx;
     cf_chord_cfg_t c = cs.chord;
@@ -276,34 +308,25 @@ static void together(void)                       /* the panel: ALGORITHM turns, 
     web_keys(1u << 11);
     level(400, &top);
     dry = level(1500, &top);
-    turn(EMU_E_ALGO, 4);
-    button(EMU_B_OCTUP);
-    CHECK(ui_hand() == CFX_H_BREATH, "OCT+: Breath");
-    turn(EMU_E_ALGO, 7);
-    button(EMU_B_OCTUP);
-    CHECK(ui_hand() == CFX_H_TIDE, "OCT+: Tide");
-    turn(EMU_E_ALGO, 9);
-    button(EMU_B_OCTUP);
-    turn(EMU_E_ALGO, -5);
-    CHECK(ui_hand() == CFX_H_ECHO && cfx_amt[CFX_H_BLOOM] == 4 && cfx_amt[CFX_H_BREATH] == 7 && cfx_amt[CFX_H_TIDE] == 9 &&
-          cfx_amt[CFX_H_ECHO] == -5, "one after another, all kept");
+    hand(CFX_H_BLOOM, 4);
+    hand(CFX_H_BREATH, 7);
+    hand(CFX_H_TIDE, 9);
+    hand(CFX_H_ECHO, -5);
+    hand(CFX_H_EMBER, 3);
+    CHECK(cfx_amt[CFX_H_BLOOM] == 4 && cfx_amt[CFX_H_BREATH] == 7 && cfx_amt[CFX_H_TIDE] == 9 && cfx_amt[CFX_H_ECHO] == -5 &&
+          cfx_amt[CFX_H_EMBER] == 3, "one after another, all kept");
     settle();
     CHECK((cfx_set.on >> CFX_REVERB & 1u) && (cfx_set.on >> CFX_PHASER & 1u) && cfx_div == 2 && brt_deep() > 100, "all are heard");
     shot("28-fx-together");
-    button(EMU_B_OCTUP);
-    CHECK(ui_hand() == CFX_H_BLOOM, "OCT+: round to Bloom");
-    turn(EMU_E_ALGO, 20);
-    button(EMU_B_OCTDN);
-    CHECK(ui_hand() == CFX_H_ECHO, "OCT-: the other way round");
-    turn(EMU_E_ALGO, 20);
+    hand(CFX_H_ECHO, 20);
     CHECK(!cfx_amt[CFX_H_ECHO], "it stops in its middle");
-    turn(EMU_E_ALGO, 20);
-    button(EMU_B_OCTDN);
-    turn(EMU_E_ALGO, 20);
-    button(EMU_B_OCTDN);
-    turn(EMU_E_ALGO, -20);
-    turn(EMU_E_ALGO, -20);
-    CHECK(cfx_amt[CFX_H_BREATH] == -12, "Breath to the left");
+    hand(CFX_H_ECHO, 20);
+    hand(CFX_H_BLOOM, 20);
+    hand(CFX_H_TIDE, 20);
+    hand(CFX_H_EMBER, 20);
+    hand(CFX_H_BREATH, -20);
+    hand(CFX_H_BREATH, -20);
+    CHECK(cfx_amt[CFX_H_BREATH] == -12 && cfx_amt[CFX_H_TIDE] == 12 && cfx_amt[CFX_H_EMBER] == 12, "Breath to the left, the others to the right");
     settle();
     shot("29-fx-all");
     CHECK(!memcmp(&c, &cs.chord, sizeof c), "no octave and no key was moved");
@@ -311,24 +334,26 @@ static void together(void)                       /* the panel: ALGORITHM turns, 
     wet = level(4400, &top);
     printf("ALL out: peak %.3f, power %.2f of the dry sound (%.5f)\n", top, dry > 0 ? wet / dry : 0, dry);
     CHECK(dry > 0 && wet > dry / 16 && wet < dry * 9 && top < 1.0, "loud enough, never clipped");
-    CHECK(cu.pop == POP_NONE && cfx_amt[1] == 12, "the panel closes, the sound stays");
+    CHECK(four.on, "they stay till FX is tapped");
+    button(EMU_B_OCTUP);
+    CHECK(cs.chord.octave == 1, "OCT is the octave there too");
+    button(EMU_B_OCTDN);
+    hand_down();
+    CHECK(cfx_amt[1] == 12, "the sound stays");
     turn(EMU_E_K2, 1);
     CHECK(cs.chord.tonic != c.tonic && cfx_amt[1] == 12, "the knobs are HOME's");
     turn(EMU_E_K2, -1);
-    button(EMU_B_OCTUP);
-    CHECK(cs.chord.octave == 1 && ui_hand() == CFX_H_BREATH, "no panel: the octave");
-    button(EMU_B_OCTDN);
-    web_step(1000);
-    for (i = 0; i < CFX_H_N; i++) {
-        turn(EMU_E_ALGO, cfx_amt[ui_hand()] > 0 ? -30 : 30);
-        CHECK(!cfx_amt[ui_hand()], "back to the middle");
-        button(EMU_B_OCTUP);
-    }
+    button(EMU_B_FX);
+    button(EMU_B_SAVE);
+    for (i = 0; i < 4; i++)
+        CHECK(!cfx_amt[FOUR_H[i]], "SAVE: all four at rest");
+    CHECK(cu.scr == SCR_HOME && four.on, "and no other page");
+    hand(CFX_H_BREATH, 20);
     settle();
+    hand_down();
     CHECK(!memcmp(&cfx_set, &was, sizeof was) && !memcmp(&cs.fx, &was, sizeof was), "as it was set");
     web_step(1500);
     CHECK(!cfw.g && !cfw.k && !cfw.side[0] && !cfw.side[1], "nothing breathes or waves any more");
-    ui_hand_set(CFX_H_BLOOM);
     CHECK(!cs.chord.octave, "and the octave as it was");
     web_keys(0);
     web_step(2800);
@@ -353,13 +378,12 @@ static void sides(int ms, double *l, double *r)  /* the power on each side */
 static void breath_and_tide(void)                /* ALGORITHM's Breath: louder and softer with the lungs. Tide: from side to side */
 {
     double top, v, lo, hi, l, r, most[2] = {0, 0};
-    int i, s, at_lo = 0, at_hi = 0, h = ui_hand();
+    int i, s, at_lo = 0, at_hi = 0;
     web_keys(1u << 7 | 1u << 11);
     web_step(400);
-    ui_hand_set(CFX_H_BREATH);
     for (s = 1; s >= -1; s -= 2) {
         uint8_t turns;
-        turn(EMU_E_ALGO, 20 * s);
+        hand(CFX_H_BREATH, 20 * s);
         settle();
         turns = brt.turns;
         for (i = 0, lo = 1e9, hi = 0; i < (s > 0 ? 170 : 40); i++) {
@@ -374,16 +398,15 @@ static void breath_and_tide(void)                /* ALGORITHM's Breath: louder a
         printf("BREATH %s: %d breaths, the fullest %.0f times the emptiest (lungs %d and %d)\n", s > 0 ? "deep" : "light", turns, hi / (lo + 1e-9), at_hi, at_lo);
         CHECK(at_hi > 170 && at_lo < 90, "loudest full, softest empty");
         CHECK(s > 0 ? hi > lo * 60 && turns >= 1 && turns <= 2 : hi > lo * 3 && turns >= 1 && turns <= 3, "deep and slow, light and fast");
-        turn(EMU_E_ALGO, s);
+        hand(CFX_H_BREATH, s);
         web_step(400);
         shot(s > 0 ? "24-breath-deep" : "24-breath-light");
-        turn(EMU_E_ALGO, -20 * s);
+        hand(CFX_H_BREATH, -20 * s);
         settle();
         web_step(700);
         CHECK(!cfw.g && !cfw.k, "the middle: nothing");
     }
-    ui_hand_set(CFX_H_TIDE);
-    turn(EMU_E_ALGO, 20);
+    hand(CFX_H_TIDE, 20);
     settle();
     for (i = 0; i < 80; i++) {
         sides(100, &l, &r);
@@ -392,9 +415,9 @@ static void breath_and_tide(void)                /* ALGORITHM's Breath: louder a
     }
     printf("TIDE: left %.1f times the right, right %.1f times the left\n", most[0], most[1]);
     CHECK(most[0] > 4 && most[1] > 4, "a wave from one side to the other");
-    turn(EMU_E_ALGO, -20);
+    hand(CFX_H_TIDE, -20);
     settle();
-    ui_hand_set(h);
+    hand_down();
     web_keys(0);
     web_step(3500);
 }
@@ -674,9 +697,8 @@ static void drone_keys(void)                     /* the keys are its notes; OCT;
     CHECK(drn_inc(103) == drn_inc(91), "too high: an octave down, in tune");
     button(EMU_B_OCTDN);
     button(EMU_B_OCTDN);
-    turn(EMU_E_ALGO, 12);
-    button(EMU_B_OCTUP);
-    turn(EMU_E_ALGO, 12);
+    hand(CFX_H_BLOOM, 12);
+    hand(CFX_H_TIDE, 12);
     level(4000, &top);
     CHECK(top < 1.0, "BLOOM and TIDE on it");
     web_step(2500);
@@ -712,10 +734,9 @@ static void drone_keys(void)                     /* the keys are its notes; OCT;
     button(EMU_B_PLAY);
     button(EMU_B_HOME);
     web_step(700);
-    turn(EMU_E_ALGO, -20);
-    while (ui_hand() != CFX_H_BLOOM)
-        button(EMU_B_OCTDN);
-    turn(EMU_E_ALGO, -20);
+    hand(CFX_H_BLOOM, -20);
+    hand(CFX_H_TIDE, -20);
+    hand_down();
     for (k = 0; k < CFX_H_N; k++)
         CHECK(!cfx_amt[k], "the effects back");
     drone_out();
@@ -805,7 +826,6 @@ static void drone_orbits(void)                   /* the flower in the middle, th
     drone_in();
     dru.v[DV_GARDEN] = 0;
     dru.v[DV_WANDER] = 0;
-    dru.v[DV_BEAT] = 0;
     dru.v[DV_TONE] = 20;
     dru.v[DV_LOOK] = DL_RINGS;
     web_step(16000);
@@ -1056,7 +1076,6 @@ static void drone_sleep(void)
     drone_in();
     dru.v[DV_TONE] = 90;
     dru.v[DV_SPARKS] = 60;
-    dru.v[DV_BEAT] = 2;
     dru.v[DV_MOTION] = 0;
     dru.v[DV_BREATH] = 0;
     memcpy(v, dru.v, DV_N);
@@ -1070,7 +1089,7 @@ static void drone_sleep(void)
     shot("24-sleep");
     web_step(17000);
     CHECK(dru.v[DV_TONE] < 90 && dru.v[DV_TONE] >= 86 && dru.v[DV_BREATH] >= 1 && dru.v[DV_BREATH] <= 4, "slowly, slowly");
-    CHECK(dru.v[DV_BEAT] == 2 && dru.v[DV_LEVEL] == 70, "the drum still there, LEVEL as it was");
+    CHECK(dru.v[DV_LEVEL] == 70, "LEVEL as it was");
     dknob(DV_TONE, 2);
     CHECK(dru.mine[DV_TONE] == dru.v[DV_TONE], "a knob turned meanwhile is the player's");
     v[DV_TONE] = dru.v[DV_TONE];
@@ -1090,7 +1109,7 @@ static void drone_sleep(void)
     soft = level(14000, &top);
     printf("SLEEP: power %.5f, half the way down %.5f\n", full, soft);
     CHECK(soft < full * 0.7 && drn_loud() >= 33 && drn_loud() <= 37, "LEVEL half of what it was, and heard");
-    CHECK(!dru.v[DV_BEAT] && !dru.v[DV_PULSE] && dru.v[DV_JOURNEY] == DJ_STAY, "no beat any more, and it stays where it is");
+    CHECK(!dru.v[DV_PULSE] && dru.v[DV_JOURNEY] == DJ_STAY, "no beat any more, and it stays where it is");
     dru.turn = cu.now + 4000u;
     web_step(3000);
     CHECK(dru.on && dru.hush > 250u, "all but silent");
@@ -1113,8 +1132,6 @@ static void drone_dress(int wild)
     dru.v[DV_WANDER] = wild ? 100 : 0;
     dru.v[DV_SPARKS] = wild ? 100 : DRN_SCENE[0].v[DV_SPARKS];
     dru.v[DV_MELODY] = wild ? 2 : 0;
-    dru.v[DV_BEAT] = wild ? 2 : 0;
-    dru.v[DV_BUSY] = wild ? 100 : 0;
     dru.v[DV_TONE] = wild ? 80 : 20;
     if (!wild)
         dru.mleft = 0;
@@ -1354,17 +1371,17 @@ static void drone_sky(void)
     drone_out();
     web_step(9000);
     CHECK(!flo.pan && !flo.rise, "HOME, nothing sounds: straight before it");
-    for (i = 0; i < 3; i++) {                    /* C, G and F in C: the key's own, its dominant's, its subdominant's place */
-        static const uint8_t KEY[3] = {7, 14, 0};
+    for (i = 0; i < 3; i++) {                    /* the middle of the keys, their right end, their left one */
+        static const uint8_t KEY[3] = {14, 26, 0};
         web_keys(1u << KEY[i]);
         web_step(5000);
         moon[0] = flo.pan;
         printf("CHORD on %d: from %d\n", flo.chord.root, flo.pan);
-        CHECK(i == 0 ? abs(flo.pan) < 12 : i == 1 ? flo.pan > 80 : flo.pan < -80, "every chord has its place round it");
+        CHECK(i == 0 ? abs(flo.pan) < 30 : i == 1 ? flo.pan > 150 : flo.pan < -150, "from the side the hand plays on");
         web_keys(0);
         web_step(300);
     }
-    web_step(12000);
+    web_step(17000);
     CHECK(abs(flo.pan) < 10, "and back, in no hurry");
     for (i = 0, k = 999; i < 60; i++) {          /* a cloud that passes before the moon dims it, it does not cut it in two */
         int n = 0;
@@ -1472,8 +1489,8 @@ static void home_blooms(void)
     CHECK(big > 60 && big < 200 && flo.lush > 210, "the faster the bigger");
     CHECK(beat > calm + 2 && fast > beat + 4 && fast * 10 > calm * 14, "and one sees it");
     CHECK(top >= 0, "there is room for it");
-    button(EMU_B_FX);
-    CHECK(cu.scr == SCR_FX && !flo.wild, "not behind words");
+    button(EMU_B_ENV);
+    CHECK(cu.scr == SCR_ENV && !flo.wild, "not behind words");
     button(EMU_B_HOME);
     web_step(200);
     CHECK(flo.wild > 150, "back on HOME: again");
@@ -1528,47 +1545,84 @@ static void drone_sings(int from, int to)        /* phrases: in the scale, on th
 static void drone_sings_a(void) { drone_sings(0, 1); }
 static void drone_sings_b(void) { drone_sings(1, 2); }
 static void drone_sings_c(void) { drone_sings(2, 9); }
-static void drone_beats(void)                    /* the drum, alone and with the transport */
+static int row_key(int upper, int n)             /* the n-th key of a row */
 {
-    int i, late = 0, bpm = cs.bpm, metro = cs.metro_level;
-    double top, most = 0;
-    uint8_t was;
+    int k;
+    for (k = 0; k < CF_NKEYS; k++)
+        if (cf_key_is_upper(k) == upper && cf_key_place(k) == n)
+            return k;
+    return 0;
+}
+static void drone_beats(void)                    /* its drums: eleven keys, eleven sounds; the white ones a loop's steps */
+{
+    int i, l, b, bad = 0, at = 0;
+    double top, most = 0, p[SQ_NLANE];
+    sq_pat_t *q;
     drone_in();
-    for (i = 1; i <= DRB_NKIT; i++) {
-        was = drb.hits;
-        dru.v[DV_BEAT] = (uint8_t)i;
-        dru.v[DV_BUSY] = 100;
-        level(5000, &top);
+    for (i = 0; i < DRN_PADS; i++)
+        turn(EMU_E_SELECT, 1);
+    CHECK(drn_pads(), "the page after the others");
+    q = sq_cur();
+    sq_fresh_kept(q);
+    q->kit = SQ_KIT_DRONE;
+    for (l = 0; l < SQ_NLANE; l++)
+        q->dkit[l] = SQ_KIT_DRONE;
+    web_step(100);
+    CHECK(ds_tune == (drn_note(drn_lowest()) + 129) % 12 - 6, "tuned to the drone's lowest note");
+    shot("33-drums");
+    dru.v[DV_LEVEL] = 0;
+    web_step(3000);
+    for (l = 0; l < SQ_NLANE; l++) {
+        web_keys(1u << row_key(1, l));
+        p[l] = level(900, &top);
         most = top > most ? top : most;
-        CHECK((uint8_t)(drb.hits - was) >= 1, "BEAT: it beats");
+        CHECK(squ.lane == l, "each black key its own drum");
+        web_keys(0);
+        web_step(1500);
+        printf("DRONE KIT %-9s power %.6f peak %.3f\n", sq_lane_name((uint32_t)l), p[l], top);
+        CHECK(p[l] > 0.0000005 && top > 0.004, "heard");
     }
+    CHECK(most < 0.9, "and gentle");
     dru.v[DV_LEVEL] = 100;
     dru.v[DV_SUB] = 100;
-    level(6000, &top);
-    most = top > most ? top : most;
-    printf("BEAT: the loudest peak %.3f\n", most);
-    CHECK(most < 0.97, "never clipped");
+    web_keys(1u << row_key(1, 0));
+    level(3000, &top);
+    CHECK(top < 0.97, "never clipped");
+    web_keys(0);
     dru.v[DV_LEVEL] = 70;
     dru.v[DV_SUB] = 0;
-    dru.v[DV_BEAT] = 1;
-    dru.v[DV_BUSY] = 0;
-    button(EMU_B_HOME);
-    web_step(900);
-    cs.metro_level = 0;
-    was = drb.hits;
-    for (i = 0; i < 3000; i++) {
+    web_step(500);
+    press(row_key(0, 0), 80);
+    press(row_key(0, 6), 80);
+    press(row_key(0, 15), 600);
+    for (b = 0; b < (int)sq_tbars(q, SQ_DRUMS); b++)
+        bad += q->hit[0][sq_ts(q, SQ_DRUMS) + b] != (SQ_HIT(0) | SQ_HIT(6) | SQ_HIT(15) | SQ_ACC(15));
+    CHECK(!bad, "the white keys: its steps in every bar, held: an accent");
+    press(row_key(0, 6), 80);
+    CHECK(!(q->hit[0][0] & SQ_HIT(6)), "again: gone");
+    press(row_key(1, 9), 80);
+    press(row_key(0, 4), 80);
+    CHECK(q->hit[9][0] == SQ_HIT(4) && q->hit[0][0] & SQ_HIT(15), "the bowl has steps of its own");
+    shot("33-drums-steps");
+    q->hit[9][1] = 0;
+    web_step(60);
+    shot("33-drums-one-bar");
+    sq_play();
+    for (i = 0; i < 4200; i++) {
         web_step(1);
-        if (drb.hits != was) {
-            was = drb.hits;
-            late += drb.pos % 12u > 1u;
+        at |= sq_steps_at(q) >= 0 ? 1 << sq_steps_at(q) : 0;
+        if (i % 700 == 690) {
+            char nm[24];
+            snprintf(nm, sizeof nm, "33-drums-%d", i);
+            printf("RUN %d: step %d, bar %d\n", i, sq_steps_at(q), (int)cf_sn.sq_n);
+            shot(nm);
         }
     }
-    CHECK(!late, "a stroke is on its eighth");
-    cs.bpm = (uint16_t)bpm;
-    cs.metro_level = (uint8_t)metro;
+    CHECK(at == 0xFFFF, "the light runs over all sixteen");
+    button(EMU_B_PLAY);
+    web_step(300);
     drone_out();
-}
-static void drone_home(void)                     /* HOME over it: its notes in its colour; JOURNEY Follow */
+}static void drone_home(void)                     /* HOME over it: its notes in its colour; JOURNEY Follow */
 {
     int k, n, bad, keys = cs.chord.keys, low, root = -1, btn = -1, idx;
     drone_in();
@@ -1788,12 +1842,11 @@ static void which_chord(void)                    /* SEL again: the keys name a c
 static void echo_in_time(void)                   /* ECHO clicks to note values and follows the tempo */
 {
     cf_fx_t was = cs.fx;
-    int i, bpm = cs.bpm, h = ui_hand();
+    int i, bpm = cs.bpm;
     uint32_t l, r, seen = 0;
-    ui_hand_set(CFX_H_ECHO);
     CHECK(!cfx_div, "the middle: the delay as it is set");
     for (i = 1; i <= CFX_BLOOM_MAX; i++) {
-        turn(EMU_E_ALGO, 1);
+        hand(CFX_H_ECHO, 1);
         web_step(40);
         seen |= 1u << cfx_div;
         if (i % 4 == 1) {
@@ -1820,15 +1873,15 @@ static void echo_in_time(void)                   /* ECHO clicks to note values a
     CHECK(l > XD_FS * 499u / 1000u && l < XD_FS * 501u / 1000u && !strcmp(cfx_echo_name(), "1/8"), "too slow for a quarter: an eighth, and it says so");
     cs.bpm = (uint16_t)bpm;
     cf_send_config();
-    turn(EMU_E_ALGO, -20);
+    hand(CFX_H_ECHO, -20);
     settle();
     CHECK(!cfx_div && !memcmp(&cfx_set, &was, sizeof was), "the middle again");
-    turn(EMU_E_ALGO, -20);
+    hand(CFX_H_ECHO, -20);
     CHECK(cfx_div == 1, "left to the end: 1/32");
     web_step(100);
     shot("39-echo-short");
-    turn(EMU_E_ALGO, 20);
-    ui_hand_set(h);
+    hand(CFX_H_ECHO, 20);
+    hand_down();
     web_step(2600);
 }
 /* what 24 played users stumbled over in custom3 */
@@ -1858,34 +1911,21 @@ static void stumbles(void)
     web_step(900);
     button(EMU_B_HOME);
     CHECK(!cs.chord.keys, "later: Keys and chords, as ever");
-    /* a panel stays where it came up */
-    turn(EMU_E_ALGO, 1);
-    CHECK(cu.pop == POP_BLOOM, "ALGORITHM's panel");
+    /* the four go along to the next page; both OCT buttons over them: all stops, nothing else */
     button(EMU_B_FX);
-    CHECK(cu.pop == POP_NONE, "it does not follow to the next page");
+    CHECK(four.on, "FX: the four");
+    button(EMU_B_ENV);
+    CHECK(four.on && cu.scr == SCR_ENV, "they go along");
     button(EMU_B_HOME);
-    turn(EMU_E_ALGO, -1);
-    /* both OCT buttons under the panel: all stops, ALGORITHM turns what it did */
     web_buttons(1u << EMU_B_OCTDN);
     web_step(40);
     web_buttons(1u << EMU_B_OCTDN | 1u << EMU_B_OCTUP);
     web_step(40);
     web_buttons(0);
     web_step(40);
-    CHECK(ui_hand() == CFX_H_BLOOM && !cs.chord.octave, "both OCT: the choice stays");
-    /* an effect picked long ago is not taken back by them */
+    CHECK(four.on && !cs.chord.octave, "both OCT: they stay, and no octave");
+    hand_down();
     web_step(1500);
-    turn(EMU_E_ALGO, 1);
-    turn(EMU_E_ALGO, -1);
-    button(EMU_B_OCTUP);
-    CHECK(ui_hand() == CFX_H_BREATH, "OCT+ under the panel: Breath");
-    web_step(3000);
-    web_buttons(1u << EMU_B_OCTDN | 1u << EMU_B_OCTUP);
-    web_step(40);
-    web_buttons(0);
-    web_step(40);
-    CHECK(ui_hand() == CFX_H_BREATH && !cs.chord.octave, "both OCT later: Breath stays");
-    ui_hand_set(CFX_H_BLOOM);
     button(EMU_B_PLAY);
     web_step(500);
     CHECK(cf_sn.running, "the beat runs");
@@ -1897,7 +1937,7 @@ static void stumbles(void)
     web_step(2500);
     web_step(3000);
     /* a high pass turned right up let nothing through */
-    button(EMU_B_FX);
+    fx_page();
     for (i = 0; i < CFX_N && cfx_sel() != CFX_FILTER; i++)
         turn(EMU_E_SELECT, i ? 1 : -6);
     CHECK(cfx_sel() == CFX_FILTER, "the filter");
@@ -2055,60 +2095,75 @@ static void stumbles(void)
     web_step(3000);
     CHECK(cu.scr == SCR_HOME && !cf_sn.running, "HOME, quiet");
 }
-static void algo_choices(void)                   /* GLO > Controls > ALGO: what ALGORITHM does */
+static void algo_choices(void)                   /* ALGORITHM: nothing at first, then what the player says, place by place */
 {
-    cf_fx_t was = cs.fx;
-    int s, i, n, a = cs.accent, b = cs.backdrop, t = cs.bpm, h = cs.seq_hint;
-    char name[32];
-    CHECK(ui_hand() == CFX_H_BLOOM, "ALGORITHM starts as Bloom");
-    button(EMU_B_GLO);
-    turn(EMU_E_SELECT, GLO_CONTROLS - GLO_DISPLAY);
-    for (n = 1; n < CFX_H_N; n++) {
-        i = UI_ORDER[n];
-        turn(EMU_E_K3, 1);
-        CHECK(ui_hand() == i && !cfx_amt[i], "ALGO: the next one, from its middle");
-        for (s = 1; s >= -1; s -= 2) {
-            web_keys(1u << 11);
-            turn(EMU_E_ALGO, 20 * s);
-            settle();
-            CHECK(cfx_amt[i] == s * CFX_BLOOM_MAX && (i == CFX_H_BREATH ? brt_deep() > 100 : memcmp(&cfx_set, &cs.fx, sizeof was)), "it does something");
-            snprintf(name, sizeof name, "2%d-%s-%s", 5 + n, UI_HAND[i], s > 0 ? "right" : "left");
-            button(EMU_B_HOME);
-            turn(EMU_E_ALGO, s);
-            shot(name);
-            button(EMU_B_GLO);
-            web_keys(0);
-            turn(EMU_E_ALGO, -20 * s);
+    cf_set_t was = cs, set;
+    uint8_t own[sizeof drk.rsv];
+    cf_knob_t a, b;
+    int pl, c, n = 0;
+    memcpy(own, drk.rsv, sizeof own);
+    memset(drk.rsv, 0, sizeof drk.rsv);
+    turn(EMU_E_ALGO, 1);
+    CHECK(cu.pop == POP_MSG && cu.scr == SCR_HOME && !memcmp(&was.chord, &cs.chord, sizeof was.chord) && was.accent == cs.accent, "no choice yet: it says where, and turns nothing");
+    shot("26-algo-none");
+    web_step(2500);
+    for (pl = 0; pl < 3; pl++) {
+        if (pl == 1)
+            cs.chord.keys = 1;
+        if (pl == 2) {
+            cs.chord.keys = 0;
+            drone_in();
         }
-        settle();
-        CHECK(!cfx_amt[i] && !memcmp(&cfx_set, &was, sizeof was), "back in the middle: as it was");
+        cf_send_config();
+        for (c = 1; c < AC_N; c++) {
+            int8_t h[CFX_H_N];
+            uint32_t scr = cu.scr;
+            if (!algo_fits((uint32_t)c, pl))
+                continue;
+            set = cs;
+            memcpy(h, cfx_amt, sizeof h);
+            drk.rsv[pl] = (uint8_t)c;
+            algo_info((uint32_t)c, &a);
+            turn(EMU_E_ALGO, 3);
+            algo_info((uint32_t)c, &b);
+            if (!strcmp(a.val, b.val) && a.bar == b.bar) {
+                turn(EMU_E_ALGO, -3);
+                algo_info((uint32_t)c, &b);
+            }
+            CHECK(cu.scr == scr, "no page opens");
+            if (!strcmp(a.val, b.val) && a.bar == b.bar)
+                printf("ALGO %d %s: %s\n", pl, ALGO[c].name, a.val);
+            CHECK(strcmp(a.val, b.val) || a.bar != b.bar, "it turns");
+            if (c == AC_BACKDROP || c == AC_TEMPO) {
+                char name[24];
+                snprintf(name, sizeof name, "26-algo-%d", n++);
+                shot(name);
+            }
+            cs = set;
+            memcpy(cfx_amt, h, sizeof h);
+            cf_send_config();
+            cf_fx_apply(&cs.fx);
+        }
+        if (pl == 2)
+            drone_out();
     }
-    turn(EMU_E_ALGO, 3);
-    turn(EMU_E_K3, 1);
-    settle();
-    CHECK(!cfx_amt[CFX_H_ECHO] && !memcmp(&cfx_set, &was, sizeof was), "no panel for Theme: the sound as it is set");
-    turn(EMU_E_ALGO, 1);
-    CHECK(ui_hand() == UH_THEME && CF_THEME_OF(cs.accent) == 1 && CF_COLOR_OF(cs.accent) == CF_COLOR_OF(a), "Theme: the theme alone");
-    turn(EMU_E_ALGO, -1);
-    turn(EMU_E_K3, 1);
-    turn(EMU_E_ALGO, 1);
-    CHECK(ui_hand() == UH_COLOR && CF_THEME_OF(cs.accent) == 0 && CF_COLOR_OF(cs.accent) == 0, "Color: the colour alone");
-    turn(EMU_E_ALGO, -1);
-    CHECK(cs.accent == a, "and back");
-    turn(EMU_E_K3, 1);
-    turn(EMU_E_ALGO, 1);
-    CHECK(ui_hand() == UH_BACKDROP && cs.backdrop != b, "Backdrop");
-    turn(EMU_E_ALGO, -1);
-    turn(EMU_E_K3, 1);
-    turn(EMU_E_ALGO, 5);
-    CHECK(ui_hand() == UH_TEMPO && cs.bpm == t + 5, "Tempo");
-    turn(EMU_E_ALGO, -5);
-    web_step(300);
-    shot("32-controls-algo");
-    turn(EMU_E_K3, 1);
-    CHECK(ui_hand() == CFX_H_BLOOM && cs.seq_hint == h && cs.backdrop == b && cs.bpm == t, "round to Bloom, nothing else moved");
-    turn(EMU_E_SELECT, GLO_DISPLAY - GLO_CONTROLS);
+    web_step(900);
     button(EMU_B_GLO);
+    turn(EMU_E_SELECT, GLO_ALGO - GLO_DISPLAY);
+    CHECK(cu.page[SCR_GLO] == GLO_ALGO, "GLO > Algorithm");
+    memset(drk.rsv, 0, sizeof drk.rsv);
+    turn(EMU_E_K1, 1);
+    turn(EMU_E_K2, 1);
+    turn(EMU_E_K2, 1);
+    CHECK(drk.rsv[0] == AC_THEME && drk.rsv[1] == AC_COLOR && !drk.rsv[2], "one for each place");
+    shot("32-controls-algo");
+    turn(EMU_E_SELECT, GLO_DISPLAY - GLO_ALGO);
+    button(EMU_B_GLO);
+    memcpy(drk.rsv, own, sizeof own);
+    cs = was;
+    cf_send_config();
+    cf_fx_apply(&cs.fx);
+    cu_spell_update();
     web_step(1600);
 }
 
@@ -2352,9 +2407,12 @@ static void round_and_round(void)                /* pages and lists go round; wh
     int i, k, n, at, now;
     CHECK(ui_pages(&at) == 1, "HOME: one page of knobs");
     for (i = 0; i < 5; i++) {
-        button(PG[i][0]);
+        if (PG[i][1] == SCR_FX)
+            fx_page();
+        else
+            button(PG[i][0]);
         n = ui_pages(&at);
-        CHECK(cu.scr == PG[i][1] && n > 1 && n < 10, "a screen with pages");
+        CHECK(cu.scr == PG[i][1] && n > 1 && n <= 10, "a screen with pages");
         while (at)
             turn(EMU_E_SELECT, 1), ui_pages(&at);
         turn(EMU_E_SELECT, -1);
@@ -2595,6 +2653,7 @@ static void loops_in(void)                       /* no loop kept, LOOP up */
     for (i = 0; i < (int)SQ_NPAT; i++)
         memset(&sq_st.pat[i], 0, sizeof sq_st.pat[i]);
     memset(&sq_st.song, 0, sizeof sq_st.song);
+    memset(cfps.r, 0, sizeof cfps.r);
     sqk.last = 0xFF;
     squ.pat = squ.trk = 0;
     lpu.click = lpu.kind = 0;
@@ -2609,6 +2668,7 @@ static void loops_out(void)
     cf_post(CFE_SEQ, 0, 0, 0);
     web_step(100);
     memset(sq_st.pat, 0, sizeof sq_st.pat);
+    memset(cfps.r, 0, sizeof cfps.r);
     sqk.last = 0xFF;
     squ.pat = squ.trk = 0;
     lpu.click = 0;
@@ -2650,6 +2710,55 @@ static void two_bars(void)                       /* a loop of two bars, a chord 
     web_step(200);
     button(EMU_B_REC);
     web_step(200);
+}
+static void power(void);
+static void loop_sounds(void)                    /* a loop keeps the sounds it was recorded in; HOME has its own */
+{
+    char x[13], y[13], z[13];
+    uint32_t gen;
+    int16_t cut;
+    loops_in();
+    button(EMU_B_HOME);
+    turn(EMU_E_PRESETS, 3);
+    trk[0].p[P_ATK] = cut = (int16_t)(trk[0].p[P_ATK] > 60 ? 41 : 83);
+    cfk_on[0] = 1;                               /* (tweaked, as a knob would) */
+    cfk_gen[0] = cf_snd_gen[0];
+    web_step(2500);
+    str_cpy(x, cf_snd[0].name, sizeof x);
+    gen = cf_snd_gen[0];
+    two_bars();
+    CHECK(sq_has(0) && cfps.r[0][0].own && !strcmp(sq_snd_name(0, 0), x), "recorded: the loop has the sound");
+    CHECK(cf_snd_gen[0] == gen && trk[0].p[P_ATK] == cut, "and nothing was loaded for it, the tweak stays");
+    web_step(3000);
+    button(EMU_B_PLAY);
+    button(EMU_B_HOME);
+    web_step(900);
+    CHECK(!strcmp(cf_snd[0].name, x) && trk[0].p[P_ATK] == cut, "HOME as it was");
+    turn(EMU_E_PRESETS, 4);
+    web_step(1500);
+    str_cpy(y, cf_snd[0].name, sizeof y);
+    CHECK(strcmp(x, y) && !strcmp(sq_snd_name(0, 0), x), "another sound on HOME, the loop keeps its own");
+    web_buttons(1u << EMU_B_PLAY);
+    web_step(20);
+    CHECK(!strcmp(cf_snd[0].name, x) && trk[0].p[P_ATK] == cut, "PLAY: in its own sound at once, tweak and all");
+    web_buttons(0);
+    web_step(900);
+    turn(EMU_E_PRESETS, 1);
+    shot("61-loop-sound");
+    CHECK(strcmp(cf_snd[0].name, x) && !strcmp(sq_snd_name(0, 0), cf_snd[0].name), "PRESETS while it plays: the loop's");
+    str_cpy(z, cf_snd[0].name, sizeof z);
+    web_step(1500);
+    button(EMU_B_REC);                           /* (over it: a Layer, in the sound under the hands) */
+    CHECK(cu.scr == SCR_SEQ && squ.trk == SQ_LAYER && !strcmp(sq_snd_name(0, 2), z), "REC: a Layer in that sound");
+    button(EMU_B_REC);
+    button(EMU_B_PLAY);
+    button(EMU_B_HOME);
+    web_step(900);
+    CHECK(!strcmp(cf_snd[0].name, y), "stopped: HOME's again");
+    web_step(9000);
+    power();
+    CHECK(!strcmp(sq_snd_name(0, 0), z) && !strcmp(cf_snd[0].name, y), "both kept over a power-off");
+    loops_out();
 }
 static void loop_first(void)                     /* the first take makes the loop, the next are layers over it */
 {
@@ -2710,12 +2819,12 @@ static void loop_first(void)                     /* the first take makes the loo
     web_step(100);
     CHECK(sq_count(p, SQ_LAYER) >= 3, "a melody on the Layer");
     turn(EMU_E_ALGO, 1);
-    CHECK(squ.trk == SQ_DRUMS && sq_pads(), "the Drums: every key a pad");
+    CHECK(squ.trk == SQ_DRUMS && sq_pads(), "the Drums: the upper keys are pads");
     shot("67-loop-pads");
     button(EMU_B_REC);
     at_bar();
     for (i = 0; i < 8; i++) {
-        press(i % 2 ? 2 : 0, 100);
+        press(pad_key(i % 2), 100);
         web_step(80);
     }
     shot("68-loop-drums-take");
@@ -2852,13 +2961,13 @@ static void loop_tools(void)                     /* silent, cleared, undone, cop
     sq_touch();
     web_step(900);
     was = *p;
-    button(EMU_B_FX);
+    button(EMU_B_ENV);
     web_step(50);
-    CHECK(sq_count(p, SQ_CHORDS) == 2 && p->ev[0].pos % 12 == 0 && p->ev[1].pos % 12 == 0, "FX: on the eighths");
+    CHECK(sq_count(p, SQ_CHORDS) == 2 && p->ev[0].pos % 12 == 0 && p->ev[1].pos % 12 == 0, "ENV: on the eighths");
     shot("76-loop-tidy");
-    button(EMU_B_FX);
+    button(EMU_B_ENV);
     CHECK(p->ev[0].pos % 24 == 0, "again: on the beats");
-    button(EMU_B_FX);
+    button(EMU_B_ENV);
     CHECK(sq_count(p, SQ_CHORDS) == 2 && p->ev[0].pos == was.ev[0].pos && p->ev[1].pos == was.ev[1].pos, "a third time: as played");
     web_step(900);
     turn(EMU_E_K4, -1);
@@ -2986,7 +3095,7 @@ static void loop_over_drone(void)                /* the player's own drums over 
     CHECK(cu.scr == SCR_SEQ && squ.trk == SQ_DRUMS && sq_pads() && dru.on, "SEQ on the DRONE: LOOP, on the Drums, it rings on");
     a = level(1500, &top);
     for (i = 0, b = 0; i < 8; i++) {
-        web_keys(1u << (i % 2 ? 2 : 0));
+        web_keys(1u << pad_key(i % 2));
         b += level(180, &top) / 8.0;
         web_keys(0);
         web_step(60);
@@ -2995,7 +3104,7 @@ static void loop_over_drone(void)                /* the player's own drums over 
     CHECK(a > 1e-7 && b > a && dru.on, "the pads over it");
     roll();
     for (i = 0; i < 4; i++) {
-        press(i % 2 ? 2 : 0, 100);
+        press(pad_key(i % 2), 100);
         web_step(330);
     }
     button(EMU_B_REC);
@@ -3018,7 +3127,7 @@ static void loop_over_drone(void)                /* the player's own drums over 
     i = drn_count();
     a = level(1500, &top);
     for (n = 0, b = 0; n < 8; n++) {
-        web_keys(1u << (n % 2 ? 2 : 0));
+        web_keys(1u << pad_key(n % 2));
         b += level(180, &top) / 8.0;
         if (n == 4)
             shot("84-drone-drumming");
@@ -3147,22 +3256,24 @@ static void loop_feel(void)                      /* accents louder, HUMAN uneven
     sq_pat_t *p = &sq_st.pat[0], was;
     uint32_t t = 0, n = 0, lo = 9999, hi = 0;
     int i, k, r;
-    double top, soft, hard, power[2] = {0, 0};
+    double top, power[2] = {0, 0};
     loops_in();
     turn(EMU_E_ALGO, 3);
-    level(300, &soft);
-    web_keys(1u);                                /* (the lower row hits, the upper strokes) */
-    level(250, &hard);
-    web_keys(0);
-    web_step(700);
-    for (k = 0; k < CF_NKEYS && !(cf_key_is_upper(k) && sq_pad(k) == sq_pad(0)); k++)
-        ;
-    web_keys(1u << k);
-    level(250, &soft);
-    web_keys(0);
-    web_step(700);
-    printf("PADS: lower %.3f, upper %.3f\n", hard, soft);
-    CHECK(hard > soft * 1.15, "the lower row louder");
+    web_step(300);
+    /* as pads: the black keys strike, the white ones are the steps */
+    sq_fresh(p, 4);
+    for (k = 0; k < SQ_NLANE; k++) {
+        press(row_key(1, k), 60);
+        CHECK(squ.lane == k, "eleven keys, eleven drums");
+    }
+    press(row_key(1, DM_S), 60);
+    press(row_key(0, 4), 60);
+    press(row_key(0, 12), 600);
+    CHECK(p->hit[DM_S][0] == (SQ_HIT(4) | SQ_HIT(12) | SQ_ACC(12)) && p->hit[DM_S][1] == p->hit[DM_S][0], "steps in the loop, held: an accent");
+    shot("92-pads");
+    sq_fresh(p, 4);
+    memset(p->hit, 0, sizeof p->hit);
+    sq_touch();
     /* the DRUMS editor: a step tapped, a step held */
     button(EMU_B_EDIT);
     CHECK(cu.scr == SCR_SQED && squ.trk == SQ_DRUMS, "EDIT: the drums' steps");
@@ -3327,12 +3438,13 @@ static void remembers(void)                      /* GLIDE, SUSTAIN, ALGORITHM's 
     CHECK(cs.chord.keys == 5, "SUSTAIN On, in Keys");
     button(EMU_B_HOME);
     CHECK(!cs.chord.keys, "chords again");
-    turn(EMU_E_ALGO, 5);
-    i = cfx_amt[ui_hand()];
-    CHECK(i == 5, "ALGORITHM turned");
+    hand(CFX_H_BLOOM, 5);
+    i = cfx_amt[CFX_H_BLOOM];
+    CHECK(i == 5, "BLOOM turned");
+    hand_down();
     power();
     CHECK(cx.glide == g && trk[0].p[P_GLIDE] > 0, "power off and on: it still glides");
-    CHECK(cfx_amt[ui_hand()] == i, ".. ALGORITHM where it was");
+    CHECK(cfx_amt[CFX_H_BLOOM] == i, ".. BLOOM where it was");
     turn(EMU_E_PRESETS, -1);
     CHECK(trk[0].p[P_GLIDE] > 0, ".. another sound too");
     button(EMU_B_HOME);
@@ -3345,7 +3457,8 @@ static void remembers(void)                      /* GLIDE, SUSTAIN, ALGORITHM's 
     turn(EMU_E_PRESETS, 1);
     turn(EMU_E_PRESETS, -1);
     CHECK(!cx.glide, ".. stays off");
-    turn(EMU_E_ALGO, -5);
+    hand(CFX_H_BLOOM, -5);
+    hand_down();
     web_step(3000);
 }
 static int pot(int i)                            /* the key under pot i */
@@ -3409,10 +3522,11 @@ static void presets(void)
     button(EMU_B_ARP);
     turn(EMU_E_K1, 1);
     button(EMU_B_HOME);
-    button(EMU_B_FX);
+    fx_page();
     turn(EMU_E_K1, 1);
     button(EMU_B_HOME);
-    turn(EMU_E_ALGO, 4);
+    hand(CFX_H_BLOOM, 4);
+    hand_down();
     str_cpy(b, cf_snd[0].name, sizeof b);
     str_cpy(c, cf_snd[1].name, sizeof c);
     CHECK(cu.arp_on && cfk_edited(0) && cs.chord.tonic == tonic, "another set up");
@@ -4036,14 +4150,7 @@ static uint32_t strokes(uint32_t lane, uint32_t ms, uint32_t *lo, uint32_t *hi)
     }
     return n;
 }
-static int pad_key(uint32_t lane, int upper)     /* the key that strikes it, in this row */
-{
-    int k;
-    for (k = 0; k < CF_NKEYS; k++)
-        if (cf_key_is_upper(k) == !!upper && sq_pad(k) == lane)
-            return k;
-    return 0;
-}
+static int pad_key(uint32_t lane) { return row_key(1, (int)lane); }   /* the key that strikes it */
 static void drums_in(void)                       /* LOOP, nothing kept, its Drums in the frame */
 {
     int i;
@@ -4061,8 +4168,8 @@ static void pads_roll(void)                      /* OCT held with a pad */
     uint32_t n, lo, hi, i, acc = 0, hits = 0;
     int oct = cs.chord.octave, hat, kick;
     drums_in();
-    hat = pad_key(3, 1);
-    kick = pad_key(0, 0);
+    hat = pad_key(3);
+    kick = pad_key(0);
     button(EMU_B_OCTUP);
     web_step(60);
     CHECK(cs.chord.octave == oct && cu.pop == POP_MSG && strstr(cu.msg, "1/16"), "OCT+ alone: no octave, what it is for");
@@ -4091,7 +4198,7 @@ static void pads_roll(void)                      /* OCT held with a pad */
     web_buttons(0);
     web_step(60);
     CHECK(cs.chord.octave == oct && !squ.roll && !sqo.every && cu.pop != POP_MSG, "OCT let go: no octave, no word");
-    /* a take of it: on the grid, an accent on the beats from the lower row */
+    /* a take of it: on the grid */
     roll();
     web_buttons(UP);
     web_keys(1u << kick | 1u << hat);
@@ -4106,13 +4213,13 @@ static void pads_roll(void)                      /* OCT held with a pad */
         acc |= (sq_cur()->hit[0][0] & SQ_ACC(i)) ? 1u << i : 0u;
     }
     printf("ROLL taken: %u hats, kick %08x\n", (unsigned)hits, (unsigned)sq_cur()->hit[0][0]);
-    CHECK(hits >= 15u && (acc & 0x1110u) == 0x1110u && !(acc & 0xEEEEu & ~1u), "written: every sixteenth, the beats accented");
+    CHECK(hits >= 15u && !acc, "written: every sixteenth");
     /* over what plays: on its steps, SWING along */
     sq_cur()->swing = 60;
     sq_touch();
     web_step(400);
     web_buttons(UP);
-    web_keys(1u << pad_key(9, 1));
+    web_keys(1u << pad_key(9));
     n = strokes(9, 2000, &lo, &hi);
     printf("ROLL swung: %u strokes, %u..%u ms\n", (unsigned)n, (unsigned)lo, (unsigned)hi);
     CHECK(n >= 15u && n <= 18u && hi > 150u, "with the loop's SWING");
@@ -4135,7 +4242,7 @@ static void pads_roll(void)                      /* OCT held with a pad */
     CHECK(drn_pads(), "the drone's drums");
     n = (uint32_t)dru.oct;
     web_buttons(DN);
-    web_keys(1u << pad_key(1, 1));
+    web_keys(1u << pad_key(1));
     CHECK(strokes(1, 1500, &lo, &hi) >= 5u && (uint32_t)dru.oct == n && dru.on, "they roll too, the drone where it was");
     web_step(700);
     shot("90-roll-drone");
@@ -4213,7 +4320,7 @@ static void new_sounds(void)
 }
 static void same_buttons(void)                   /* FX, LFO and ARP: on the SEQUENCER and in a track what they are on LOOP */
 {
-    static const uint8_t B[5] = {EMU_B_FX, EMU_B_LFO, EMU_B_ARP, EMU_B_ENV, EMU_B_REC};
+    static const uint8_t B[5] = {EMU_B_ENV, EMU_B_LFO, EMU_B_ARP, EMU_B_ENV, EMU_B_REC};
     sq_pat_t *p = &sq_st.pat[0], was;
     int i;
     loops_in();
@@ -4227,10 +4334,10 @@ static void same_buttons(void)                   /* FX, LFO and ARP: on the SEQU
     sq_touch();
     web_step(900);
     was = *p;
-    button(EMU_B_FX);
-    CHECK(p->ev[0].pos % 12 == 0 && p->ev[1].pos % 12 == 0, "FX: tidied there too");
-    button(EMU_B_FX);
-    button(EMU_B_FX);
+    button(EMU_B_ENV);
+    CHECK(p->ev[0].pos % 12 == 0 && p->ev[1].pos % 12 == 0, "ENV: tidied there too");
+    button(EMU_B_ENV);
+    button(EMU_B_ENV);
     CHECK(p->ev[0].pos == was.ev[0].pos && p->ev[1].pos == was.ev[1].pos, "round: as played");
     web_step(900);
     button(EMU_B_LFO);
@@ -4245,8 +4352,8 @@ static void same_buttons(void)                   /* FX, LFO and ARP: on the SEQU
     web_step(900);
     button(EMU_B_EDIT);
     CHECK(cu.scr == SCR_SQED, "EDIT: the track opens");
-    button(EMU_B_FX);
-    CHECK(p->ev[0].pos % 12 == 0 && p->ev[1].pos % 12 == 0, "FX: tidied in it");
+    button(EMU_B_ENV);
+    CHECK(p->ev[0].pos % 12 == 0 && p->ev[1].pos % 12 == 0, "ENV: tidied in it");
     button(EMU_B_ARP);
     CHECK(p->arp & 1u << SQ_CHORDS, "ARP in it");
     button(EMU_B_ARP);
@@ -4258,7 +4365,7 @@ static void same_buttons(void)                   /* FX, LFO and ARP: on the SEQU
     web_step(100);
     was = sq_st.pat[2];
     button(EMU_B_LFO);
-    button(EMU_B_FX);
+    button(EMU_B_ENV);
     CHECK(squ.pat == 2 && !memcmp(&was, &sq_st.pat[2], sizeof was) && squ_rec_on(), "a take in it: they wait");
     button(EMU_B_REC);
     web_step(300);
@@ -4488,6 +4595,7 @@ static void live_sound(void)
     xf.d_live = 0;
     xf_bpm = 120;
     drb.grid = 0;
+    lv_fade = 0;                                 /* (every effect ends at once here) */
     memset(xd_buf, 0, sizeof xd_buf);
     lvt_n = 0;
     lvt_go(200, 220, 12000);
@@ -4638,6 +4746,134 @@ static void live_sound(void)
     lvt_go(60, 220, 0);
     CHECK(!lv.own && !lv.tone && !lvt_loud(lvt_n - 1000u), "and nothing is left of it");
 }
+static void stumbled_on(void)                    /* what people with a goal fell over */
+{
+    uint8_t own[sizeof drk.rsv];
+    int i;
+    char ch[8];
+    memcpy(own, drk.rsv, sizeof own);
+    memset(drk.rsv, 0, sizeof drk.rsv);
+    /* ALGORITHM with nothing to do says GLO, and GLO goes there, from the drone too (where it is the help) */
+    drone_in();
+    button(EMU_B_PLAY);
+    web_step(500);
+    if (!dru.on)
+        button(EMU_B_PLAY);
+    turn(EMU_E_ALGO, 1);
+    CHECK(cu.pop == POP_MSG, "it says so");
+    button(EMU_B_GLO);
+    CHECK(cu.scr == SCR_GLO && cu.page[SCR_GLO] == GLO_ALGO && dru.on, "GLO: its page at once");
+    button(EMU_B_HOME);
+    web_step(4000);
+    hold_home();
+    button(EMU_B_GLO);
+    CHECK(cu.scr == SCR_DRONE && dru.help, "later GLO is the help again");
+    button(EMU_B_GLO);
+    /* PLAY on HOME stops the drone, and starts it again */
+    button(EMU_B_HOME);
+    web_step(900);
+    CHECK(cu.scr == SCR_HOME && dru.on && !cs.chord.keys, "HOME, it rings on");
+    button(EMU_B_PLAY);
+    CHECK(!dru.on, "PLAY: off");
+    web_step(1000);
+    button(EMU_B_PLAY);
+    CHECK(dru.on && !cf_sn.running, "PLAY: on again, no metronome");
+    button(EMU_B_PLAY);
+    web_step(12000);
+    button(EMU_B_PLAY);
+    CHECK(!dru.on && cf_sn.running, "long after: the metronome");
+    button(EMU_B_PLAY);
+    cu.page[SCR_GLO] = GLO_DISPLAY;
+    memcpy(drk.rsv, own, sizeof own);
+    drone_out();
+    /* Keys, a chord on every key: its name whole */
+    button(EMU_B_HOME);
+    web_step(900);
+    CHECK(cs.chord.keys, "Keys");
+    for (i = 0; i < CF_NKEYS && !cf_key_is_upper(i); i++)
+        ;
+    web_buttons(1u << EMU_B_SEL);
+    web_step(100);
+    web_keys(1u << i);
+    web_step(100);
+    web_keys(0);
+    web_buttons(0);
+    web_step(100);
+    kch_name(ch);
+    CHECK(!strcmp(ch, "M6"), "every key M6");
+    web_buttons(1u << EMU_B_SEL);
+    web_step(100);
+    web_keys(1u << i);
+    web_step(100);
+    web_keys(0);
+    web_buttons(0);
+    web_step(100);
+    kch_name(ch);
+    CHECK(!ch[0] && cu.scr == SCR_HOME, "again: single notes");
+    button(EMU_B_HOME);
+    web_step(900);
+    CHECK(!cs.chord.keys, "chords");
+}
+static void too_much(void)                       /* the sound needs the time: every other picture waits, the keys do not */
+{
+    int i, a, b;
+    uint32_t q = felucca_dbg.cpu_q8;
+    felucca_dbg.cpu_q8 = 100;
+    a = (int)cu.frames;
+    for (i = 0; i < 40; i++)
+        felucca_dbg.cpu_q8 = 255, web_step(15);
+    b = (int)cu.frames;
+    CHECK(b - a >= 38, "the pictures are counted on");
+    felucca_dbg.cpu_q8 = 255;
+    web_keys(1u << 7);
+    for (i = 0; i < 4; i++)
+        felucca_dbg.cpu_q8 = 255, web_step(5);
+    CHECK(cf_sn.out.sounding, "a key sounds at once");
+    web_keys(0);
+    felucca_dbg.cpu_q8 = q;
+    web_step(500);
+}
+static void live_fades(void)                     /* FADE: let go, they glide home; then all is as it was */
+{
+    static const uint8_t F[3] = {1, 2, 8};
+    char m[96];
+    uint32_t e, k, i, was, bad, end;
+    int32_t top;
+    xf.d_live = 0;
+    xf_bpm = 240;
+    drb.grid = 0;
+    memset(xd_buf, 0, sizeof xd_buf);
+    for (k = 0; k < 3u; k++) {
+        lv_fade = F[k];
+        for (e = 1; e <= 16u; e++) {
+            lv_time = lv_tone = 0;
+            lvt_n = 0;
+            lvt_go(20, 220, 12000);
+            if (e <= 8u)
+                lv_time = (uint8_t)e;
+            else
+                lv_tone = (uint8_t)(e - 8u);
+            lvt_go(1500, 220, 12000);
+            lv_time = lv_tone = 0;
+            was = lvt_n;
+            lvt_go(3200, 220, 12000);
+            top = lvt_step(was - 32u);
+            snprintf(m, sizeof m, "FADE %u, effect %u: no click as it goes (%d)", (unsigned)F[k], (unsigned)e, (int)top);
+            CHECK(top < (e == 8u + LV_BITS ? 2600 : e == LV_STOP ? 1900 : e > 8u ? 1300 : 1100), m);   /* (the tape spins up, faster than it was) */
+            for (bad = 0, end = 0, i = was; i < lvt_n; i++)
+                if (lvt_out[i] != lvt_in[i])
+                    end = i - was;
+            for (i = 0; i < XD_N; i++)
+                bad += xd_buf[0][i] || xd_buf[1][i];
+            snprintf(m, sizeof m, "FADE %u, effect %u: all as it was after %u ms", (unsigned)F[k], (unsigned)e, (unsigned)(end * 1000u / FS));
+            CHECK(!bad && end < lvt_n - was - 2000u && !lv.own && !lv.hush && !lv.tone, m);
+            if (e == LV_STOP || e == 8u + LV_DIVE)
+                printf("%s\n", m);
+        }
+    }
+    lv_fade = 2;
+    xf_bpm = 120;
+}
 #define LVK(slot) (1u << LVT_KEY[(slot) - 1])
 static const uint8_t LVT_KEY[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static void live_hands(void)
@@ -4649,7 +4885,7 @@ static void live_hands(void)
     settle();
     web_buttons(1u << EMU_B_FX);
     web_step(60);
-    CHECK(cu.scr == SCR_FX && !lvu.up, "FX: its page at once");
+    CHECK(cu.scr == SCR_HOME && !lvu.up, "FX down: nothing yet");
     web_step(400);
     CHECK(lvu.up, "held on: the live effects' names");
     shot("95-live");
@@ -4692,10 +4928,10 @@ static void live_hands(void)
     web_step(100);
     CHECK(cu.scr == SCR_HOME && !lv_tone, "and off: HOME");
     button(EMU_B_FX);
-    CHECK(cu.scr == SCR_FX, "tapped: the effects' page");
+    CHECK(four.on && cu.scr == SCR_HOME, "tapped: the four");
     shot("99-fx-hint");
     button(EMU_B_FX);
-    CHECK(cu.scr == SCR_HOME, "again: HOME");
+    CHECK(!four.on, "again: away");
     /* over the drone */
     drone_in();
     web_step(3000);
@@ -4755,7 +4991,7 @@ static void drum_out(void)                       /* SEL held and a pad: that dru
     was = lane_hits(snare);
     web_buttons(1u << EMU_B_SEL);
     web_step(100);
-    web_keys(1u << pad_key(0, 1));
+    web_keys(1u << pad_key(0));
     web_step(100);
     web_keys(0);
     web_step(60);
@@ -4778,7 +5014,7 @@ static void drum_out(void)                       /* SEL held and a pad: that dru
     web_buttons(1u << EMU_B_FX);
     web_step(50);
     n = sqp.lane_t[2];
-    web_keys(1u << pad_key(2, 1) | LVK(LV_L8));
+    web_keys(1u << pad_key(2) | LVK(LV_L8));
     web_step(200);
     CHECK(lv_time == LV_L8 && sqp.lane_t[2] != n, "FX held: an effect below, a drum above");
     shot("99-live-drums");
@@ -4906,10 +5142,10 @@ static void (*const PART[])(void) = {
     drone_keys, drone_theory, drone_home, drone_ways, keys_mode, bloom, together, which_chord, echo_in_time, stumbles,
     algo_choices, records, lock_on_hold, controls_page, looks, drums_kept_turning, round_and_round, chord_names, arp_phrases, kept,
     breath_and_tide, drone_breathes, drone_pulses, drone_auto_calm, drone_auto_free, drone_auto_wild,
-    home_breathes, loop_first, loop_tools, loop_rhythms, loop_click, loop_over_drone, loop_feel, next_chords, many_voices,
+    home_breathes, loop_first, loop_sounds, loop_tools, loop_rhythms, loop_click, loop_over_drone, loop_feel, next_chords, many_voices,
     remembers, presets, presets_live, presets_ready, presets_backed_up,
     garden_page, night_falls, golden, skies, frog, sill_full, pads_roll, tap_tempo, new_sounds, drone_sleep,
-    same_buttons, envelopes, memory_words, live_sound, live_hands, drum_out, help_fits, midi_flood, edit_pages, button_names,
+    same_buttons, envelopes, memory_words, live_sound, live_fades, stumbled_on, too_much, live_hands, drum_out, help_fits, midi_flood, edit_pages, button_names,
     drone_rosette, drone_sky, drone_blooms, home_blooms};
 #define NPART ((int)(sizeof PART / sizeof PART[0]))
 int main(int argc, char **argv)
