@@ -10,6 +10,7 @@ static uint8_t cu_name_live;
 static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint32_t n, const uint8_t *note)
 {
     cf_spell_t sp = cu_spell;
+    uint32_t found = 0;
     cu_name_live = 1;
     if (single && n >= 2u) {                     /* (several keys: the chord they make, by cf_find.c's rules) */
         uint32_t pcs = 0, i, low = 0;
@@ -20,6 +21,7 @@ static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint
         }
         fnd_read(pcs, note[low] % 12, &o);
         if (fnd_chord(&o)) {
+            found = 1;
             single = 0;
             root = (uint32_t)o.root;
             mask = o.mask;
@@ -47,6 +49,8 @@ static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint
     cu_from = (uint8_t)(root % 12u);             /* (LIGHTS Next goes on from it) */
     cu_from_ms = cu.now | 1u;
     cf_chord_name((int)root, mask, bass_pc != (int)root ? bass_pc : -1, &sp, cu_name);
+    if (found && !cu_name[1 + (cu_name[1] == '#' || cu_name[1] == 'b')])
+        str_cpy(cu_name + str_len(cu_name), "maj", 4);   /* (from single notes: one C alone reads "C" already) */
     cu_name_sub[0] = 0;
     if (ui_quantize() != CF_Q_OFF)
         cf_numeral(cs.chord.scale, cs.chord.tonic, (int)root, cu_name_sub);
