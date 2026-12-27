@@ -77,13 +77,6 @@ On older firmware, choose **OTG Off** before reconnecting the computer.
 
 ## For developers
 
-When space permits, the last Biotron search includes a guide marker.
-`GI` means the connection scene started. `G1` means the firmware sent the
-first guide page to the LCD. `GS` means the intro was skipped. Once the
-guide opens, `GH` records HOME, `GF` finishing with SELECT and `GB` another
-panel shortcut. Unplugging and manual replay preserve this marker until
-the next Biotron session or power cycle.
-
 Auto starts with a 2500 ms device window, including a failed SIE start.
 A bus reset, advancing SOF frame number or configuration identifies a computer.
 Without one, Auto opens a 3000 ms host window, then a 1500 ms device window.
