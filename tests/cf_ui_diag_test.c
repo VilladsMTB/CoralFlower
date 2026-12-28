@@ -13,10 +13,10 @@ int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
     web_boot();web_step(1800);
-    tap(EMU_B_SEQ);tap(EMU_B_SEQ);
+    tap(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
     CHECK(cu.scr==SCR_SQ,"real panel enters SEQ");
 #if CF_EVENT_DIAG
-    CHECK(cf_ui_diag.input_calls>0&&cf_ui_diag.buttons==2,"real UI hooks count calls and two buttons");
+    CHECK(cf_ui_diag.input_calls>0&&cf_ui_diag.buttons==1,"real UI hooks count calls and the button");
     unsigned enc=cf_ui_diag.encoders, old=squ.trk;
     web_enc(EMU_E_ALGO,1);web_step(40);
     CHECK(squ.trk==old+1&&cf_ui_diag.encoders==enc+1,"track selection and encoder observer both advance");

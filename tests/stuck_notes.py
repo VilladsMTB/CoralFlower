@@ -22,7 +22,7 @@ PRESETS = [0, 25, 30]                                       # PRESETS turned fro
 
 def script(seed, preset, steps=120):
     rnd = random.Random(seed)
-    out = ["wait 2500", "btn GLO", "wait 100", "turn SELECT 6", "wait 100", "turn K2 -1", "wait 100", "btn GLO", "wait 100"]  # GLO > Controls: Lock off
+    out = ["wait 2500", "key 25 down", "wait 1300", "key 25 up", "wait 1500"]  # HOLD held: Lock off
     if preset:
         out += [f"turn PRESETS {preset}", "wait 300"]
     held = []

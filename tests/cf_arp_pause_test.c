@@ -92,7 +92,7 @@ int main(int argc,char **argv) {
     web_enc(EMU_E_PRESETS,preset);pump(300);
     CHECK(cf_snd_pos(0)==base_sound+preset,"requested preset detents selected");
     CHECK(cf_snd[0].engine==(preset?ENGI_VA:ENGI_FM6),"requested FM/VA engine selected");
-    tap(EMU_B_SEQ);tap(EMU_B_SEQ);tap(EMU_B_EDIT);
+    tap(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }tap(EMU_B_EDIT);
     web_keys(1u<<7);pump(40);web_keys(0);pump(100);
     CHECK(sq_st.pat[0].nev==1,"panel creates a stored pattern to guard against free-run");
     { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }tap(EMU_B_GLO);web_enc(EMU_E_SELECT,GLO_MIDI);pump(40);web_enc(EMU_E_K2,1);pump(40);

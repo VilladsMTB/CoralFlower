@@ -20,7 +20,7 @@ static void clock_at(unsigned ms) {
 }
 static void setup(void) {
     web_boot(); web_step(1800);
-    tap(EMU_B_SEQ); tap(EMU_B_SEQ); tap(EMU_B_EDIT);
+    tap(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); } tap(EMU_B_EDIT);
     web_keys(1u << 7); web_step(20); web_keys(0); web_step(80);
     CHECK(sq_st.pat[0].nev == 1, "panel entered a chord in pattern A");
     cs.clock_in = 1; cf_send_config(); web_step(20);
@@ -164,7 +164,9 @@ static void locate(void) {
 }
 /* a ready rhythm in the loop's Drums, chosen on the panel, and nothing playing yet */
 static void drums(void) {
-    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ); web_enc(EMU_E_ALGO,3); web_step(40); web_enc(EMU_E_K2,1); web_step(40);
+    setup(); { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); } tap(EMU_B_SEQ);
+    for (int q=0; q<12 && cu.scr!=SCR_SEQ; q++) { web_enc(EMU_E_SELECT,-1); web_step(40); }   /* (where one was last: back to LOOP) */
+    web_enc(EMU_E_ALGO,3); web_step(40); web_enc(EMU_E_K2,1); web_step(40);
     CHECK(cu.scr==SCR_SEQ && sq_drums(sq_cur()), "a rhythm chosen through the panel");
     if (sqp.on) { rt(0xfc); drain(); }
 }

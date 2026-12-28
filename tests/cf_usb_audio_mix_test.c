@@ -62,7 +62,7 @@ int main(int argc,char **argv) {
     web_enc(EMU_E_PRESETS,preset);web_step(300);
     if(argc==5) { cs.fx.on=(1u<<CFX_N)-1u;cf_fx_apply(&cs.fx); }
     /* A real panel chord, then release. A SEQ pattern supplies MIDI transport. */
-    tap(EMU_B_SEQ);tap(EMU_B_SEQ);tap(EMU_B_EDIT);
+    tap(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }tap(EMU_B_EDIT);
     web_keys(1u<<7);web_step(20);web_keys(0);web_step(80);
     CHECK(sq_st.pat[0].nev==1,"panel entered a chord");
     cs.clock_in=1;cf_send_config();web_step(20);

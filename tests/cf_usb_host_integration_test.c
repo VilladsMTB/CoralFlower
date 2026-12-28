@@ -142,7 +142,7 @@ int CF_USB_HOST_TEST_MAIN(int argc, char **argv)
         turn(EMU_E_K1, -1); assert(cf_usb_host_mode() == CF_USB_COMPUTER);
         turn(EMU_E_K1, 1); assert(cf_usb_host_mode() == CF_USB_AUTO);
         assert(same_settings(&before));
-        turn(EMU_E_SELECT, GLO_RESET - GLO_OTG);
+        turn(EMU_E_SELECT, GLO_MORE - GLO_OTG);
         assert(cf_reset_page());
         puts("PASS USB UI: panel navigation, Computer < Auto < Keyboard, default Auto, settings and Reset preserved");
     } else if (!strcmp(argv[1], "direct")) {

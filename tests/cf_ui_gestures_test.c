@@ -226,7 +226,7 @@ static void open_rhythm_page(void)
 {
     { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     tap_button(EMU_B_SEQ);
-    tap_button(EMU_B_SEQ);
+    for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
     turn_knob(EMU_E_ALGO, 3);
     if (sq_empty(sq_cur()))
         sq_fresh_kept(sq_cur());
@@ -246,14 +246,14 @@ static void check_loop_copy(unsigned target)
 {
     sq_pat_t before[SQ_NPAT], copied;
     tap_button(EMU_B_SEQ);
-    tap_button(EMU_B_SEQ);
+    for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
     tap_button(EMU_B_EDIT);
     tap_key(7);                                  /* C4 */
     web_step(800);
     CHECK(sq_st.pat[0].nev == 1, "A contains the chord played in its editor");
     { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     tap_button(EMU_B_SEQ);
-    tap_button(EMU_B_SEQ);
+    for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
     copy_to(1);
     CHECK(squ.pat == 1 && sq_st.pat[1].nev == 1, "A copied to B, B selected");
     open_rhythm_page();
@@ -345,7 +345,7 @@ static void check_ten_patterns(void)
 {
     sq_pat_t saved[2];
     tap_button(EMU_B_SEQ);
-    tap_button(EMU_B_SEQ);
+    for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
     turn_knob(EMU_E_SELECT, 8);
     CHECK(cu.scr == SCR_SQ && squ.pat == 8, "SELECT reaches I");
     for (unsigned p = 8; p < 10; p++) {
@@ -422,7 +422,7 @@ static void check_ten_patterns(void)
         CHECK(cf_sn.sq_on && !!cf_sn.sq_song == !!song && cf_sn.sq_pat == (song ? 8 : 9),
               "HOME plays the resumed selection");
         tap_button(EMU_B_SEQ);
-        tap_button(EMU_B_SEQ);
+        for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
         CHECK(cu.scr == SCR_SQ && squ.pat == (song ? SQ_SONGPG : 9),
               "SEQ opens on the playing pattern or SONG");
         CHECK(song ? sqk.song : sqk.last == 9, "opening the editor preserves the next PLAY");
@@ -435,7 +435,7 @@ static void check_ten_patterns(void)
  * being saved. NOR timing/audio continuity are covered by cf_settings_async_test. */
 static void check_background_gesture(void)
 {
-    tap_button(EMU_B_SEQ); tap_button(EMU_B_SEQ); tap_button(EMU_B_EDIT);
+    tap_button(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); } tap_button(EMU_B_EDIT);
     tap_key(7);
     CHECK(sq_st.pat[0].nev == 1, "first real note gesture creates the baseline pattern");
     st_async_drain(); sq_save_write();

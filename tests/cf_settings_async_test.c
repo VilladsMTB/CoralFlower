@@ -18,7 +18,7 @@ static void controls_during_flash(void)
 {
     if (!watch || !st_async_busy()) return;
     if (!injected && (fnor.programs > begin_programs || fnor.erases > begin_erases)) {
-        web_buttons_tap(1u << EMU_B_GLO); web_enc(EMU_E_K1, 1);   /* (GLO > Display: THEME) */
+        web_buttons_tap(1u << EMU_B_GLO); web_enc(EMU_E_K1, 1);   /* (GLO > Look: THEME) */
         injected = 1; injected_ms = fm1_ms;
     }
     if (injected && !served && cu.scr == SCR_GLO && cs.accent == 0x13u) {
@@ -65,7 +65,7 @@ static void drive_job(void)
 static void autosave_controls(int full)
 {
     st_async_drain(); sim_on = 0;
-    cs.chord.algo = CF_ALG_TOP_LOCK; cs.accent = 3; cu.page[SCR_GLO] = GLO_DISPLAY; cs.bpm = full ? 120 : 121;
+    cs.chord.algo = CF_ALG_TOP_LOCK; cs.accent = 3; cu.page[SCR_GLO] = GLO_LOOK; cs.bpm = full ? 120 : 121;
     CHECK(cf_settings_write(ST_WHOLE) == 1, "baseline settings persisted");
     if (full) {
         st_hdr_t h;
