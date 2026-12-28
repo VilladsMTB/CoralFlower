@@ -275,7 +275,7 @@ sound of its own. The tempo and the loop stay out of it: over a loop that plays,
 <summary><b>How it looks</b></summary>
 
 - **Seven new themes** in GLO > Look that recolour the plants, the sky and the hills: Midnight, Vapor, Aurora, Sunset,
-  Sakura, Gold (once you have found it) and Contrast (easy to read: the knob you turn shows its value large). COLOR is its own knob: the theme's own
+  Sakura, Gold and Contrast (easy to read: the knob you turn shows its value large). COLOR is its own knob: the theme's own
   colour, or any of the nine from 8.1.
 - **New landscapes behind the flower,** painted in the theme's own evening light: *Scene* (dusk over the hills), *Ripples* (a
   still lake that takes a ring from every chord), *Rain*, *Glow* (fireflies in a wood), *Drift* (a branch in blossom) and
@@ -291,7 +291,6 @@ sound of its own. The tempo and the loop stay out of it: over a loop that plays,
   are the same in both.
 - **Quiet screens:** the plant is HOME's and the drone's; behind the others lies only the land. What a screen has to say goes
   away again once it is read.
-- The garden is said to hold a few more things than this list.
 
 </details>
 
@@ -364,21 +363,3 @@ The Custom Edition is not made by CoralFlower's author, so please don't send the
 [issue there](https://github.com/FicusFicusov/CoralFlower/issues), or follow the news in the Telegram channel
 [t.me/ficusficusov](https://t.me/ficusficusov). To support the work all of this stands on, press **Support** on
 [the original's site](https://ficusficusov.github.io/CoralFlower/).
-
-## The things to find
-
-The Custom Edition's garden hides five small things. They are nicer to find than to read about, so four of them are folded
-away here, and the fifth is not in the list at all.
-
-<details>
-<summary>Spoilers: where they are</summary>
-
-- **Snow:** GLO > Look, turn BACKDROP twice round in one go, without a rest. It stays on that knob.
-- **Fireworks:** once you have the snow, twice round again.
-- **A frog:** pick *Ribbit* as the Click's sound (SEQ, ALGORITHM to the Click, KNOB2). It moves in, and jumps on the beat.
-- **The golden flower:** it opens when the last empty pot on the preset sill is filled. It also comes by itself, about one
-  night in three, some time after the garden has gone dark; it is yours if you are there to touch something.
-
-Once the flower is yours, the Gold theme is on GLO > Look, and GLO > More > GARDEN can show *Golden*.
-
-</details>
