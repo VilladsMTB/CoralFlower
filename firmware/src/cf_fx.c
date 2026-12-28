@@ -1065,7 +1065,7 @@ static void cfw_ember(int32_t *l, int32_t *r, uint32_t n)
                 y -= CFX_MUL(hp, cut, 17);
                 low += CFX_MUL(y * 16 - low, f, 15);
                 y -= CFX_MUL(low, cut, 17);
-                z = (z >> 3) + (y < 0 ? -y : y);
+                z = (z >> 2) + (y < 0 ? -y : y);   /* (an eighth left a drone, all bass, 15 dB behind) */
                 cfw.rng = cfw.rng * 1664525u + 1013904223u;
                 if (cfw.rng < 700000u)           /* (some seven a second) */
                     cfw.pop = cfw.rng & 64u ? dust * 3 : dust * -2;

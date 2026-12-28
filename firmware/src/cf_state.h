@@ -19,8 +19,9 @@ enum {
     SCR_DRONE,     /* HOME held on HOME: the drone (Custom Edition, cf_drone.c) */
     SCR_N
 };
-/* GLOBAL's pages in their order (0.7.2-rc51, the owner: OTG & BLE before Channels) */
-enum { GLO_DISPLAY, GLO_GARDEN, GLO_MIDI, GLO_OTG, GLO_CHANNELS, GLO_PLAY, GLO_CONTROLS, GLO_ALGO, GLO_RESET, GLO_NPAGE };
+/* GLOBAL's pages in their order: what is used most first */
+enum { GLO_MIX, GLO_LOOK, GLO_PLAY, GLO_ALGO, GLO_MIDI, GLO_CHANNELS, GLO_OTG, GLO_MORE, GLO_NPAGE };
+static const char *const GLO_PAGE[GLO_NPAGE] = {"Mix", "Look", "Play", "Algo", "MIDI", "Channels", "USB", "More"};
 static const char *const SCR_NAME[SCR_N] = {"HOME", "CHORD", "ENVELOPE", "BASS", "SOUND", "GLOBAL", "EFFECTS",
                                              "ARPEGGIO", "LOOP", "SAVE", "SEQUENCER",
                                              "PATTERN", "DRONE"};
@@ -45,6 +46,7 @@ enum { CF_LIT_PLAYED, CF_LIT_KEY, CF_LIT_NEXT };     /* cs.lights */
 static const char *const CF_THEME_NAME[] = {"Original", "Midnight", "Vapor", "Aurora", "Sunset", "Sakura", "Gold",
                                              "Contrast"};
 #define CF_NTHEMES ((int)(sizeof CF_THEME_NAME / sizeof CF_THEME_NAME[0]))
+#define CF_TH_GOLD 6                             /* (there once the golden flower has been seen: cf_night.c) */
 #define CF_TH_CONTRAST 7                         /* .. easy to read: black and white, yellow, no grey words, and the knob that
                                                   * turns in big letters (cf_screens.c draw_popup) */
 /* cs.accent holds both: the colour in the low half, the theme in the high one (8.1's records: a colour, no theme) */

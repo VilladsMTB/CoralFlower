@@ -150,7 +150,7 @@ static const dm_row_t DM_ROW[] = {
     {DM_HT, 65, {0x9000, 0xC000}},   /* ............x..x ..............xx */
     {DM_R, 45, {0x1010, 0x1010}},   /* ....x.......x... ....x.......x... */
     /* Heart */
-    {DM_K, 85, {0x0009, 0x0000}},   /* x..x............ */
+    {DM_K, 128 + 70, {0x0009, 0x0000}},   /* X..x............, the first an accent, the second softer (128) */
     /* Waltz */
     {DM_K, 90, {0x0001, 0x0101}},   /* x........... x.......x... */
     {DM_R, 65, {0x0110, 0x0010}},   /* ....x...x... ....x....... */
@@ -254,5 +254,5 @@ static const dm_row_t *dm_row(uint32_t r, uint32_t l)
 static uint32_t dm_mask(uint32_t r, uint32_t l, uint32_t b)
 {
     const dm_row_t *w = dm_row(r, l);
-    return w && b < 2u ? w->m[b] : 0u;
+    return w && b < 2u ? w->m[b] | (w->lev & 128u && w->m[b] & 1u ? 0x10000u : 0u) : 0u;   /* (SQ_ACC(0)) */
 }

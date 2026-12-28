@@ -474,16 +474,24 @@ static void scr_knob_info(int k, cf_knob_t *o)   /* (cf_four.c ui_knob_info call
                 o->dis = (uint8_t)!cf_bt_can_run();
             }
             break;
-        case GLO_DISPLAY: /* Display */
+        case GLO_MIX: {                          /* how loud each part is */
+            static const char *const PART[4] = {"CHORDS", "BASS", "DRONE", "DRUMS"};
+            int v = mix_at(k);
+            kfmt(o->name, 12, PART[k & 3]);
+            kint(o->val, v, "%");
+            o->bar = (int16_t)(v * 255 / 100);
+            break;
+        }
+        case GLO_LOOK:
             if (k == 0) { kfmt(o->name, 12, "THEME"); kfmt(o->val, 14, CF_THEME_NAME[CF_THEME_OF(cs.accent)]); }
             if (k == 1) { kfmt(o->name, 12, "COLOR"); kfmt(o->val, 14, CF_COLORS[CF_COLOR_OF(cs.accent)].name); }
             if (k == 2) {
                 kfmt(o->name, 12, "BACKDROP");
                 kfmt(o->val, 14, CF_BD_NAME[cs.backdrop % FL_NBD]);
             }
-            if (k == 3) { kfmt(o->name, 12, "BOOT SND"); kfmt(o->val, 14, cs.boot_sound ? "On" : "Off"); }
+            if (k == 3)
+                ngt_info(o);
             break;
-        case GLO_GARDEN: ngt_info(k, o); break;
         case GLO_MIDI: /* MIDI: out on or off, the clock in (the channels: their own page, four of them since the sequencer's
                  * LAYER and DRUMS) */
             if (k == 0) { kfmt(o->name, 12, "MIDI OUT"); kfmt(o->val, 14, cs.midi_out ? "On" : "Off"); }
@@ -512,12 +520,15 @@ static void scr_knob_info(int k, cf_knob_t *o)   /* (cf_four.c ui_knob_info call
             if (k == 2) { kfmt(o->name, 12, "LAYER CH"); kint(o->val, cs.ch_layer + 1, 0); }
             if (k == 3) { kfmt(o->name, 12, "DRUMS CH"); kint(o->val, cs.ch_drums + 1, 0); }
             break;
-        case GLO_CONTROLS: /* where the chord buttons are, whether they latch */
-            if (k == 0) { kfmt(o->name, 12, "LAYOUT"); kfmt(o->val, 14, cs.chord.algo >= CF_ALG_SIDE ? "Side" : "Top"); }
-            if (k == 1) { kfmt(o->name, 12, "LOCK"); kfmt(o->val, 14, cs.chord.algo & 1u ? "On" : "Off"); }
-            break;
         case GLO_ALGO: algo_pick_info(k, o); break;
-        case GLO_RESET: /* Reset: K4 the first step */
+        case GLO_MORE: /* where the chord buttons are (HOLD held latches them); K4 the first step of a reset */
+            if (k == 0) { kfmt(o->name, 12, "LAYOUT"); kfmt(o->val, 14, cs.chord.algo >= CF_ALG_SIDE ? "Side" : "Top"); }
+            if (k == 1) {
+                static const char *const GD[3] = {"Still", "Breathes", "Golden"};
+                kfmt(o->name, 12, "GARDEN");
+                kfmt(o->val, 14, GD[ngt_garden()]);
+            }
+            if (k == 2) { kfmt(o->name, 12, "BOOT SND"); kfmt(o->val, 14, cs.boot_sound ? "On" : "Off"); }
             if (k == 3) {
                 kfmt(o->name, 12, "ACTION");
                 kfmt(o->val, 14, cfr.arm ? "Reset" : "Keep");
@@ -553,11 +564,37 @@ static void scr_knob_info(int k, cf_knob_t *o)   /* (cf_four.c ui_knob_info call
 
 #define CF_MSG_QOFF "Quantize off: turn [KNOB1]"   /* (KEY or SCALE turned while they are dimmed) */
 static void cf_xnotes_up_all(void);              /* (below: the outside notes held go up) */
+/* GLOBAL > Mix: CHORDS (HOME's and the sequencer's), BASS, DRONE, DRUMS (the sequencer's and the drone's own), 0 .. 100. The
+ * layers of LOOP keep theirs, on its own knob */
+static int mix_at(int k)
+{
+    return k == 2 ? dru.v[DV_LEVEL] : ((k == 0 ? cs.level_chord : k == 1 ? cs.bass_level : cs.level_drums) * 100 + 63) / 127;
+}
+static void mix_turn(int k, int d)
+{
+    int v = clampi(mix_at(k) + d * 2, 0, 100), l = (v * 127 + 50) / 100;
+    if (k == 0)
+        cs.level_chord = (uint8_t)l;
+    else if (k == 1)
+        cs.bass_level = (uint8_t)l;
+    else if (k == 2) {
+        dru.v[DV_LEVEL] = (uint8_t)v;
+        dru.used = 1;
+        drn_by_hand(DV_LEVEL);
+    } else {
+        cs.level_drums = (uint8_t)l;
+        dru.dvol = (uint8_t)v;
+        sqd.used = 1;
+    }
+    cf_send_config();
+}
 static void ui_look_turn(int what, int d)        /* 0 THEME, 1 COLOR (the theme's own first), 2 BACKDROP: all go round */
 {
     int t = CF_THEME_OF(cs.accent), c = CF_COLOR_OF(cs.accent);
     if (what == 0)
-        t = wrapi(t + d, CF_NTHEMES);
+        do
+            t = wrapi(t + d, CF_NTHEMES);
+        while (!th_there(t));
     else if (what == 1)
         c = (wrapi((c + 1) % CF_NCOLORS + d, CF_NCOLORS) + CF_COL_OWN) % CF_NCOLORS;
     else
@@ -804,16 +841,13 @@ static void scr_knob_turn(int k, int d)
                 while (!cf_bt_allowed(cf_bt_action));
             }
             break;
-        case GLO_DISPLAY:
+        case GLO_MIX: mix_turn(k, d); break;
+        case GLO_LOOK:
             if (k < 3)
                 ui_look_turn(k, d);
-            if (k == 3) {
-                cs.boot_sound = (uint8_t)(d > 0);
-                if (cs.boot_sound)
-                    cf_boot_go = 1;              /* (heard as it is set) */
-            }
+            else
+                ngt_knob(d);
             break;
-        case GLO_GARDEN: ngt_knob(k, d); break;
         case GLO_MIDI:
             if (k == 0)
                 cs.midi_out = (uint8_t)(d > 0);
@@ -838,15 +872,18 @@ static void scr_knob_turn(int k, int d)
                 cs.ch_drums = (uint8_t)clampi(cs.ch_drums + d, 0, 15);
             cf_send_config();
             break;
-        case GLO_CONTROLS:
+        case GLO_ALGO: algo_pick(k, d); break;
+        case GLO_MORE:
             if (k == 0)
                 ui_layout((d > 0 ? CF_ALG_SIDE : CF_ALG_TOP) | (cs.chord.algo & 1u));
             if (k == 1)
-                ui_layout((cs.chord.algo & ~1u) | (d > 0 ? 1u : 0u));
-            break;
-        case GLO_ALGO: algo_pick(k, d); break;
-        case GLO_RESET:                                  /* Reset: K4 arms it (the steps after: SAVE) */
-            if (k == 3 && !cfr.go) {
+                ngt_garden_turn(d);
+            if (k == 2) {
+                cs.boot_sound = (uint8_t)(d > 0);
+                if (cs.boot_sound)
+                    cf_boot_go = 1;              /* (heard as it is set) */
+            }
+            if (k == 3 && !cfr.go) {             /* ACTION arms it (the steps after: SAVE) */
                 cfr.arm = d > 0;
                 cfr.fin = 0;
                 cfr.hold = 0;
@@ -920,8 +957,8 @@ static uint32_t screen_pages(uint32_t scr)
     if (scr == SCR_ARP)
         return cs.arp.mode == CF_ARP_GARDEN && GARDEN_VARIES(cx.arp_style) ? 3u : 2u;   /* Pattern, Feel, Changes */
     if (scr == SCR_SAVE)
-        return CF_SAVE_NPG + 1u;                 /* the chord's sound, the bass's, the LAYER's; the presets (a pattern's
-                                                  * copy: OCT+ held on the SEQUENCER, cf_sequi.c) */
+        return pre_page() ? 1u : CF_SAVE_NPG;    /* the presets; from EDIT the chord's sound, the bass's, the LAYER's (a
+                                                  * pattern's copy: OCT+ held on the SEQUENCER, cf_sequi.c) */
     if (scr == SCR_EDIT)
         return cfe_npages(cu.edit_part, cu.edit_sec);
     return 1u;
@@ -930,11 +967,43 @@ static uint8_t *ui_page(void)                    /* the one that is up on this s
 {
     return cu.scr == SCR_ENV ? &cu.env_tgt : cu.scr == SCR_FX ? &cu.fx_pos : cu.scr == SCR_DRONE ? &dru.page : &cu.page[cu.scr];
 }
+static int sel_two(void)                         /* SEL with chord buttons: a button's chord, and the finder */
+{
+    return cu.scr == SCR_SEL && !(fnd.on ? fnd.was : cs.chord.keys);
+}
 static int ui_pages(int *at)
 {
-    int n = lvu.up ? 1 : (int)screen_pages(cu.scr);
-    *at = cu.scr == SCR_SAVE ? (*ui_page() + 1) % n : *ui_page();   /* (the presets first, as SAVE on HOME opens them) */
+    int n = (int)screen_pages(cu.scr);
+    *at = 0;
+    if (lvu.up || four.on)                       /* (the knobs are the effects') */
+        return 1;
+    if (cu.scr == SCR_SEQ || cu.scr == SCR_SQ) {
+        *at = cu.scr == SCR_SEQ ? 0 : squ.pat == SQ_SONGPG ? 2 : 1;
+        return 3;
+    }
+    if (sel_two()) {
+        *at = fnd.on;
+        return 2;
+    }
+    if (n > 1)
+        *at = *ui_page();
     return n;
+}
+static const char *ui_page_name(int i)
+{
+    static const char *const SEL[2] = {"Button", "Finder"}, *const SQ[3] = {"Loop", "Patterns", "Song"};
+    static const char *const ENV[4] = {"Both", "Chord", "Bass", "Layer"}, *const ARP[3] = {"Pattern", "Feel", "Changes"};
+    switch (cu.scr) {
+    case SCR_GLO: return GLO_PAGE[i % GLO_NPAGE];
+    case SCR_ENV: return ENV[i & 3];
+    case SCR_SAVE: return ENV[1 + i % 3];
+    case SCR_ARP: return ARP[i % 3];
+    case SCR_FX: return CFX_NAME[cs.fx.order[i % CFX_N] % CFX_N];
+    case SCR_DRONE: return DRN_PAGE[i % DRN_NPAGE];
+    case SCR_SEL: return SEL[i & 1];
+    case SCR_EDIT: return cfe_page_title(cu.edit_part, cu.edit_sec, (uint32_t)i);
+    default: return SQ[i % 3];
+    }
 }
 
 static void ui_select(int d)                     /* SELECT: the bass sound, or a screen's page */
@@ -942,8 +1011,8 @@ static void ui_select(int d)                     /* SELECT: the bass sound, or a
     CFU_ENCODER(0u, d);
     if (four.on) {                               /* the four are up: on to the whole chain of effects */
         four.on = 0;
-        if (cu.scr != SCR_FX)
-            ui_open(SCR_FX);
+        four.from = cu.scr;
+        ui_open(SCR_FX);
         return;
     }
     if (cu.scr == SCR_SEQ || cu.scr == SCR_SQ) { /* LOOP: its layer. SEQUENCER: the top row, the patterns A..J and
@@ -969,16 +1038,18 @@ static void ui_select(int d)                     /* SELECT: the bass sound, or a
             cu.save_new = cf_snd[part].kind == PK_INIT || !(cu.edited[part] || cf_snd[part].kind == PK_USER);
             cf_save_name_init();
             cu.save_hold = 0;
-            pre_enter(SCR_HOME);
         }
         return;
     }
-    if (cu.scr == SCR_SEL && fnd.on) {
-        fnd.keys = 0;
+    if (sel_two()) {                             /* SEL: the button's chord (its key picks it), which chord is it? */
+        if (!fnd.on)
+            fnd.keys = 0;
+        fnd_open(!fnd.on);
+        cv_turned(d);
         return;
     }
-    if (cu.scr == SCR_SEL) {                     /* SEL: SELECT picks the button to edit, as the keys do */
-        cu.sel_btn = (uint8_t)wrapi(cu.sel_btn + d, cs.chord.algo >= CF_ALG_SIDE ? CF_SIDE_NBTN : CF_TOP_NBTN);
+    if (cu.scr == SCR_SEL) {
+        fnd.keys = 0;
         return;
     }
     if (sq_free()) {                             /* (over LOOP's own there is no bass: as PRESETS) */
@@ -1147,7 +1218,8 @@ static void ui_algo(int d)                       /* ALGORITHM: the player's own 
     {
         uint32_t c = algo_at(algo_place());
         if (!c) {
-            cf_message("Your knob: press [GLO]\nto choose what it turns");
+            cf_message(cu.scr == SCR_GLO && cu.page[SCR_GLO] == GLO_ALGO ? "Your knob: choose below\nwhat it turns" :
+                       "Your knob: press [GLO]\nto choose what it turns");
             algo_asked = cu.now | 1u;            /* (GLO now opens there, from any screen: ui_button) */
             return;
         }
@@ -1196,6 +1268,10 @@ static void ui_open(uint32_t scr)
         sq_stop_all();                           /* (a loop that plays ends: here nothing is to be heard but what is here) */
     if (cu.scr == SCR_SEL && cf_is_off(&cs.chord, cu.sel_btn))
         cu.sel_btn = sel_first();
+    if (cu.scr == SCR_EDIT && was != SCR_EDIT) { /* (the four plain knobs first) */
+        cu.edit_sec = CFE_PLAIN;
+        cu.page[SCR_EDIT] = 0;
+    }
     if (sq_page(was) != sq_page(cu.scr))
         cf_send_metro();
     if (sq_page(was) || sq_page(cu.scr) || was == SCR_EDIT || cu.scr == SCR_EDIT || was == SCR_ENV ||
@@ -1220,7 +1296,7 @@ static void ui_open(uint32_t scr)
 /* GLOBAL > Reset: everything the user made goes (cf_backup.c cf_factory_erase), after three steps, each its own
  * gesture (the owner, 2026-10-19: "полный резет, с подтверждениями несколькими"): K4 to Reset; SAVE held 3 s; SAVE
  * once more within 6 s. Leaving the page, letting SAVE go early or the 6 s passing undoes them */
-static int cf_reset_page(void) { return cu.scr == SCR_GLO && cu.page[SCR_GLO] == GLO_RESET; }
+static int cf_reset_page(void) { return cu.scr == SCR_GLO && cu.page[SCR_GLO] == GLO_MORE; }
 static void cf_reset_poll(void)                  /* every frame */
 {
     uint32_t now = cu.now;
@@ -1423,9 +1499,7 @@ static void ui_button(uint32_t b)
         if (cs.chord.keys && cu.scr == SCR_HOME) {   /* (a chord for every key, or the finder: kch_poll) */
             kch.down = 1;
             kch.used = kch.mine != 0;
-        } else if (cu.scr == SCR_SEL && !fnd.on)   /* (again: which chord is it?, cf_find.c; a third time: HOME) */
-            fnd_open(1);
-        else {
+        } else {
             ui_open(SCR_SEL);
             if (cs.chord.keys && cu.scr == SCR_SEL)   /* (Keys has no chord buttons to edit) */
                 fnd_open(1);
@@ -1436,16 +1510,19 @@ static void ui_button(uint32_t b)
     case B_EDIT: ui_open(SCR_EDIT); break;
     case B_GLO: ui_open(SCR_GLO); break;
     case B_ARP: ui_open(SCR_ARP); break;         /* (its ON/OFF is K1 there, as an effect's: the owner's) */
-    case B_SEQ:                                  /* LOOP, again the SEQUENCER, again HOME */
-        if (cu.scr == SCR_SEQ && cf_sn.sq_on && cf_sn.sq_pat != SQ_FREE)   /* (what plays stays picked: the song too) */
-            lpu.seq = (uint8_t)(cf_sn.sq_song ? SQ_SONGPG : cf_sn.sq_pat);
-        ui_open(cu.scr == SCR_SEQ ? SCR_SQ : sq_screen(cu.scr) ? SCR_HOME : SCR_SEQ);
+    case B_SEQ:                                  /* LOOP or the SEQUENCER, where one was last (SELECT goes from one to
+                                                  * the other: sq_algo), what plays before that; again: HOME */
+        if (!sq_page(cu.scr) && cf_sn.sq_on)
+            lpu.sq = cf_sn.sq_pat != SQ_FREE;
+        ui_open(sq_page(cu.scr) ? SCR_HOME : lpu.sq ? sq_there() : SCR_SEQ);
         break;
     case B_SAVE:                                 /* on SAVE: held 1 s saves, a tap goes HOME (cf_save_poll) */
         if (cu.scr == SCR_SAVE) {
             cu.save_hold = cu.now ? cu.now : 1u;
-        } else {
+        } else if (cu.scr == SCR_EDIT) {
             cf_save_open();
+        } else {
+            pre_open();
         }
         break;
     case B_PLAY:                                 /* the last loop plays / stops (cf_sequi.c sq_home_play) */
@@ -1493,7 +1570,7 @@ static void ui_button(uint32_t b)
 }
 
 /* ---------------------------------------------------------------- SAVE --- */
-/* SAVE keeps a part's sound (cf_sound.c cf_snd_save): SELECT the part (the one being edited, else the chord, opens),
+/* SAVE on EDIT keeps a part's sound (cf_sound.c cf_snd_save): SELECT the part (the one being edited opens),
  * K1 over itself or as new (a sound not edited: as new), K2 the letter, K3 what it is; SAVE held 1 s saves */
 static void cf_save_name_init(void)
 {
@@ -1506,8 +1583,7 @@ static void cf_save_name_init(void)
 }
 static void cf_save_open(void)
 {
-    uint32_t part = cu.scr == SCR_EDIT ? cu.edit_part : cu.scr == SCR_ENV ? env_part() : cu_ctx < 3u ? cu_ctx :
-                    (!cu.edited[0] && cu.edited[1]) ? 1u : (!cu.edited[0] && cu.edited[2]) ? 2u : 0u;
+    uint32_t part = cu.edit_part;
     cu.page[SCR_SAVE] = (uint8_t)part;
     cu.save_new = cf_snd[part].kind == PK_INIT || !(cu.edited[part] || cf_snd[part].kind == PK_USER);
     cu.save_hold = 0;
@@ -1714,21 +1790,28 @@ static void ui_note_key_aged(int key, int down, int age_ms)   /* age_ms: -1 the 
         return;
     if (sq_key(key, down))                       /* (DRUMS: the keys pick the drum and set the steps) */
         return;
+    if (drn_manual() && (!down || cu.scr == SCR_DRONE))
+        drn_man_key(key, down);
     if (cu.scr == SCR_DRONE && down) {           /* (a key let go goes on: it may have been pressed on HOME) */
-        drn_key(key);
+        if (!drn_manual())
+            drn_key(key);
         return;
     }
     if (cu.scr == SCR_SEL && fnd.on && down && key >= 0 && key < CF_NKEYS)   /* (it joins the chord or leaves; and it sounds) */
         fnd.keys ^= 1u << key;
-    if (cu.scr == SCR_EDIT && down && cf_key_is_upper(key)) {   /* EDIT: OP1..OP6 PIT GLO pick, MONO / POLY: bass /
-                                                  * chords (a key let go goes on: held since HOME, its note hung) */
+    if (cu.scr == SCR_EDIT && down && cf_key_is_upper(key)) {   /* EDIT: a VA sound's sections, the one that is up again:
+                                                  * the plain knobs; MONO / POLY: bass / chords (a key let go goes on:
+                                                  * held since HOME, its note hung) */
         int u = cf_key_place(key);
         if (u < CFE_NSEC) {
-            cu.edit_sec = (uint8_t)u;
-            cu.page[SCR_EDIT] = (uint8_t)clampi(cu.page[SCR_EDIT], 0, (int)cfe_npages(cu.edit_part, (uint32_t)u) - 1);
+            if (cfe_va(cu.edit_part)) {
+                cu.edit_sec = (uint8_t)(u == cu.edit_sec ? CFE_PLAIN : u);
+                cu.page[SCR_EDIT] = 0;
+            }
         } else if (u >= 8 && u <= 10) {          /* MONO the bass's sound, POLY the chord's (the keys' print: the
                                                   * owner, 2026-10-19), the next the LAYER's */
             cu.edit_part = (uint8_t)edit_key_part(u);
+            cu.edit_sec = CFE_PLAIN;
             cu.page[SCR_EDIT] = 0;
             cf_send_config();                    /* (the keys play the sound edited: the LAYER's too) */
         }
@@ -1973,11 +2056,13 @@ static int cu_next(int pc)
 /* ------------------------------------------------------------ key caps --- */
 static void ui_keycap(int key, cf_keycap_t *o)
 {
-    int idx, role = cf_key_role_cfg(&cs.chord, key, &idx), down = (cu.keys >> key) & 1u;
+    int man = cu.scr == SCR_DRONE && drn_manual();   /* (HOME's keys, for the drone) */
+    const cf_chord_cfg_t *g = man ? &dru.man.cfg : &cs.chord, *gs = man ? g : &cfc_shadow;
+    int idx, role = cf_key_role_cfg(g, key, &idx), down = (cu.keys >> key) & 1u;
     const cf_chord_out_t *out = &cf_sn.out;
     if (lvu_keycap(key, o) || pre_keycap(key, o) || kch_keycap(key, o) || sq_keycap(key, o))
         return;
-    if (cu.scr == SCR_DRONE) {                   /* the drone: a low piano, its notes lit */
+    if (cu.scr == SCR_DRONE && !man) {           /* the drone: a low piano, its notes lit */
         int n = DRN_LOW + key + 12 * dru.oct;
         char nm[4];
         cf_spell_t sp;
@@ -1992,8 +2077,8 @@ static void ui_keycap(int key, cf_keycap_t *o)
     }
     if (cu.scr == SCR_EDIT && cf_key_is_upper(key)) {
         int u = cf_key_place(key);
-        if (u < CFE_NSEC) {
-            str_cpy(o->top, cfe_key_name(cu.edit_part, (uint32_t)u), 8);
+        if (u < CFE_NSEC && cfe_va(cu.edit_part)) {
+            str_cpy(o->top, CFE_VA_KEY[u], 8);
             o->style = u == cu.edit_sec ? KC_ON : KC_BTN;
         } else if (u >= 8 && u <= 10) {
             str_cpy(o->top, u == 8 ? "BAS" : u == 9 ? "CHD" : "LAY", 8);
@@ -2003,7 +2088,7 @@ static void ui_keycap(int key, cf_keycap_t *o)
         }
         return;
     }
-    if (cs.chord.keys) {                         /* Keys: a piano, each C with its octave */
+    if (g->keys) {                               /* Keys: a piano, each C with its octave */
         int n = cf_key_root_note(&cfc_shadow, key), on = down, i;
         char nm[4];
         if (n < 0)                               /* (the layout just changed: the shadow follows at once) */
@@ -2025,7 +2110,7 @@ static void ui_keycap(int key, cf_keycap_t *o)
     }
     if (role == CF_ROLE_BUTTON) {
         const cf_form_t *f = cf_button_form(&cs.chord, idx);
-        int hold = cf_is_off(&cs.chord, idx), on = hold ? out->hold : (out->buttons >> idx) & 1u;
+        int hold = cf_is_off(&cs.chord, idx), on = man ? hold || (dru.mbtn >> idx) & 1u : hold ? out->hold : (out->buttons >> idx) & 1u;
         o->btn = 1;
         if (hold)
             str_cpy(o->top, "HOLD", 8);          /* (the Off form's key: HOLD since 0.5, lit while on) */
@@ -2039,11 +2124,11 @@ static void ui_keycap(int key, cf_keycap_t *o)
         return;
     }
     {
-        int n = cf_key_root_note(&cfc_shadow, key), pc = n % 12, i, sounding = 0;
+        int n = cf_key_root_note(gs, key), pc = n % 12;
         char nm[4];
         cf_pc_name(pc, &cu_spell, nm);
         str_cpy(o->top, nm, 8);
-        if (ui_quantize() != CF_Q_OFF)
+        if ((cu.scr == SCR_HOME || man) && ui_quantize() != CF_Q_OFF)   /* (elsewhere the note alone) */
             cf_numeral(cs.chord.scale, cs.chord.tonic, pc, o->bot);
         if (o->bot[0]) {                         /* the degree as a digit, its flat or sharp kept (bVII -> b7) */
             int d = 0, j, v = 0, k = 0;
@@ -2061,11 +2146,8 @@ static void ui_keycap(int key, cf_keycap_t *o)
             o->bot[k++] = (char)('0' + (d >= 1 && d <= 7 ? d : 0));
             o->bot[k] = 0;
         }
-        for (i = 0; i < cf_sn.n; i++)
-            sounding |= cf_sn.note[i] % 12 == pc;
-        o->style = down ? KC_DOWN : (out->sounding && out->root_pc == pc) ? KC_SOUNDING :
+        o->style = down ? KC_DOWN : (man ? drn_man_root(pc) : out->sounding && out->root_pc == pc) ? KC_SOUNDING :
                    (ui_quantize() != CF_Q_OFF && pc == cs.chord.tonic) ? KC_SCALE : KC_ROOT;
-        (void)sounding;
         o->glow = drn_glow(n);
         o->next = (uint8_t)(o->style == KC_DOWN || o->style == KC_SOUNDING ? 0 : cu_next(pc));
     }
@@ -2233,7 +2315,11 @@ static void cf_leds(void)
         if (lvu_led(k, lit, dim) || pre_led(k, lit, dim) || sq_key_led(k, lit, mid, dim, faint))
             continue;
         if (cu.scr == SCR_DRONE) {
-            cf_led(!dru.on ? dim : brt.lung < dru.v[DV_BREATH] ? mid : lit, (uint32_t)id, drn_has((int)k));
+            int man = drn_manual(), btn = man && cf_key_role_cfg(&dru.man.cfg, (int)k, &idx) == CF_ROLE_BUTTON;
+            cf_led(!dru.on ? dim : brt.lung < dru.v[DV_BREATH] ? mid : lit, (uint32_t)id, btn ? (dru.mbtn >> idx) & 1u :
+                   man ? drn_man_root(cf_key_root_note(&dru.man.cfg, (int)k) % 12) : drn_has((int)k));
+            if (btn)
+                cf_led(faint, (uint32_t)id, 1);
             continue;
         }
         if (cu.scr == SCR_SEL && fnd.on) {
@@ -2250,7 +2336,9 @@ static void cf_leds(void)
         }
         if (cu.scr == SCR_EDIT && cf_key_is_upper((int)k)) {
             int u = cf_key_place((int)k);
-            if (u == cu.edit_sec || (u >= 8 && u <= 10 && edit_key_part(u) == cu.edit_part))
+            if (u < CFE_NSEC && !cfe_va(cu.edit_part))
+                continue;
+            if (u < CFE_NSEC ? u == cu.edit_sec : u < 11 && edit_key_part(u) == cu.edit_part)
                 cf_led(lit, (uint32_t)id, 1);
             else if (u < 11)
                 cf_led(blink ? dim : faint, (uint32_t)id, 1);

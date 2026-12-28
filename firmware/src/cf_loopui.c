@@ -219,7 +219,7 @@ static void lp_beat_put(sq_pat_t *p, uint32_t r)
         for (b = 0; b < SQ_BARS; b++)
             p->hit[l][b] = dm_mask(r, l, b);     /* (past its bars: 0) */
         p->dkit[l] = (uint8_t)kit;
-        p->dlev[l] = dm_row(r, l) ? dm_row(r, l)->lev : 100u;
+        p->dlev[l] = dm_row(r, l) ? dm_row(r, l)->lev & 127u : 100u;
     }
     p->kit = (uint8_t)kit;
     p->swing = y->swing;
@@ -233,7 +233,7 @@ static void lp_beat_info(cf_knob_t *o)
     kfmt(o->name, 12, "RHYTHM");
     kfmt(o->val, 14, at ? DM_RHY[dm_nth(cs.beats, at - 1u)].name : !sq_empty(p) && sq_drums(p) ? "Own" : "Off");
 }
-/* turned: the ready ones of this TIME SIG, round; the first place is what was there before (nothing, or the player's own).
+/* turned: the ready ones of this TIME SIG; the first place, at the left end, is what was there before (nothing, or the player's own).
  * Heard at once: the loop plays if nothing does, and stops again with a beat turned away that way */
 static void lp_beat_turn(int d)
 {
@@ -249,7 +249,7 @@ static void lp_beat_turn(int d)
         if (at)                                  /* (a ready one already: before it, nothing) */
             memset(lp_was.hit, 0, sizeof lp_was.hit);
     }
-    at = (uint32_t)wrapi((int)at + d, (int)dm_count(cs.beats) + 1);
+    at = (uint32_t)clampi((int)at + d, 0, (int)dm_count(cs.beats));
     if (at) {
         lp_beat_put(p, dm_nth(cs.beats, at - 1u));
     } else {
@@ -514,6 +514,8 @@ static int drn_sings(void);                      /* (cf_drone.c) */
  * last. LOOP from the ringing DRONE: on the Drums, to play them over it */
 static void lp_open(uint32_t was)
 {
+    if (sq_page(cu.scr))
+        lpu.sq = cu.scr != SCR_SEQ;
     lpu.ed = (was == SCR_SEQ || lpu.ed) && (cu.scr == SCR_EDIT || cu.scr == SCR_ENV || cu.scr == SCR_SAVE);
     if (cu.scr == SCR_SEQ) {
         if (squ.pat != SQ_FREE)

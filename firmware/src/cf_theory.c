@@ -229,7 +229,7 @@ static const char *const ADD_NAMES[CF_NADDS] = {
     "11", "13", "7 Add11", "Maj7#11", "7b9", "7#9", "Add11", "Dim7", "Maj13",
 };
 static const char *const TYPE_NAMES[CF_NTYPES] = {
-    "None", "Major", "Minor", "Diminished", "Augmented", "Sus2", "Sus4", "Power",
+    "None", "Maj", "Min", "Dim", "Aug", "Sus2", "Sus4", "Power",
 };
 
 int cf_adds_index(uint16_t add)

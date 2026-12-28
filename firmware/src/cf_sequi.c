@@ -87,6 +87,7 @@ static struct {
     uint8_t level;               /* the click's LEVEL before SEL silenced it */
     uint8_t kind, pat, trk, lv;  /* what BEAT or Tidy last worked on (LP_*), as lp_was has it; how far it was turned */
     uint8_t vfrom;               /* the loop the last variation (pat, LP_VARY) was made of */
+    uint8_t sq;                  /* SEQ opens the SEQUENCER (LOOP): where one was last */
     uint32_t sum;                /* .. that track as they left it */
     uint32_t lift;               /* when the beat alone was started (cu_beat_lv) */
     uint32_t ran;                /* when RHYTHM started the loop to be heard (0: it did not) */
@@ -1168,6 +1169,8 @@ static void sq_mute(void)
     } else if (!sq_empty(p)) {
         sq_act();
         p->mute ^= (uint8_t)(1u << squ.trk);
+    } else {
+        cf_message("[SEL] mutes: nothing here yet");
     }
 }
 static void sq_sel_poll(void)                    /* every frame: SEL let go in a track, on LOOP or a pattern's row */
@@ -2698,16 +2701,24 @@ static int sq_busy(void)
         cf_message("First [REC]: end the take");
     return sqk.on;
 }
-static void sq_pick(int d);
-/* SELECT on the SEQUENCER: the pattern, round, the song after them (LOOP has one loop: its layer, as ALGORITHM) */
+static uint32_t sq_there(void)                   /* the SEQUENCER, on what plays */
+{
+    if (cf_sn.sq_on && cf_sn.sq_pat != SQ_FREE)
+        squ.pat = lpu.seq = (uint8_t)(cf_sn.sq_song ? SQ_SONGPG : cf_sn.sq_pat);
+    return SCR_SQ;
+}
+/* SELECT: one row, LOOP, the patterns, the song, with an end on both sides */
 static void sq_algo(int d)
 {
     int copy = squ.oct_down && squ.pat < SQ_NPAT;
-    if (cu.scr == SCR_SEQ) {
-        sq_pick(d);
+    if (sq_busy())
+        return;
+    if (cu.scr == SCR_SEQ ? d > 0 : d < 0 && !squ.pat && !copy) {   /* (a turn too far stops at A first) */
+        ui_open(cu.scr == SCR_SEQ ? sq_there() : SCR_SEQ);
+        cv_turned(d);
         return;
     }
-    if (sq_busy())
+    if (cu.scr == SCR_SEQ)
         return;
     if (copy && !squ.ocpy) {                     /* OCT+ held, SELECT turned (0.7): where the pattern goes (sq_oct_poll
                                                   * copies it) */
@@ -2716,7 +2727,12 @@ static void sq_algo(int d)
     }
     if (squ.sel_down && !squ.cpy)                /* (another pattern while SEL is held: no track cleared, as SELECT) */
         squ.sel_down = 0;
-    squ.pat = (uint8_t)wrapi((squ.pat == SQ_SONGPG ? (int)SQ_NSEQ : squ.pat) + d, (int)SQ_NSEQ + !copy);
+    {
+        int was = squ.pat == SQ_SONGPG ? (int)SQ_NSEQ : squ.pat, to = clampi(was + d, 0, (int)SQ_NSEQ - copy);
+        if (to == was)
+            return;
+        squ.pat = (uint8_t)to;
+    }
     if (squ.pat == SQ_NSEQ)
         squ.pat = SQ_SONGPG;
     cv_turned(d);

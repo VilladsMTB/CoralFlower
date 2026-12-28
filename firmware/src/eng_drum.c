@@ -58,6 +58,10 @@ typedef struct {
     uint8_t role;                /* the drum struck (DVT_*) */
     int8_t st;                   /* its semitones from the designed pitch (the GM map) */
     uint8_t eng;                 /* 0: drum_voice.c's drum; k + 1: the second engine's kit k (drum_synth.c) */
+#ifdef DRUM_LANE_KNOBS
+    int32_t last, pop;           /* the lane's last sample; what was left of a drum struck again while it rang, dying
+                                  * away under the new one (Q8): from rest at once, a deep kick clicked */
+#endif
 } drum_lane_t;
 #ifdef DRUM_LANE_KNOBS
 _Static_assert(sizeof(ds_voice_t) <= sizeof(dv_coef_t) + sizeof(dv_voice_t) + sizeof(dv_metal_t),
@@ -239,16 +243,25 @@ static void drum_note_on(track_t *t, voice_t *v)
     drum_lane_t *K = drum_kit_of(t), *L;
     uint32_t i = (uint32_t)(v - t->v), role, lane;
     int32_t st;
+#ifdef DRUM_LANE_KNOBS
+    uint32_t own;
+#endif
     if (!K || i >= NVOICE)
         return;
     lane = drum_lane(v->note);                           /* (KIT-proof: the lane's own knobs pick the variant) */
     role = drum_gm_k(drum_knob(t, lane, 0), drum_knob(t, lane, 6), v->note, &st);
     lane = DV_TYPE_LANE[role];
     L = &K[(uint32_t)v->s[0] & (DV_NLANE - 1u)];
+#ifdef DRUM_LANE_KNOBS
+    own = K[lane].owner;
+#endif
     if (L->owner == i + 1u)                              /* this voice played another lane: it stops there */
         L->owner = 0;
     L = &K[lane];
 #ifdef DRUM_LANE_KNOBS
+    L->pop = 0;
+    if (drum_live(L) && (own == i + 1u || (own && t->v[own - 1u].active && (uint32_t)t->v[own - 1u].s[0] == lane)))
+        L->pop = L->last * 256;                          /* (its voice still played it: one taken away left nothing) */
     if (drum_lane_knobs[t - trk - DRUM_PART0][lane][8] > 0) {   /* the second engine's kit: its sound, from rest */
         uint32_t k = ((uint32_t)drum_lane_knobs[t - trk - DRUM_PART0][lane][8] - 1u) % DS_NKIT, s = DS_ROLE_SND[role];
         L->eng = (uint8_t)(k + 1u);
@@ -330,6 +343,17 @@ static int32_t drum_level(track_t *t, const voice_t *v)
     return mulq15(e > 32767 ? 32767 : e, v->vel * 258);
 }
 
+#ifdef DRUM_LANE_KNOBS
+static void drum_join(drum_lane_t *L, int32_t *y, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n && L->pop; i++) {
+        y[i] += L->pop >> 8;
+        L->pop -= L->pop / 128 + (L->pop > 0) - (L->pop < 0);
+    }
+    L->last = y[n - 1u];
+}
+#endif
 static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     drum_lane_t *L = drum_lane_of(t, v);
@@ -343,6 +367,7 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         if (n > CTL)
             n = CTL;
         ds_run(&L->n, y, n);
+        drum_join(L, y, n);
         for (i = 0; i < n; i++) {
             int32_t s = y[i];
             out[i] += voice_amp(soft_knee(s + (s >> 2), 24000), m, i) * 2;
@@ -379,6 +404,9 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     if (dv_uses_metal(r) && (L->v.live || L->v.trig))
         dv_metal_run(&L->mb, mb, n);
     dv_run(&L->c, &L->v, mb, y, n);
+#ifdef DRUM_LANE_KNOBS
+    drum_join(L, y, n);
+#endif
     if (drv > 0) {                                       /* DRV: x1..x4 into the soft clip, the level kept (Q12) */
         g = 4096 + drv * 3 * 4096 / 127;
         mk = (int32_t)((19661u << 15) / (uint32_t)softclip((19661 * g) >> 12));

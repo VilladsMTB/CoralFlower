@@ -95,10 +95,25 @@ static void draw_frog(int x, int y)
         row[7] = FROG[12];
     sq_sprite_z(x, y - up, row, 11, 9, K, 2);
 }
-static void ngt_guest(int y0)                    /* it sits in the grass */
+static void frog_on(int x, int foot, int down)   /* on its leaf, at the foot of a picture; down: so far under it */
 {
-    if (ngt_frog())
-        draw_frog(26, y0 + 2 * fl_hill_near(18, FLH) - 16);
+    int i, j;
+    fb_clip(0, 0, FB_W, foot);
+    for (j = 0; j < 5; j++)
+        for (i = -8 + (j == 0) * 2 + (j == 4); i < 8 - (j == 0) * 2 - (j == 4); i++)
+            fb_rect(x + 11 + 2 * i, foot - 10 + 2 * j + down, 2, 2, FL_C(FL_R_JADE, j == 0 ? 1 : j < 3 && i != 4 - 2 * j ? 2 : 3));
+    draw_frog(x, foot - 23 + down);
+    fb_unclip();
+}
+/* at the left of HOME's picture and the DRONE's, whatever land that is; where something has to be read it ducks */
+static void ngt_guest(int foot)
+{
+    int hide = cu.scr == SCR_DRONE && !dru.on && drn_pads(), step = (int)(cu.frame_dt > 100u ? 100u : cu.frame_dt) * 28 / 180 + 1;
+    if (!ngt_frog())
+        return;
+    ngt.duck = (uint8_t)clampi(ngt.duck + (hide ? step : -step), 0, 28);
+    if (ngt.duck < 28u)
+        frog_on(13, foot, ngt.duck & ~1);
 }
 
 /* --------------------------------------------------- the golden flower --- */
@@ -290,30 +305,11 @@ static int ngt_draw(void)                        /* 1: this is all there is on t
         draw_plant(NGT_Y);
         ngt_island(NGT_Y);
         if (ngt_frog())
-            draw_frog(76, NGT_Y + 2 * FLH - 20);
+            frog_on(76, NGT_Y + 2 * FLH + 2, 0);
         ngt_flies();
     } else
         return 0;
     cf_present();
     CFU_MARK(CFU_IDLE);
     return 1;
-}
-
-/* GLOBAL > Garden: what the knobs do, in a garden as small as this one; under it NIGHT's choices */
-static void view_garden(int x0)
-{
-    static const char *const MIN[5] = {"3 min", "Never", "1 min", "10 min", "30 min"};
-    int k, y = VIEW_Y - 5;
-    cv_backdrop(x0, y, 216, 46, cs.backdrop % FL_NBD, 0);
-    fb_clip(x0 < 0 ? 0 : x0, y, x0 + 216 > FB_W ? FB_W : x0 + 216, y + 46);
-    cv_plant_thumb(x0 + 104, y + 16, cx.garden & CG_GOLDEN ? FL_R_GOLD : FL_R_ROSE, !(cx.garden & CG_STILL) && brt.lung > 110);
-    if (ngt_frog())
-        draw_frog(x0 + 38, y + 28);
-    for (k = 0; k < 3 && ngt_limit(); k++) {
-        int32_t a = (int32_t)(cu.now / (17u + (uint32_t)k * 4u)) + k * 400;
-        draw_fly(x0 + 60 + k * 52 + (fl_fsin(a) * 17 >> 14), y + 20 + (fl_fcos(a * 3 / 2) * 9 >> 14), clampi((fl_fsin(a * 3) + 12000) / 100, 0, 256), 0);
-    }
-    fb_clip(0, VIEW_Y - 8, FB_W, Y_VIEW + H_VIEW);
-    cv_choices(x0 + 3, y + 52, 210, MIN, NGT_ORDER, 5, cx.night % 5u);
-    draw_chip_text_c(VIEW_Y + 66, ngt_limit() ? "Left alone, it turns to night" : "The garden stays awake", FL_INK2);
 }

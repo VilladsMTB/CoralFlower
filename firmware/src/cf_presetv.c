@@ -45,6 +45,28 @@ static int pv_stem(int px, int y, uint32_t i, int h, int n, int z, uint32_t hue,
         sq_sprite_z(top - n * z / 2, y - n * z / 2, sq_head(kind, n > 5), n, n, sq_root_ink(hue), z);
     return y;
 }
+/* GLOBAL > Mix: a pot for each part, its flower as tall as the part is loud */
+static void draw_sill(void)
+{
+    fb_rect(0, PV_SILL, FB_W, 1, FL_C(FL_R_COPPER, 1));
+    fb_rect(0, PV_SILL + 1, FB_W, 2, FL_C(FL_R_COPPER, 2));
+    fb_rect(0, PV_SILL + 3, FB_W, 1, FL_C(FL_R_COPPER, 3));
+}
+static void view_mix(int x0)
+{
+    static const uint8_t HUE[4] = {0, 5, 8, 3};
+    int i;
+    draw_sill();
+    for (i = 0; i < 4; i++) {
+        int x = x0 + 18 + 60 * i, here = cu.knob_ms[i] && (cu.knob_last & 3u) == (uint32_t)i;
+        const char *s = i < 2 ? cf_snd[i ? CF_PART_BASS : CF_PART_CHORD].name : i == 2 ? DRN_TYPE[dru.v[DV_SOUND] % DRN_NTYPE].name : sq_kit_name(&sq_drn.p);
+        char b[9];
+        str_cpy(b, s, sizeof b);
+        pv_pot(x, 1, here);
+        pv_stem(x, PV_SILL - 9, (uint32_t)i, mix_at(i) * 58 / 100, mix_at(i) ? 7 : 5, mix_at(i) ? 2 : 1, HUE[i], i & 1);
+        fb_text_c(&CF_FONT_UI, x, PV_SILL + 5, b, here ? FL_INK : FL_INK2, 1);
+    }
+}
 static int pv_flower(int px, uint32_t i, int g, int here)   /* pot i's, grown g of 256 */
 {
     const pre_ix_t *x = &pre.ix[i];
@@ -62,15 +84,13 @@ static void draw_presets(void)
     static const char *const HELP[] = {"tap a key: take its preset", "tap it again: all as before",
                                        "hold a key: keep all as it is", "hold [SAVE], tap a key: silent",
                                        "[PRESETS] the next one", "[SEL] empty it  again: back",
-                                       "[SELECT] keep a sound alone", "[GLO] close", 0};
+                                       "one sound alone: [EDIT] [SAVE]", "[GLO] close", 0};
     static const char *const TOP[2] = {"GLO", "help"};
     const uint32_t at = pre.at % PRE_N, held = pre.key && !pre.fired ? cu.now - pre.t : 0u;
     const pre_ix_t *x = &pre.ix[at];
     uint32_t i;
     char b[16];
-    fl_backdrop(&flo, &fl_cv);
-    draw_plant(Y_VIEW);
-    fb_veil(Y_VIEW, H_VIEW, FL_BG);
+    draw_land();
     /* the one last touched: its sound's name, how it plays; none yet: what this is */
     if (cx.preset || pre.used || pre.back) {
         draw_head(x->on ? x->name : held ? "New" : "Empty");
@@ -95,9 +115,7 @@ static void draw_presets(void)
         fb_text_halo(&CF_FONT_UI, 6, HEAD_LINE + 14, "the key, effects, arp and drone", FL_INK2, FL_BG, 1);
     }
     /* the sill, the pots */
-    fb_rect(0, PV_SILL, FB_W, 1, FL_C(FL_R_COPPER, 1));
-    fb_rect(0, PV_SILL + 1, FB_W, 2, FL_C(FL_R_COPPER, 2));
-    fb_rect(0, PV_SILL + 3, FB_W, 1, FL_C(FL_R_COPPER, 3));
+    draw_sill();
     for (i = 0; i < PRE_N; i++) {
         int px = (int)i * 15 + 7, here = cx.preset == i + 1u && pre.ix[i].on, g = pre.ix[i].on ? 256 : 0, y;
         uint32_t since = cu.now - pre.act;

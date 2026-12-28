@@ -196,12 +196,12 @@ static int draw_four(void)                       /* 0: the knobs are a screen's 
 {
     static void (*const FIG[4])(int, int, int, uint32_t) = {fv_meadow, fv_ember, fv_hills, fv_tide};
     uint32_t t = cx.garden & CG_STILL ? 4000u : cu.now / 50u * 50u;   /* (twenty pictures a second are enough) */
-    int k, whole = dru.open == 256u, y = whole ? drn_foot() - 1 : Y_KNOBS;   /* (over the drone's whole picture it comes up
+    int k, whole = dru.open == 256u, y = whole ? drn_foot() + 5 : Y_KNOBS;   /* (over the drone's whole picture it comes up
                                                   * from below, and goes down again) */
     if (lvu.up || !(four.on || (whole && dru.room)))
         return 0;
     fb_unclip();
-    fb_rect(0, y, FB_W, FB_H - y, cf_panel(0));
+    fb_rect(0, y - 5, FB_W, FB_H - y + 5, cf_panel(0));
     for (k = 0; k < 4; k++) {
         int c = k < 2 ? k : 5 - k, h = FOUR_H[k], m = cfx_amt[h], x = k * 60, w = (m < 0 ? -m : m) * 21 / CFX_BLOOM_MAX;
         int lit = cu.knob_ms[k] && cu.now - cu.knob_ms[k] < 1200u;

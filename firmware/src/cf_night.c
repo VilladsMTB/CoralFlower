@@ -22,7 +22,8 @@ static struct {
     uint32_t turn_ms;                            /* BACKDROP turned last */
     uint32_t keys;                               /* down in the frame before */
     int8_t turns;                                /* BACKDROP: so many on in one direction, without a rest */
-    uint8_t beat, own;                           /* the beat it jumped on; the golden flower came by itself */
+    uint8_t beat, own, duck;                     /* the beat it jumped on; the golden flower came by itself; how far the
+                                                  * frog has ducked, 28: it is gone */
     uint16_t dark;                               /* how dark it is: cf_dark follows in steps (each a whole screen sent) */
 } ngt;
 
@@ -47,8 +48,10 @@ static void ngt_tick(uint32_t dt)                /* every frame */
     ngt.keys = cu.keys;
     if (cs.click == CF_CLICK_FROG && !(cx.garden & CG_FROG)) {
         cx.garden |= CG_FROG;
-        cf_message("A frog has moved in!\n[GLO] Garden");
+        cf_message("A frog has moved in!\nIt lives by your flower");
     }
+    if (CF_THEME_OF(cs.accent) == CF_TH_GOLD)    /* (who has it already keeps it) */
+        cx.garden |= CG_GOLD;
     if ((uint8_t)cf_sn.beats_done != ngt.beat) {
         ngt.beat = (uint8_t)cf_sn.beats_done;
         ngt.hop = cu.now;
@@ -69,7 +72,7 @@ static void ngt_tick(uint32_t dt)                /* every frame */
             ngt.gold = 0;
             if (!(cx.garden & CG_GOLD) && (touch || !ngt.own)) {   /* (somebody saw it) */
                 cx.garden |= CG_GOLD;
-                cf_message("The golden flower is yours\n[GLO] Garden");
+                cf_message("The golden flower is yours\n[GLO] Look: a theme of gold");
             }
         }
     } else if (ngt.when && t > ngt.when) {
@@ -91,7 +94,7 @@ static void ngt_tick(uint32_t dt)                /* every frame */
     }
 }
 
-/* ------------------------------------------------ GLOBAL > Display > BACKDROP --- */
+/* --------------------------------------------------- GLOBAL > Look > BACKDROP --- */
 static int bd_there(uint32_t bd)
 {
     return bd == cs.backdrop || ((bd != FL_BD_SNOW || (cx.garden & CG_SNOW)) && (bd != FL_BD_ROCKETS || (cx.garden & CG_ROCKETS)));
@@ -129,41 +132,27 @@ static void bd_turn(int d)                       /* .. and on, twice round witho
         }
 }
 
-/* -------------------------------------------------------- GLOBAL > Garden --- */
-static void ngt_info(int k, cf_knob_t *o)
+/* ------------------------------------------------------ GLOBAL's knobs for it --- */
+static void ngt_info(cf_knob_t *o)               /* Look: how long until it is night */
 {
-    if (k == 0) {
-        kfmt(o->name, 12, "NIGHT");
-        if (ngt_limit())
-            kint(o->val, NGT_MIN[cx.night % 5u], " min");
-        else
-            kfmt(o->val, 14, "Never");
-    } else if (k == 1) {
-        kfmt(o->name, 12, "BREATH");
-        kfmt(o->val, 14, cx.garden & CG_STILL ? "Off" : "On");
-    } else if (k == 2 && (cx.garden & CG_FROG)) {
-        kfmt(o->name, 12, "FROG");
-        kfmt(o->val, 14, cx.garden & CG_FROG_OUT ? "Out" : "Home");
-    } else if (k == 3 && (cx.garden & CG_GOLD)) {
-        kfmt(o->name, 12, "FLOWER");
-        kfmt(o->val, 14, cx.garden & CG_GOLDEN ? "Golden" : "Theme");
-    }
+    kfmt(o->name, 12, "NIGHT");
+    if (ngt_limit())
+        kint(o->val, NGT_MIN[cx.night % 5u], " min");
+    else
+        kfmt(o->val, 14, "Never");
 }
-static void ngt_knob(int k, int d)
+static void ngt_knob(int d)
 {
-    if (k == 0) {
-        int at = 0;
-        while (at < 4 && NGT_ORDER[at] != cx.night % 5u)
-            at++;
-        cx.night = NGT_ORDER[clampi(at + (d > 0 ? 1 : -1), 0, 4)];
-    } else if (k == 1)
-        cx.garden = (uint8_t)(d > 0 ? cx.garden & ~CG_STILL : cx.garden | CG_STILL);
-    else if (k == 2 && (cx.garden & CG_FROG))
-        cx.garden = (uint8_t)(d > 0 ? cx.garden & ~CG_FROG_OUT : cx.garden | CG_FROG_OUT);
-    else if (k == 3 && (cx.garden & CG_GOLD)) {
-        if (d > 0 && !(cx.garden & CG_GOLDEN))
-            ngt_gold_call();
-        cx.garden = (uint8_t)(d > 0 ? cx.garden | CG_GOLDEN : cx.garden & ~CG_GOLDEN);
-    }
+    int at = 0;
+    while (at < 4 && NGT_ORDER[at] != cx.night % 5u)
+        at++;
+    cx.night = NGT_ORDER[clampi(at + (d > 0 ? 1 : -1), 0, 4)];
 }
-static int ngt_frog(void) { return (cx.garden & (CG_FROG | CG_FROG_OUT)) == CG_FROG; }
+static int ngt_garden(void) { return cx.garden & CG_GOLDEN ? 2 : !(cx.garden & CG_STILL); }   /* More: it is still, breathes, blooms gold */
+static void ngt_garden_turn(int d)
+{
+    int at = clampi(ngt_garden() + (d > 0 ? 1 : -1), 0, cx.garden & CG_GOLD ? 2 : 1);
+    cx.garden = (uint8_t)((cx.garden & ~(CG_STILL | CG_GOLDEN)) | (at == 2 ? CG_GOLDEN : at ? 0 : CG_STILL));
+}
+static int th_there(int t) { return t != CF_TH_GOLD || (cx.garden & CG_GOLD); }   /* (the theme of gold: who has seen the flower) */
+static int ngt_frog(void) { return (cx.garden & CG_FROG) != 0; }

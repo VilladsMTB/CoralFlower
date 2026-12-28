@@ -25,6 +25,7 @@ enum { KC_ROOT, KC_BTN, KC_ON, KC_DOWN, KC_OFF, KC_SOUNDING, KC_SCALE, KC_WHITE,
 
 static void ui_knob_info(int k, cf_knob_t *o);           /* cf_ui.c */
 static int ui_pages(int *at);                             /* cf_ui.c: how many pages the knobs have here; which is up */
+static const char *ui_page_name(int i);                   /* .. and what the i-th of them is called */
 static void ui_keycap(int key, cf_keycap_t *o);           /* cf_ui.c */
 
 /* a page turned (SELECT): which way, when; the picture slides in from that side, that arrow and the page's number
@@ -37,6 +38,13 @@ static void cv_turned(int d)
     cv_turn_dir = (int8_t)(d > 0 ? 1 : -1);
 }
 static int cv_lit(uint32_t ms) { return cv_turn_ms && cu.now - cv_turn_ms < ms; }
+/* what a screen has to explain it says for some seconds as it opens (or its page turns); then the picture is alone */
+static uint32_t cap_ms;
+static uint8_t cap_ink(void)                     /* its ink now, 0: said */
+{
+    uint32_t t = cu.now - cap_ms;
+    return t < 4500u ? FL_INK2 : t < 4650u ? FL_INK3 : t < 4800u ? FL_BG3 : 0;
+}
 
 /* ---------------------------------------------------------------- top bar --- */
 static uint32_t cf_batt(void)                    /* 4 charging (USB), else 0..3 (main.c batt_raw) */
@@ -70,14 +78,53 @@ static void draw_lock(int x, int y, uint8_t c)
     fb_rect(x + 3, y + 6, 2, 2, FL_BG);
 }
 
-static void draw_topbar(const char *left, const char *mid)
+/* the screen's name, pale where it has pages, and a dot for each of them at the right, the one that is up a long one.
+ * While SELECT turns (tabs_up): the pages by name instead, the one that is up in a lit box, dots where there are more */
+static int tabs_up(void)
 {
+    int at;
+    return cv_lit(1100) && ui_pages(&at) > 1;
+}
+static int top_edge(void)                        /* where the dots begin, or the battery's place */
+{
+    int at, n = ui_pages(&at);
+    return n > 1 ? 202 - 7 * n : 212;
+}
+static int tab_w(int i) { return fb_text_w(&CF_FONT_UI, ui_page_name(i), 1) + 9; }
+static void draw_topbar(const char *left)
+{
+    int at, n = ui_pages(&at), x = 4, i, a = 0, b = n, w = 0;
     fb_rect(0, Y_TOP, FB_W, 16, FL_BG);
-    fb_text(&CF_FONT_UI, 4, Y_TOP + 1, left, FL_INK, 1);
-    if (mid)
-        fb_text_r(&CF_FONT_UI, 206, Y_TOP + 1, mid, FL_INK3, 1);
     draw_battery(216, Y_TOP + 3);
     fb_hline(0, Y_TOP + 15, FB_W, FL_BG1);
+    if (!tabs_up()) {
+        fb_text(&CF_FONT_UI, x, Y_TOP + 1, left, n > 1 ? FL_INK3 : FL_INK, 1);
+        for (i = 0, x = top_edge() + 3; n > 1 && i < n; i++) {
+            fb_rect(x, Y_TOP + 6, i == at ? 12 : 4, 4, i == at ? C_ACC(1) : FL_INK3);
+            x += i == at ? 15 : 7;
+        }
+        return;
+    }
+    for (i = 0; i < n; i++)
+        w += tab_w(i);
+    while (w + 8 * ((a > 0) + (b < n)) > 210)    /* (what is farthest from it goes) */
+        w -= at - a > b - 1 - at ? tab_w(a++) : tab_w(--b);
+    if (a) {
+        fb_rect(x, Y_TOP + 7, 1, 2, FL_INK3);
+        fb_rect(x + 3, Y_TOP + 7, 2, 2, FL_INK3);
+        x += 7;
+    }
+    for (i = a; i < b; i++) {
+        w = tab_w(i);
+        if (i == at)
+            fb_rbox(x, Y_TOP + 1, w - 2, 13, 2, C_ACC(1));
+        fb_text(&CF_FONT_UI, x + 4, Y_TOP + 1, ui_page_name(i), i == at ? FL_BG : FL_INK2, 1);
+        x += w;
+    }
+    if (b < n) {
+        fb_rect(x + 2, Y_TOP + 7, 2, 2, FL_INK3);
+        fb_rect(x + 6, Y_TOP + 7, 1, 2, FL_INK3);
+    }
 }
 
 /* ---------------------------------------------------------------- panels --- */
@@ -288,13 +335,6 @@ static void draw_knobs(void)
             fb_rect(x + 9, Y_KNOBS + 31, bw, 2, dim ? FL_INK3 : C_ACC(1));
         }
     }
-    {                                            /* several pages of them: "2/6", very small, over the last one's corner */
-        int at, n = ui_pages(&at);
-        if (n > 1) {
-            char b[4] = {(char)('1' + at), '/', (char)('0' + n), 0};
-            fb_text_r(&CF_FONT_MICRO, FB_W - 3, Y_KNOBS - 5, b, cv_lit(900) ? C_ACC(0) : FL_INK2, 1);
-        }
-    }
 }
 
 /* ------------------------------------------------------------------ view --- */
@@ -346,13 +386,14 @@ static int hint_w(const char *const *h, int n)
 }
 /* a control's name as a chip, the one look a button or an encoder has wherever the screen names it (the top bar's
  * hints, the pictures' captions); y: the text's line. Returns its width */
-static int draw_chip(int x, int y, const char *name)
+static int draw_chip_c(int x, int y, const char *name, uint8_t c)
 {
     int w = fb_text_w(&CF_FONT_UI, name, 1) + 6;
-    fb_rbox(x, y + 1, w, 12, 2, FL_INK2);
+    fb_rbox(x, y + 1, w, 12, 2, c);
     fb_text(&CF_FONT_UI, x + 3, y, name, FL_BG, 1);
     return w;
 }
+static int draw_chip(int x, int y, const char *name) { return draw_chip_c(x, y, name, FL_INK2); }
 /* a caption whose [NAMES] are controls, drawn as chips ("hold [SAVE] to keep it": a space next to a chip becomes a
  * 4-pixel gap); returns the width. draw 0: the width only */
 static int chip_text(int x, int y, const char *s, uint8_t c, int draw)
@@ -367,7 +408,7 @@ static int chip_text(int x, int y, const char *s, uint8_t c, int draw)
             b[n] = 0;
             if (*s == ']')
                 s++;
-            x += draw ? draw_chip(x, y, b) : fb_text_w(&CF_FONT_UI, b, 1) + 6;
+            x += draw ? draw_chip_c(x, y, b, c == FL_INK ? FL_INK2 : c) : fb_text_w(&CF_FONT_UI, b, 1) + 6;
             if (*s == ' ' || *s == ':' || *s == ',')
                 x += *s == ' ' ? (s++, 4) : 1;
             continue;
@@ -387,14 +428,25 @@ static int draw_chip_text(int x, int y, const char *s, uint8_t c) { return chip_
 /* .. centred on the screen (a caption under a screen's picture: the owner, 2026-10-19, "по центру, не прибивать к
  * краю") */
 static void draw_chip_text_c(int y, const char *s, uint8_t c) { chip_text((FB_W - chip_text(0, 0, s, c, 0)) / 2, y, s, c, 1); }
+/* .. for some seconds, then it goes (cap_ink) */
+static void cap_c(int y, const char *s)
+{
+    if (cap_ink())
+        draw_chip_text_c(y, s, cap_ink());
+}
+static void cap_at(int x, int y, const char *s)
+{
+    if (cap_ink())
+        draw_chip_text(x, y, s, cap_ink());
+}
 static void draw_top_hints(int left)            /* left: where the screen's name ends */
 {
-    int n = cu_nhints, x, i;
-    if (!cu_hints)
+    int n = cu_nhints, x, i, xr = top_edge() - (top_edge() < 212 ? 4 : 0);
+    if (!cu_hints || tabs_up())
         return;
-    while (n > 0 && hint_w(cu_hints, n) > 212 - left - 8)
+    while (n > 0 && hint_w(cu_hints, n) > xr - left - 8)
         n--;
-    x = 212 - hint_w(cu_hints, n);
+    x = xr - hint_w(cu_hints, n);
     for (i = 0; i < n; i++) {
         x += draw_chip(x, Y_TOP + 1, cu_hints[2 * i]) + 3;
         x += fb_text(&CF_FONT_UI, x, Y_TOP + 1, cu_hints[2 * i + 1], FL_INK2, 1) + 6;

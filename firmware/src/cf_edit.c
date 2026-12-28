@@ -10,10 +10,9 @@
  *   else the part's own ADSR (P_ATK ..).
  * Linked (ENV's "chord + bass", the default) the bass's envelope follows the chord's: on every turn and every sound
  * change it is set to the chord's times and sustain (cf_env_follow).
- * EDIT follows the stock FM-1 firmware: the upper keys OP1..OP6, PIT and GLO pick a section, SELECT turns its pages,
- * KNOB 1-4 the values. FM6: per operator Rates, Levels, Tuning, Sens & Level, Scaling, Curves; PIT the pitch
- * envelope; GLO the algorithm, feedback, osc sync, transpose and the LFO. The VA's own deep pages fill the same
- * sections (OSC 1-4, FILTER, ENV, LFO, MOD). Included after cf_sound.c and cf_state.h. */
+ * EDIT (Custom Edition): the same four plain knobs for every sound, BRIGHT, SOFT, LONG and WIDE. 8.1's pages for each
+ * operator of an FM sound are gone; the VA's deep pages are still there, on the upper keys (OSC 1-4, FILTER, ENV, LFO,
+ * MOD). Included after cf_sound.c and cf_state.h. */
 
 /* ------------------------------------------------------------- envelope --- */
 static int cfe_fm6(uint32_t part) { return trk[part].eng_req == ENGI_FM6; }
@@ -300,67 +299,22 @@ static uint32_t cf_env_sum(void)                           /* the bass's envelop
 }
 
 /* ----------------------------------------------------------------- EDIT --- */
-/* a page column: what it edits and how it shows */
-enum { EV_NUM, EV_DET, EV_MODE, EV_CURVE, EV_NOTE, EV_ALG, EV_ONOFF, EV_TRNSP, EV_LWAVE, EV_NONE };
-typedef struct { const char *name; uint16_t byte; int16_t min, max; uint8_t view; } cfe_col_t;
-typedef struct { const char *title; cfe_col_t col[4]; } cfe_page_t;
-#define OPB 0x100u                                 /* byte is per operator (+ (6 - n) x FP_OP). (Above every patch
-                                                    * byte: 0x80 was one, and the voice's bytes from 128 on, PIT's
-                                                    * levels and GLO's, read and wrote outside the patch) */
-static const cfe_page_t CFE_OP[6] = {
-    {"Envelope Rate", {{"RATE 1", OPB | FP_R1, 0, 99, EV_NUM}, {"RATE 2", OPB | (FP_R1 + 1), 0, 99, EV_NUM},
-                       {"RATE 3", OPB | (FP_R1 + 2), 0, 99, EV_NUM}, {"RATE 4", OPB | (FP_R1 + 3), 0, 99, EV_NUM}}},
-    {"Envelope Level", {{"LEVEL 1", OPB | FP_L1, 0, 99, EV_NUM}, {"LEVEL 2", OPB | (FP_L1 + 1), 0, 99, EV_NUM},
-                        {"LEVEL 3", OPB | (FP_L1 + 2), 0, 99, EV_NUM}, {"LEVEL 4", OPB | (FP_L1 + 3), 0, 99, EV_NUM}}},
-    {"Tuning", {{"DETUNE", OPB | FP_DET, 0, 14, EV_DET}, {"COARSE", OPB | FP_FC, 0, 31, EV_NUM},
-                {"FINE", OPB | FP_FF, 0, 99, EV_NUM}, {"MODE", OPB | FP_MODE, 0, 1, EV_MODE}}},
-    {"Sens & Level", {{"AM SENS", OPB | FP_AMS, 0, 3, EV_NUM}, {"VEL SENS", OPB | FP_KVS, 0, 7, EV_NUM},
-                      {"LEVEL", OPB | FP_OL, 0, 99, EV_NUM}, {"", 0, 0, 0, EV_NONE}}},
-    {"Scaling", {{"L DEPTH", OPB | FP_LD, 0, 99, EV_NUM}, {"R DEPTH", OPB | FP_RD, 0, 99, EV_NUM},
-                 {"BREAK", OPB | FP_BP, 0, 99, EV_NOTE}, {"", 0, 0, 0, EV_NONE}}},
-    {"Curves", {{"L CURVE", OPB | FP_LC, 0, 3, EV_CURVE}, {"R CURVE", OPB | FP_RC, 0, 3, EV_CURVE},
-                {"RATE SCL", OPB | FP_RS, 0, 7, EV_NUM}, {"", 0, 0, 0, EV_NONE}}},
-};
-static const cfe_page_t CFE_PIT[2] = {
-    {"Pitch Rate", {{"RATE 1", FP_PR1, 0, 99, EV_NUM}, {"RATE 2", FP_PR1 + 1, 0, 99, EV_NUM},
-                    {"RATE 3", FP_PR1 + 2, 0, 99, EV_NUM}, {"RATE 4", FP_PR1 + 3, 0, 99, EV_NUM}}},
-    {"Pitch Level", {{"LEVEL 1", FP_PL1, 0, 99, EV_NUM}, {"LEVEL 2", FP_PL1 + 1, 0, 99, EV_NUM},
-                     {"LEVEL 3", FP_PL1 + 2, 0, 99, EV_NUM}, {"LEVEL 4", FP_PL1 + 3, 0, 99, EV_NUM}}},
-};
-static const cfe_page_t CFE_GLO[3] = {
-    {"Voice", {{"ALGO", FP_ALG, 0, 31, EV_ALG}, {"FEEDBACK", FP_FB, 0, 7, EV_NUM},
-               {"OSC SYNC", FP_OKS, 0, 1, EV_ONOFF}, {"TRANSP", FP_TRNSP, 0, 48, EV_TRNSP}}},
-    {"LFO", {{"WAVE", FP_LFW, 0, 5, EV_LWAVE}, {"SPEED", FP_LFS, 0, 99, EV_NUM}, {"PMD", FP_LPMD, 0, 99, EV_NUM},
-             {"AMD", FP_LAMD, 0, 99, EV_NUM}}},
-    {"LFO 2", {{"DELAY", FP_LFD, 0, 99, EV_NUM}, {"PMS", FP_LPMS, 0, 7, EV_NUM},
-               {"LFO SYNC", FP_LKS, 0, 1, EV_ONOFF}, {"", 0, 0, 0, EV_NONE}}},
-};
-
-/* sections: 0..5 OP1..OP6, 6 PIT, 7 GLO (FM6); the VA's sections map onto the same keys */
+/* the VA's sections, on the upper keys: each one's first deep page and how many; and the plain page */
 #define CFE_NSEC 8
-static const char *const CFE_SEC_KEY[CFE_NSEC] = {"OP1", "OP2", "OP3", "OP4", "OP5", "OP6", "PIT", "GLO"};
-/* the VA: per section, its first deep page and how many */
+#define CFE_PLAIN CFE_NSEC
 static const uint8_t CFE_VA_SEC[CFE_NSEC][2] = {{0, 2}, {2, 2}, {4, 2}, {6, 2}, {8, 2}, {10, 8}, {18, 6}, {24, 8}};
 static const char *const CFE_VA_KEY[CFE_NSEC] = {"OS1", "OS2", "OS3", "OS4", "FLT", "ENV", "LFO", "MOD"};
 
-/* the LAYER's sound has one page more, its last (the last section's, after the engine's own): Glide, the sound's
- * voice. VOICE poly / mono / legato / unison, GLIDE its own glide (portamento: voice.c, TIME mode), PRIORITY the note
- * mono keeps; saved with the sound (the owner, 2026-10-19: a glide of the LAYER's own). The chords and the bass have
+/* The plain page comes first, for an FM sound there is no other. The LAYER's sound has one more behind it: Glide, the
+ * sound's voice. VOICE poly / mono / legato / unison, GLIDE its own glide (portamento: voice.c, TIME mode), PRIORITY the
+ * note mono keeps; saved with the sound (the owner, 2026-10-19: a glide of the LAYER's own). The chords and the bass have
  * none: the keys' player plays them polyphonic (cf_sound.c cf_part_voice) and glides them with HOME's GLIDE */
+static int cfe_plain(uint32_t part, uint32_t sec) { return sec >= CFE_NSEC || !cfe_va(part); }
 static uint32_t cfe_npages(uint32_t part, uint32_t sec)
 {
-    uint32_t g = part == CF_PART_LAYER && sec == CFE_NSEC - 1u;
-    if (cfe_fm6(part))
-        return (sec < 6u ? 6u : sec == 6u ? 2u : 3u) + g;   /* (GLO: Voice, LFO, LFO 2, the LAYER's Glide) */
-    if (cfe_va(part))
-        return CFE_VA_SEC[sec % CFE_NSEC][1] + g;          /* (MOD's pages, the LAYER's Glide) */
-    return 1u;
+    return cfe_plain(part, sec) ? 1u + (part == CF_PART_LAYER) : CFE_VA_SEC[sec][1];
 }
-static int cfe_glide_pg(uint32_t part, uint32_t sec, uint32_t pg)
-{
-    return part == CF_PART_LAYER && (cfe_fm6(part) || cfe_va(part)) && sec == CFE_NSEC - 1u &&
-           pg + 1u == cfe_npages(part, sec);
-}
+static int cfe_glide_pg(uint32_t part, uint32_t sec, uint32_t pg) { return pg && cfe_plain(part, sec); }
 static uint32_t cfe_glide_ms(int g)              /* voice.c glide_set's TIME: 1 + g^2 / 8 control blocks */
 {
     return (1u + (uint32_t)(g * g) / 8u) * CTL * 1000u / FS;
@@ -406,17 +360,55 @@ static void cfe_glide_turn(uint32_t part, uint32_t col, int d)
     }
     fm1_irq_on();
 }
-static const char *cfe_key_name(uint32_t part, uint32_t sec)
+/* The four, 0..127. BRIGHT: the VA's cutoff; FM: its modulators' level (the engine's own MLVL: 64 the sound as it was
+ * made), or, where all six are heard, the level of those over the lowest. SOFT the attack, LONG the decay and the release:
+ * ENV's. WIDE: the VA's detune; FM: how far the operators are tuned apart */
+enum { CFE_BRIGHT, CFE_SOFT, CFE_LONG, CFE_WIDE };
+static int cfe_all_heard(uint32_t part) { return (fm6_patch[part][FP_ALG] & 31u) == 31u; }
+static int cfe_over(const uint8_t *op) { return op[FP_FC] > 1u && op[FP_OL]; }
+static int cfe_get(uint32_t part, uint32_t k)
 {
-    return cfe_va(part) ? CFE_VA_KEY[sec % CFE_NSEC] : CFE_SEC_KEY[sec % CFE_NSEC];
+    const uint8_t *op = fm6_patch[part];
+    int i, v = 0, n = 0;
+    if (k == CFE_SOFT || k == CFE_LONG)
+        return cf_env_get(part, k == CFE_SOFT ? 0 : 3) * 127 / 99;
+    if (cfe_va(part))
+        return clamp(trk[part].p[P_E0 + (k == CFE_BRIGHT ? 0 : 5)], 0, 127);
+    if (k == CFE_BRIGHT && !cfe_all_heard(part))
+        return clamp(trk[part].p[P_E0 + 2] + 64, 0, 127);
+    for (i = 0; i < 6; i++, op += FP_OP)
+        if (k == CFE_WIDE) {
+            int w = op[FP_DET] < 7u ? 7 - op[FP_DET] : op[FP_DET] - 7;
+            v = w > v ? w : v;
+        } else if (cfe_over(op))
+            v += op[FP_OL], n++;
+    return k == CFE_WIDE ? v * 127 / 7 : n ? v * 127 / (99 * n) : 0;
 }
-static const cfe_page_t *cfe_fm6_page(uint32_t sec, uint32_t pg)
+static void cfe_turn_plain(uint32_t part, uint32_t k, int d)
 {
-    return sec < 6u ? &CFE_OP[pg % 6u] : sec == 6u ? &CFE_PIT[pg % 2u] : &CFE_GLO[pg % 3u];
-}
-static uint32_t cfe_byte(uint32_t sec, const cfe_col_t *c)
-{
-    return (c->byte & OPB) ? (5u - sec) * FP_OP + (c->byte & 0xFFu) : c->byte;
+    uint8_t v[FP_SIZE + 1u], *op = v;
+    int i;
+    if (k == CFE_SOFT) {
+        cf_env_step(part, 0, d);
+    } else if (k == CFE_LONG) {
+        cf_env_step(part, 1, d);
+        cf_env_step(part, 3, d);
+    } else if (cfe_va(part) || (k == CFE_BRIGHT && !cfe_all_heard(part))) {
+        int16_t *p = &trk[part].p[P_E0 + (!cfe_va(part) ? 2 : k == CFE_BRIGHT ? 0 : 5)];
+        int lo = cfe_va(part) ? 0 : -64;
+        fm1_irq_off();
+        *p = (int16_t)clamp(*p + d * 4, lo, lo + 127);
+        fm1_irq_on();
+    } else {
+        memcpy(v, fm6_patch[part], sizeof v);
+        for (i = 0; i < 6; i++, op += FP_OP)
+            if (k == CFE_WIDE) {                 /* (each to its own side; from the middle, by turns) */
+                int w = op[FP_DET] - 7, s = w ? (w < 0 ? -1 : 1) : i & 1 ? -1 : 1;
+                op[FP_DET] = (uint8_t)(7 + s * clamp(w * s + d, 0, 7));
+            } else if (cfe_over(op))
+                op[FP_OL] = (uint8_t)clamp(op[FP_OL] + d * 2, 1, 99);
+        fm6_put_patch(part, v, 0);
+    }
 }
 
 /* a detent of a deep column: about 5 % of the range; a list of names one by one, and round */
@@ -427,6 +419,14 @@ static int32_t cfe_dstep(const param_desc_t *d, int32_t v0, int32_t s)
         return d->min + wrapi(v0 - d->min + s, r + 1);
     return clamp(v0 + s * step, d->min, d->max);
 }
+static const param_desc_t *cfe_col(uint32_t part, uint32_t page, uint32_t col)   /* 0: nothing there */
+{
+    const eng_deep_t *d = cfe_deep(part);
+    const param_desc_t *pd = page < d->npages && d->desc ? d->desc(&trk[part], page, col) : 0;
+    if (!pd && page < d->npages)
+        pd = &d->pages[page].col[col];
+    return pd && pd->label && pd->label[0] ? pd : 0;
+}
 
 /* a column's label, value text and position (0..255); returns 0 for an empty column */
 static int cfe_info(uint32_t part, uint32_t sec, uint32_t pg, uint32_t col, char *name, char *val, int16_t *bar)
@@ -434,55 +434,28 @@ static int cfe_info(uint32_t part, uint32_t sec, uint32_t pg, uint32_t col, char
     *bar = -1;
     if (cfe_glide_pg(part, sec, pg))
         return cfe_glide_info(part, col, name, val, bar);
-    if (cfe_fm6(part)) {
-        const cfe_col_t *c = &cfe_fm6_page(sec, pg)->col[col];
-        int32_t v;
-        static const char *const CURVE[4] = {"-LIN", "-EXP", "+EXP", "+LIN"};
-        static const char *const LW[6] = {"Tri", "Saw Dn", "Saw Up", "Square", "Sine", "S&H"};
-        static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-        if (c->view == EV_NONE)
-            return 0;
-        v = fm6_patch[part][cfe_byte(sec, c)];
-        str_cpy(name, c->name, 12);
-        switch (c->view) {
-        case EV_DET: kint(val, v - 7, 0); if (v > 7) { char t[8]; kint(t, v - 7, 0); val[0] = '+'; str_cpy(val + 1, t, 12); } break;
-        case EV_MODE: str_cpy(val, v ? "Fixed" : "Ratio", 12); break;
-        case EV_CURVE: str_cpy(val, CURVE[v & 3], 12); break;
-        case EV_NOTE: {                            /* break point 0 = A-1 */
-            int n = v + 21;
-            str_cpy(val, NN[n % 12], 12);
-            kint(val + str_len(val), n / 12 - 1, 0);
-            break;
-        }
-        case EV_ALG: kint(val, v + 1, 0); break;
-        case EV_ONOFF: str_cpy(val, v ? "On" : "Off", 12); break;
-        case EV_TRNSP: kint(val, v - 24, 0); if (v > 24) { char t[8]; kint(t, v - 24, 0); val[0] = '+'; str_cpy(val + 1, t, 12); } break;
-        case EV_LWAVE: str_cpy(val, LW[v % 6], 12); break;
-        default: kint(val, v, 0); break;
-        }
-        if (c->max > c->min)
-            *bar = (int16_t)((v - c->min) * 255 / (c->max - c->min));
+    if (cfe_plain(part, sec)) {
+        static const char *const N[4] = {"BRIGHT", "SOFT", "LONG", "WIDE"};
+        int v = cfe_get(part, col);
+        str_cpy(name, N[col & 3u], 12);
+        if (col == CFE_SOFT || col == CFE_LONG)
+            cf_env_fmt(val, 0, cf_env_val(part, col == CFE_SOFT ? 0 : 3));
+        else
+            kint(val, (v * 100 + 63) / 127, "%");
+        *bar = (int16_t)(v * 255 / 127);
         return 1;
-    }
-    if (cfe_deep(part)) {
-        const eng_deep_t *d = cfe_deep(part);
-        uint32_t page = CFE_VA_SEC[sec % CFE_NSEC][0] + pg;
-        const param_desc_t *pd;
+    } else {
+        uint32_t page = CFE_VA_SEC[sec][0] + pg, i;
+        const param_desc_t *pd = cfe_col(part, page, col);
         const char *unit;
         char t[12];
         int32_t v;
-        uint32_t i;
-        if (page >= d->npages)
-            return 0;
-        pd = d->desc ? d->desc(&trk[part], page, col) : 0;
         if (!pd)
-            pd = &d->pages[page].col[col];
-        if (!pd->label || !pd->label[0])
             return 0;
         for (i = 0; pd->label[i] && i < 11u; i++)
             name[i] = pd->label[i] >= 'a' && pd->label[i] <= 'z' ? (char)(pd->label[i] - 32) : pd->label[i];
         name[i] = 0;
-        v = d->get(&trk[part], page, col);
+        v = cfe_deep(part)->get(&trk[part], page, col);
         param_format(pd, v, t, &unit);
         str_cpy(val, t, 14);
         if (str_len(val) + str_len(unit) < 13u)
@@ -491,58 +464,25 @@ static int cfe_info(uint32_t part, uint32_t sec, uint32_t pg, uint32_t col, char
             *bar = (int16_t)((v - pd->min) * 255 / (pd->max - pd->min));
         return 1;
     }
-    return 0;
 }
 
 static void cfe_turn(uint32_t part, uint32_t sec, uint32_t pg, uint32_t col, int d)
 {
     if (cfe_glide_pg(part, sec, pg)) {
         cfe_glide_turn(part, col, d);
-        return;
-    }
-    if (cfe_fm6(part)) {
-        const cfe_col_t *c = &cfe_fm6_page(sec, pg)->col[col];
-        uint8_t v[FP_SIZE + 1u];
-        uint32_t b;
-        int step = (c->max - c->min) >= 60 ? 2 : 1;
-        if (c->view == EV_NONE)
-            return;
-        b = cfe_byte(sec, c);
-        memcpy(v, fm6_patch[part], FP_SIZE + 1u);
-        v[b] = (uint8_t)(c->view == EV_ALG || c->view == EV_CURVE || c->view == EV_LWAVE ? wrapi(v[b] + d, c->max + 1) :
-                         clamp(v[b] + d * step, c->min, c->max));
-        if (b == FP_ALG || b == FP_FB) {           /* the patch's own algorithm and feedback (no macro over them) */
-            fm1_irq_off();
-            trk[part].p[P_E0 + (b == FP_ALG ? 0 : 1)] = 0;
-            fm1_irq_on();
-        }
-        fm6_put_patch(part, v, 0);
-        return;
-    }
-    if (cfe_deep(part)) {
+    } else if (cfe_plain(part, sec)) {
+        cfe_turn_plain(part, col, d);
+    } else {
         const eng_deep_t *dp = cfe_deep(part);
-        uint32_t page = CFE_VA_SEC[sec % CFE_NSEC][0] + pg;
-        const param_desc_t *pd;
-        if (page >= dp->npages)
-            return;
-        pd = dp->desc ? dp->desc(&trk[part], page, col) : 0;
-        if (!pd)
-            pd = &dp->pages[page].col[col];
-        if (!pd->label || !pd->label[0])
-            return;
-        dp->set(&trk[part], page, col, cfe_dstep(pd, dp->get(&trk[part], page, col), d));
+        uint32_t page = CFE_VA_SEC[sec][0] + pg;
+        const param_desc_t *pd = cfe_col(part, page, col);
+        if (pd)
+            dp->set(&trk[part], page, col, cfe_dstep(pd, dp->get(&trk[part], page, col), d));
     }
 }
 
 static const char *cfe_page_title(uint32_t part, uint32_t sec, uint32_t pg)
 {
-    if (cfe_glide_pg(part, sec, pg))
-        return "Glide";
-    if (cfe_fm6(part))
-        return cfe_fm6_page(sec, pg)->title;
-    if (cfe_deep(part)) {
-        uint32_t page = CFE_VA_SEC[sec % CFE_NSEC][0] + pg;
-        return page < cfe_deep(part)->npages ? cfe_deep(part)->pages[page].title : "";
-    }
-    return "";
+    return cfe_glide_pg(part, sec, pg) ? "Glide" : cfe_plain(part, sec) ? cf_snd[part].name :
+           cfe_deep(part)->pages[CFE_VA_SEC[sec][0] + pg].title;
 }

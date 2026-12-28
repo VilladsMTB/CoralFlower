@@ -484,8 +484,8 @@ static void pre_leave(void)
 static int pre_key(int key, int down)            /* 1: it was a pot's */
 {
     int i = pre_slot(key);
-    if (i < 0)
-        return 0;
+    if (i < 0)                                   /* (an upper key: nothing goes down here; one held since HOME comes up) */
+        return down && pre_page();
     if (!down) {
         int mine = (int)((pre.mine >> key) & 1u);
         pre.mine &= ~(1u << key);
@@ -544,9 +544,12 @@ static void pre_poll(void)                       /* every frame */
 /* ------------------------------------------------- the caps, the lights, the knobs --- */
 static int pre_keycap(int key, cf_keycap_t *o)
 {
-    int i = pre_page() ? pre_slot(key) : -1;
-    if (i < 0)
+    int i = pre_slot(key);
+    if (!pre_page())
         return 0;
+    o->style = KC_OFF;
+    if (i < 0)                                   /* (the upper keys: nothing here, and dark) */
+        return 1;
     if (pre.ix[i].on || pre.key == key + 1) {
         kint(o->top, i + 1, 0);
         o->tiny = i > 8 ? 2 : 0;                 /* (two figures as small as they come: they ran into the next ones) */
@@ -557,9 +560,9 @@ static int pre_keycap(int key, cf_keycap_t *o)
 }
 static int pre_led(uint32_t k, uint8_t *lit, uint8_t *dim)   /* what is kept is dim, the last one taken lit, held it flickers */
 {
-    int i = pre_page() ? pre_slot((int)k) : -1;
-    if (i < 0)
-        return 0;
+    int i = pre_slot((int)k);
+    if (!pre_page() || i < 0)
+        return pre_page();
     if (pre.key == k + 1u)
         cf_led(pre.fired || (cu.now / 90u) & 1u ? lit : dim, 14u + k, 1);
     else

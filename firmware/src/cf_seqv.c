@@ -531,11 +531,7 @@ static void sq_letters(int x, int y0, int gap, int n)
         x += w + gap;
     }
 }
-static void sq_pat_row(int y0)                   /* the SEQUENCER's: the knob that turns them first, as a chip (the top bar
-                                                  * has room for one hint). Ten letters, 11 px each, and SONG end at 223 */
-{
-    sq_letters(8 + draw_chip(8, y0, "SELECT") + 5, y0, 2, (int)SQ_NSEQ + 1);
-}
+static void sq_pat_row(int y0) { sq_letters(8, y0, 5, (int)SQ_NSEQ + 1); }   /* the SEQUENCER's: SELECT goes along it */
 
 #define SQT_Y (VIEW_Y - 4)
 #define SQT_H 18
@@ -609,25 +605,25 @@ static void draw_sq_tracks(void)
                                    sq_count(p, r) > 0);   /* (Bass: by its window, as the playback follows the chords
                                                   * when it has nothing there: 0.7) */
         sq_ink_t k = r == SQ_DRUMS ? sq_lane_ink(0) : sq_root_ink(r == SQ_BASS ? 7u : r == SQ_LAYER ? 4u : 0u);
-        fb_rbox(6, y, 228, 18, 3, sel ? cf_panel(2) : FL_BG1);
+        uint8_t under = sel ? cf_panel(2) : FL_BG;
+        if (sel)
+            fb_rbox(6, y, 228, 18, 3, under);
         if (sel && squ.sel_down && !squ.cpy && sq_track_has(p, r)) {   /* SEL held: the row fills as the seconds go
                                                   * (then it clears) */
             uint32_t t = cu.now - squ.sel_down;
             fb_rect(7, y + 1, (int)(t >= SQ_CLEAR_MS ? 226u : t * 226u / SQ_CLEAR_MS), 16, C_WARN(3));
         }
-        if (sel)
-            fb_rframe(6, y, 228, 18, squ.sel_down && !squ.cpy && sq_track_has(p, r) ? C_WARN(1) : C_ACC(1));
+        if (sel && squ.sel_down && !squ.cpy && sq_track_has(p, r))
+            fb_rframe(6, y, 228, 18, C_WARN(1));
         sq_track_icon(13, ym - 5, r, k);
-        fb_text(&CF_FONT_UI, 30, ym - 6, SQ_TRK_NAME[r], sel ? FL_INK : mute ? FL_INK3 : FL_INK2, 1);
-        if (sel)                                 /* (what opens it, on the row itself: the top bar has no room) */
-            draw_chip(230 - fb_text_w(&CF_FONT_UI, "EDIT", 1) - 6, ym - 6, "EDIT");
+        fb_text_halo(&CF_FONT_UI, 30, ym - 6, SQ_TRK_NAME[r], sel ? FL_INK : mute ? FL_INK3 : FL_INK2, under, 1);
         if (mute) {                              /* (muted: said so, where the strip was) */
-            fb_text(&CF_FONT_UI, 92, ym - 6, "muted", C_ACC(1), 1);
+            fb_text_halo(&CF_FONT_UI, 92, ym - 6, "muted", C_ACC(1), under, 1);
             continue;
         }
-        if (!has) {
-            fb_text(&CF_FONT_UI, 92, ym - 6, r == SQ_BASS && !sq_empty(p) && sq_count(p, SQ_CHORDS) ?
-                    "follows chords" : "empty", sel ? FL_INK2 : FL_INK3, 1);
+        if (!has) {                              /* (nothing there: nothing to say) */
+            if (r == SQ_BASS && !sq_empty(p) && sq_count(p, SQ_CHORDS))
+                fb_text_halo(&CF_FONT_UI, 92, ym - 6, "follows chords", FL_INK2, under, 1);
             continue;
         }
         sq_track_strip(p, r, 92, ym, SQT_W);
@@ -636,7 +632,7 @@ static void draw_sq_tracks(void)
     }
     /* what the lower knob does here: the top bar has room for one hint (0.7, the owner's pick: a caption at the
      * bottom, where the song's sits) */
-    draw_chip_text_c(VIEW_Y - 1 + 3 * 24 + 2, "[ALGO] track  [EDIT] open it", FL_INK2);
+    cap_c(VIEW_Y - 1 + 3 * 24 + 2, "[ALGO] track  [EDIT] open it");
     draw_sq_clearing(p);
     {
         static const char *const H[2] = {"GLO", "help"};
@@ -798,18 +794,18 @@ static void draw_help(const char *const *l)      /* GLO, on every screen that ha
     int n = 0, i;
     while (l[n])
         n++;
-    draw_panel(10, Y_VIEW + 4, 220, 10 + n * 14);
+    draw_panel(3, Y_VIEW + 3, 234, H_VIEW - 6);  /* (all of the picture: a smaller one let the title out at its sides) */
     for (i = 0; i < n; i++) {
-        int x = 18 + draw_chip_text(18, Y_VIEW + 9 + i * 14, l[i], FL_INK);
+        int y = Y_VIEW + (H_VIEW - n * 14) / 2 + 1 + i * 14, x = 18 + draw_chip_text(18, y, l[i], FL_INK);
         if (l[i][str_len(l[i]) - 1u] == ' ')     /* ("[ALGO] ": what the knob is set to, GLO > Algorithm) */
-            fb_text(&CF_FONT_UI, x, Y_VIEW + 9 + i * 14, algo_at(algo_place()) ? ALGO[algo_at(algo_place())].name : "yours", FL_INK, 1);
+            fb_text(&CF_FONT_UI, x, y, algo_at(algo_place()) ? ALGO[algo_at(algo_place())].name : "yours", FL_INK, 1);
     }
 }
 static void draw_sq_help(void)
 {
     /* (what the knobs do their cells say: the owner, 2026-10-19, "K1-4 are not needed here") */
     /* (PLAY and REC need no line: the owner, 2026-10-19; REC held undoes any last change, not only a take) */
-    static const char *const TR[] = {"[SELECT] pattern A..J, song", "[ALGO] track  [EDIT] open it",
+    static const char *const TR[] = {"[SELECT] loop, A..J, song", "[ALGO] track  [EDIT] open it",
                                      "[SEL] mute  hold [SEL]: clear", "[ENV] tidy  hold [FX]: live",
                                      "[LFO] variation  [ARP] arpeggio", "hold [OCT+], turn [SELECT]:",
                                      "   copy the pattern there", "hold [REC]: undo last change", "[GLO] close", 0};
@@ -840,11 +836,11 @@ static void draw_sq_help(void)
     static const char *const LP[] = {"[REC] record, again: done", "hold [REC]: undo", "[SEL] mute  hold [SEL]: clear",
                                      "[ALGO] layer  [PRESETS] sound", "[OCT-] and a layer is the bass",
                                      "[LFO] reverse, half, double", "[ENV] tidy  [ARP] arpeggio",
-                                     "[EDIT] sound  hold [FX]: live", "[SEQ] sequencer  [GLO] close", 0};   /* (LOOP) */
+                                     "[EDIT] sound  hold [FX]: live", "[SELECT] sequencer  [GLO] close", 0};   /* (LOOP) */
     static const char *const LD[] = {"upper: a drum  lower: steps", "hold a step: accent", "[REC] record  hold [REC]: undo",
                                      "[SEL] mute  hold [SEL]: clear", "[ENV] tidy  [LFO] reverse ..",
                                      "a drum with [OCT-] [OCT+] rolls", "a drum with [SEL]: cleared",
-                                     "[SEQ] sequencer  [GLO] close", 0};   /* (.. its Drums) */
+                                     "[SELECT] sequencer  [GLO] close", 0};   /* (.. its Drums) */
     static const char *const LC[] = {"[PLAY] a metronome", "[EDIT] tap the tempo", "[SEL] silent, or not",
                                      "[ALGO] back to the layers", "[GLO] close", 0};   /* (.. its Click) */
     draw_help(cu.scr == SCR_SEQ ? (lpu.click ? LC : squ.trk == SQ_DRUMS ? LD : LP) : cu.scr == SCR_SQ ? (squ.pat == SQ_SONGPG ? SO : TR) : squ.trk == SQ_DRUMS ? DR :
@@ -856,9 +852,7 @@ static void draw_seq(void)
     if (cu.scr == SCR_SQED) {
         draw_sq_track();
     } else {
-        flora_render(&flo, &fl_cv);
-        draw_plant(Y_VIEW);
-        fb_veil(Y_VIEW, H_VIEW, FL_BG);   /* (the plant faint: the picture leads) */
+        draw_land();
         if (squ.pat == SQ_SONGPG)
             draw_sq_song();
         else

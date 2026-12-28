@@ -213,14 +213,14 @@ static void lpv_rows(const sq_pat_t *p)
         int rec = sqk.on && sqk.trk == r && sqk.pat == squ.pat;
         char s[8];
         uint32_t i, n;
-        fb_rbox(4, y, 106, 14, 3, sel ? cf_panel(2) : FL_BG1);
+        uint8_t under = sel ? cf_panel(2) : FL_BG;
         if (sel)
-            fb_rframe(4, y, 106, 14, C_ACC(1));
+            fb_rbox(4, y, 106, 14, 3, under);
         if (click)
             lpv_click(9, y + 2, FL_INK3, mute ? FL_INK3 : C_ACC(0));
         else
             sq_track_icon(9, y + 2, r == SQ_DRUMS ? r : SQ_LAYER, r == SQ_DRUMS ? sq_lane_ink(0) : sq_root_ink(r * 4u));
-        fb_text(&CF_FONT_UI, 24, y - 1, click ? "Click" : sq_trk_name(r), sel ? FL_INK : mute ? FL_INK3 : FL_INK2, 1);
+        fb_text_halo(&CF_FONT_UI, 24, y - 1, click ? "Click" : sq_trk_name(r), sel ? FL_INK : mute ? FL_INK3 : FL_INK2, under, 1);
         if (rec) {
             if (sqk.rolled || blink)
                 fb_rbox(98, y + 4, 6, 6, 2, C_WARN(1));
@@ -234,28 +234,32 @@ static void lpv_rows(const sq_pat_t *p)
             continue;
         }
         if (mute)
-            str_cpy(s, click ? "off" : "muted", sizeof s);
+            str_cpy(s, "off", sizeof s);             /* (as the click's; "muted" ran into the layer's name) */
         else if (click)
             kint(s, (int)cf_click_level(), "%");
         else
-            str_cpy(s, "+", sizeof s);
-        fb_text_r(&CF_FONT_UI, 106, y - 1, s, mute && !click ? C_ACC(1) : (has && !mute) || sel ? FL_INK2 : FL_INK3, 1);
+            continue;                            /* (nothing there yet: nothing to say) */
+        fb_text_halo(&CF_FONT_UI, 106 - fb_text_w(&CF_FONT_UI, s, 1), y - 1, s, mute && !click ? C_ACC(1) : FL_INK2, under, 1);
     }
 }
 static const char *lpv_caption(const sq_pat_t *p)
 {
     if (sqk.on)
         return !sqk.rolled ? "[REC] call it off" : sqk.on == 1u ? "[REC] the loop is this long" : "[REC] done  hold [REC]: drop it";
+    if (sq_roll_says() && !lpu.click)
+        return sq_roll_says();
+    if (!lpu.click && !sq_has(squ.pat) && squ.trk != SQ_DRUMS)
+        return "[REC] a loop begins";
+    if (!lpu.click && (p->mute >> squ.trk) & 1u)
+        return "[SEL] heard again";
+    return 0;                                    /* (the rest is said once, as the layer is taken) */
+}
+static const char *lpv_says(const sq_pat_t *p)
+{
     if (lpu.click)
         return cf_sn.running ? "[PLAY] stop  [EDIT] tap a tempo" : "[PLAY] a metronome  [EDIT] tap it";
-    if (sq_roll_says())
-        return sq_roll_says();
-    if (!sq_has(squ.pat) && squ.trk != SQ_DRUMS)
-        return "[REC] a loop begins";
     if (!sq_track_has(p, squ.trk))
         return squ.trk == SQ_DRUMS ? "[REC] tap a beat  [KNOB2] a ready one" : "[REC] one more  [OCT-] for a bass";
-    if ((p->mute >> squ.trk) & 1u)
-        return "[SEL] heard again";
     return "[ALGO] layer  [SEL] mute  [EDIT] sound";
 }
 static void draw_loop(void)
@@ -263,9 +267,7 @@ static void draw_loop(void)
     static const char *const H[2] = {"GLO", "help"};
     const sq_pat_t *p = sq_cur();
     char t[12];
-    fl_backdrop(&flo, &fl_cv);                   /* (the land without its plant: the ring is the flower here) */
-    draw_plant(Y_VIEW);
-    fb_veil(Y_VIEW, H_VIEW, FL_BG);
+    draw_land();
     sqv_update(p);
     lpv_clock(p);
     fb_text_halo(&CF_FONT_UI, 6, HEAD_Y - 3, "Looper", FL_INK, FL_BG, 2);
@@ -283,7 +285,10 @@ static void draw_loop(void)
     }
     kint(t, cs.bpm, 0);
     fb_text_r(&CF_FONT_UI, 236, Y_VIEW + 109, t, FL_INK3, 1);   /* (the tempo, in the corner under the ring) */
-    draw_chip_text_c(Y_VIEW + H_VIEW - 14, lpv_caption(p), FL_INK2);
+    if (lpv_caption(p))
+        draw_chip_text_c(Y_VIEW + H_VIEW - 14, lpv_caption(p), FL_INK2);
+    else
+        cap_c(Y_VIEW + H_VIEW - 14, lpv_says(p));
     draw_sq_clearing(p);
     draw_hints(H, 1);
     if (squ.help || squ.help_hold)
@@ -307,9 +312,11 @@ static int lp_plaque_chip(int xr, const char *b, uint32_t kind)
 static int lp_plaque_top(void)                   /* a take on LOOP or the SEQUENCER, over the hints. 1: it is there */
 {
     char b[24];
+    if (tabs_up())
+        return 0;
     uint32_t kind = lp_plaque(b, sizeof b);
     if ((kind != LPQ_REC && kind != LPQ_RECIN) || !sq_page(cu.scr))
         return 0;
-    lp_plaque_chip(212, b, kind);
+    lp_plaque_chip(top_edge() - 4, b, kind);
     return 1;
 }

@@ -701,6 +701,7 @@ static void drn_picture(int y0, int h)           /* h lines from y0 */
     if (dru.show > 128)
         drn_stars(2 * drf.cx, y0 + 2 * drf.cy, y0 + h);
     drn_flies(t);
+    ngt_guest(y0 + h);
 }
 static void drn_veil(void)                       /* the keys, the knobs and the top line, on their way out or in */
 {

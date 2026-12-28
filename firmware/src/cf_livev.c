@@ -14,9 +14,7 @@ static void draw_live(void)
     const int yn = Y_VIEW + H_VIEW - 28, yg = yn - 2;            /* the names' first row; the ground */
     char b[24];
     int i;
-    fl_backdrop(&flo, &fl_cv);
-    draw_plant(Y_VIEW);
-    fb_veil(Y_VIEW, H_VIEW, FL_BG);
+    draw_land();
     if (lvu.now[0] && lvu.now[1]) {
         str_cpy(b, NAME[(lvu.now[0] - 1) & 7], sizeof b);
         str_cpy(b + str_len(b), " + ", 4);
