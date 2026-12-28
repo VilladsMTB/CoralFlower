@@ -254,5 +254,5 @@ static const dm_row_t *dm_row(uint32_t r, uint32_t l)
 static uint32_t dm_mask(uint32_t r, uint32_t l, uint32_t b)
 {
     const dm_row_t *w = dm_row(r, l);
-    return w && b < 2u ? w->m[b] | (w->lev & 128u && w->m[b] & 1u ? 0x10000u : 0u) : 0u;   /* (SQ_ACC(0)) */
+    return w && b < 2u ? w->m[b] | (w->lev & 128u && w->m[b] & 1u ? 1u << 16 : 0u) : 0u;   /* (SQ_ACC(0)) */
 }
