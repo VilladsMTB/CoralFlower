@@ -1056,6 +1056,12 @@ static int32_t env_tick(track_t *t, voice_t *v)
     return v->env >> 9;
 }
 
+/* CoralFlower: part 1, the bass, is one low tone after another. Cut in one block, an old one knocked like a drum under each new
+ * chord (a pure DEEP SUB: 40 times what it lets out over 500 Hz otherwise): it fades over BASS_OUT blocks. bass_up: how much
+ * louder it may get in a block, 0 as fast as it likes (cf_play.c cfp_bass_with: it comes with a chord that swells) */
+#define BASS_OUT 6
+static int32_t bass_up;
+
 /* render one block of a part into out (cleared here); returns the voices rendered. An engine with render2 (VA)
  * also renders a stereo side into part_side: part_side_on = 1 when a voice added to it (fx.c mix_part plays the
  * part as mid - side / mid + side), else the part is mono as before */
@@ -1105,9 +1111,10 @@ static uint32_t track_render_x(track_t *t, int32_t *out, int32_t *side, uint8_t 
     for (i = 0; i < NVOICE; i++) {
         voice_t *v = &t->v[i];
         vmod_t m;
-        int32_t env, pitch;
+        int32_t env, pitch, out_to;
         if (!v->active)
             continue;
+        out_to = ti == 1u && v->stage == 4u ? v->env_out - 32767 / BASS_OUT : 0;
         if (!pitch_set) {
             int32_t g = song.g[G_TUNE];
             pitch_set = 1;
@@ -1150,6 +1157,12 @@ static uint32_t track_render_x(track_t *t, int32_t *out, int32_t *side, uint8_t 
                 m.amp1 = m.amp1 * (int32_t)(t->xf - 1u) / (int32_t)XF_BLOCKS;
 
             m.amp0 = v->env_out;
+            if (out_to > 0) {
+                v->active = 1, v->stage = 4;
+                m.amp1 = out_to;
+            } else if (ti == 1u && bass_up && m.amp1 > m.amp0 + bass_up) {
+                m.amp1 = m.amp0 + bass_up;
+            }
             v->env_out = m.amp1;
         }
         if (v->pitch_cur != v->pitch16) {               /* glide */

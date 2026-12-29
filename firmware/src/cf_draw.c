@@ -59,7 +59,7 @@ static void draw_battery(int x, int y, int pale)
 {
     static const uint8_t INK[4] = {C_LOW, C_WARN(2), C_WARN(1), C_SWATCH(CF_COL_LIME)};
     uint32_t b = cf_batt(), i, n = b, usb_on = !song.batt_raw || (usb.config && !usb.suspended);
-    uint8_t c = b ? FL_INK2 : INK[0];
+    uint8_t c = FL_INK;
     if (pale)
         c = (uint8_t)((b > 1u || usb_on ? cf_dark > 128u ? FL_BG3 : FL_INK3 : FL_INK2) | FB_LIT);   /* (fainter still at night) */
     fb_rframe(x, y, 18, 10, c);
@@ -235,8 +235,8 @@ static void draw_keycap(int key)
     case KC_BTN: fill = cf_panel(2); ink = FL_INK; ink2 = FL_INK2; break;
     case KC_OFF: fill = cf_panel(1); ink = FL_INK3; ink2 = FL_INK3; break;
     case KC_SCALE: fill = cf_panel(1); ink = C_SEC(1); ink2 = FL_INK; break;   /* the tonic: its letter coloured */
-    case KC_WHITE: fill = C_KEYW; ink = cf_panel(0); ink2 = C_ACC(2); break;   /* (Keys) */
-    case KC_BLACK: fill = C_KEYB; ink = FL_INK; ink2 = FL_INK; break;
+    case KC_WHITE:                               /* (Keys: two rows in the panel's own colour, as on the unit; each C coloured) */
+    case KC_BLACK: fill = cf_panel(1); ink = c.bot[0] ? C_SEC(1) : c.style == KC_WHITE ? FL_INK : FL_INK2; ink2 = FL_INK3; break;
     default: fill = cf_panel(1); ink = FL_INK2; ink2 = FL_INK3; break;
     }
     if (c.glow) {                                /* the drone's notes: the whole key in its flower's colour, deep, over a
@@ -244,8 +244,6 @@ static void draw_keycap(int key)
         int r = (c.glow & 0x7F) - 1, hit = c.style == KC_ON || c.style == KC_DOWN || c.style == KC_SOUNDING;
         if (hit)
             fill = FL_C(r, 1), ink = ink2 = FL_BG;
-        else if (c.style == KC_WHITE)
-            ink = ink2 = FL_C(r, 2);
         else
             fill = FL_C(r, 3), ink = FL_C(r, 0), ink2 = FL_C(r, 1);
         fb_rbox(x, y, w, h, 1, fill);
@@ -336,7 +334,7 @@ static void draw_knobs(void)
         if (o.bar >= 0) {
             int bw = 42 * o.bar / 255;
             fb_rect(x + 9, Y_KNOBS + 31, 42, 2, FL_BG3);
-            fb_rect(x + 9, Y_KNOBS + 31, bw, 2, dim ? FL_INK3 : C_ACC(1));
+            fb_rect(x + 9, Y_KNOBS + 31, bw, 2, dim ? FL_INK3 : cf_bare && cu.scr == SCR_GLO && !cu.page[SCR_GLO] ? C_FOUR(k, 1) : C_ACC(1));
         }
     }
 }
@@ -344,9 +342,22 @@ static void draw_knobs(void)
 /* ------------------------------------------------------------------ view --- */
 static void draw_plant(int y0)
 {
+    if (cf_bare) {
+        fb_rect(0, y0, FB_W, 2 * FLH, FL_BG);
+        return;
+    }
     fb_blit2x(y0, fl_px, FLH);
 }
 
+static void draw_big(const char *name, uint8_t c)
+{
+    char b[20];
+    int z;
+    fb_signs(name, b, sizeof b);
+    z = 224 / (fb_text_w(&CF_FONT_UI, b, 1) + 1);
+    z = z > 5 ? 5 : z;
+    fb_text_c(&CF_FONT_UI, 120, Y_VIEW + 70 - 8 * z, b, c, z);
+}
 /* the chord's name, big, over the plant (sharp and flat as signs) */
 /* HOME's chord name, its capitals' tops on the line `cap` (the key's in the corner): the root big, what follows it
  * (quality, extensions, bass) small at the top, as a chord symbol is written, then the scale degree; single notes

@@ -249,7 +249,7 @@ static void pre_apply(const pre_rec_t *r)
     cx.glide = o.glide;
     cx.flags = (uint8_t)((cx.flags & ~CX_SUS) | (o.flags & CX_SUS));
     cu.arp_on = r->arp_on;
-    cu.sel_btn = cs.chord.algo >= CF_ALG_SIDE ? 0u : sel_first();
+    cu.sel_btn = sel_first();
     pre_sound(pre_at(), &r->snd[0]);
     if (!sq_free())
         pre_sound(CF_PART_BASS, &r->snd[1]);
@@ -425,7 +425,7 @@ static void pre_keep(uint32_t i)                 /* a key held: all of it, into 
     for (k = 0; k < PRE_N && pre.ix[k].on; k++)
         ;
     if (!n && k == PRE_N)                        /* (every pot has its flower) */
-        ngt_gold_call();
+        ngt_all_out();
 }
 static void pre_clear(void)                      /* SEL: what was just kept or cleared goes back; else the pot is emptied */
 {

@@ -67,7 +67,7 @@ static struct {
     uint8_t mix;                 /* GLO held: the four knobs are the tracks' volumes */
     uint32_t ed_down;            /* EDIT down (0: up): a tap opens the layer's sound, held a key rubs out what it plays */
     uint32_t er;                 /* .. the keys that do; bit 31: it was more than a tap */
-    uint32_t lfo_down;           /* LFO down: a tap turns PLAYS on, held a variation */
+
 } squ = {.len = 1};
 static sq_ev_t sq_brush;                         /* the chord or note played last: what a step gets (n 0: none yet) */
 
@@ -90,13 +90,13 @@ static struct {
 } sqk = {.last = 0xFF};
 static void sq_home_end(int drop);
 /* LOOP's own (cf_loopui.c) */
-enum { LP_NONE, LP_BEAT, LP_TIDY, LP_VARY, LP_PLAYS };
+enum { LP_NONE, LP_BEAT, LP_TIDY };
 static struct {
     uint8_t click;               /* the Click is in its frame, no track */
     uint8_t ed;                  /* EDIT opened from there: a layer's sound is the one edited */
     uint8_t level;               /* the click's LEVEL before SEL silenced it */
     uint8_t kind, pat, trk, lv;  /* what BEAT or Tidy last worked on (LP_*), as lp_was has it; how far it was turned */
-    uint8_t vfrom;               /* the loop the last variation (pat, LP_VARY) was made of */
+
     uint32_t sum;                /* .. that track as they left it */
     uint32_t lift;               /* when the beat alone was started (cu_beat_lv) */
     uint32_t ran;                /* when RHYTHM started the loop to be heard (0: it did not) */
@@ -117,9 +117,8 @@ static uint32_t lp_next_free(uint32_t pat)       /* its first layer with nothing
 }
 static void lp_beat_info(cf_knob_t *o);          /* BEAT: a ready rhythm in the drums (cf_loopui.c) */
 static void lp_beat_turn(int d);
-static void lp_knob_info(int k, cf_knob_t *o);
+static void lp_octave_info(cf_knob_t *o);
 static void lp_octave(int d);
-static void lp_how(int d);
 static void lp_take_tidy(uint32_t pat, uint32_t trk);
 /* what the first take teaches: one line at a time, each when it is needed, once on a unit (cx.flags, kept with the
  * settings). The owner, 2026-10-20: a four-page tour was "тонна обозначений за раз", and of four hints "3 лишнее, это
@@ -289,8 +288,9 @@ static void sq_sanitize(void)
         if (p->bars > SQ_BARS) p->bars = SQ_BARS;
         for (t = 0; t < SQ_NTRK; t++) {
             if (p->ts[t] >= SQ_BARS) p->ts[t] = SQ_BARS - 1u;
-            if (!p->tb[t] && p->bars) p->tb[t] = 1;
-            if (p->tb[t] > SQ_BARS - p->ts[t]) p->tb[t] = (uint8_t)(SQ_BARS - p->ts[t]);
+            p->tb[t] &= SQ_HAND | 15u;
+            if (!(p->tb[t] & 15u) && p->bars) p->tb[t] = 1;
+            if ((p->tb[t] & 15u) > SQ_BARS - p->ts[t]) p->tb[t] = (uint8_t)((p->tb[t] & SQ_HAND) | (SQ_BARS - p->ts[t]));
             for (b = 0; b < SQ_BARS; b++) {
                 if (lp && t == SQ_DRUMS) {       /* (a loop's sign, and its volumes) */
                     if (b < SQ_NTRK && p->steps[t][b] > 127u) p->steps[t][b] = 127;
@@ -818,7 +818,7 @@ static void sq_brush_take(void)                  /* what sounds under the hands,
     if (e->rootkey >= CF_NKEYS)
         e->rootkey = 0xFF;                       /* (a root from outside: as written, no key's light; 0.4.x reads it) */
     fm1_irq_on();
-    e->btns = o->buttons & SQ_BUTTONS;
+    e->btns = cs.chord.keys ? 0u : o->buttons & SQ_BUTTONS;
     e->algo_oct = (uint8_t)((cs.chord.algo & 3u) | (uint32_t)(cs.chord.octave + 3) << 2);
 }
 static int sq_brush_put(sq_pat_t *p, sq_ev_t *e, uint32_t len)   /* .. on e's bar and place, len long or up to the next one */
@@ -1426,7 +1426,8 @@ static void sq_stp_down(int key, uint32_t i)
         sq_fresh_kept(p);
     if (!sq_count(p, squ.trk)) {                 /* (its first: a bar that goes round) */
         p->ts[squ.trk] = 0;
-        p->tb[squ.trk] = 1;
+        if (!(p->tb[squ.trk] & SQ_HAND))
+            p->tb[squ.trk] = 1;
         squ.bar = 0;
     }
     if (squ.trk != SQ_DRUMS)
@@ -1501,7 +1502,9 @@ static void sq_erase_poll(void)                  /* every frame; EDIT let go unt
         }
         for (i = 0; i < p->nev;) {
             const sq_ev_t *e = &p->ev[i];
-            uint32_t s = sq_ev_start(p, e), u = bar * SQ_U + at, pc = (uint32_t)cf_key_root_note(&cs.chord, (int)k) % 12u, hit;
+            uint32_t s = sq_ev_start(p, e), u = bar * SQ_U + at, pc, hit;
+            int rn = cf_key_root_note(&cs.chord, (int)k);
+            pc = rn < 0 ? 99u : (uint32_t)rn % 12u;   /* (a chord button: no note) */
             hit = e->rootkey == k || e->root == pc;
             for (j = 0; cs.chord.keys && j < e->n; j++)
                 hit |= e->note[j] % 12u == pc;
@@ -1802,7 +1805,7 @@ static void sq_rec_poll(void)
                 v.bass[0] = e.bass[0];
                 v.bass[1] = e.bass[1];
             }
-            v.btns = e.btns;
+            v.btns = cs.chord.keys ? 0u : e.btns;
             v.rootkey = cs.chord.keys ? 0xFFu : e.rkey;   /* (Keys: as written; else the key the chord was built on, the ISR's: the lowest held when
                                                   * the UI got there wrote a legato change as the chord before) */
             (void)k;
@@ -1880,10 +1883,13 @@ static int sq_home_free(void)                    /* the first pattern with nothi
     return -1;
 }
 /* a layer goes round in the loop's bars: an empty one gets them all, a shorter one that fits them is written out, so each
- * time round keeps what is played in it (no room for that: it stays as it is) */
+ * time round keeps what is played in it (no room for that: it stays as it is). Bars the player has set are the bars it has:
+ * what is played goes round in them */
 static void sq_span(sq_pat_t *p, uint32_t trk)
 {
     uint32_t n = sq_len(p), own = sq_tbars(p, trk), b;
+    if (p->tb[trk] & SQ_HAND)
+        return;
     if (!sq_own(p, trk))
         p->ts[trk] = 0;
     else if (sq_ts(p, trk) || own >= n || n % own ||
@@ -1899,6 +1905,11 @@ static void sq_span(sq_pat_t *p, uint32_t trk)
 #define SQ_CG_FREE 128u
 static uint32_t sq_rec_mode(void) { return cx.garden & SQ_CG_FREE ? 2u : cx.flags & CX_REC1 ? 1u : 0u; }
 static int sq_rec_knob(int k) { return k == 3 && cu.scr == SCR_SEQ && squ.pat < SQ_NPAT && !squ.mix && !squ.stp && !sqk.on && !lpu.click && !sq_has(squ.pat); }
+static int sq_busy(void);
+static int sq_bars_knob(int k)                   /* KNOB4 in a loop: the track's BARS; on the Drums HUMAN while SEQ is held */
+{
+    return k == 3 && cu.scr == SCR_SEQ && !squ.mix && !lpu.click && !(squ.trk == SQ_DRUMS && squ.stp);
+}
 static void sq_rec_mode_turn(int d)
 {
     static const char *const M[3] = {"[REC]: a bar is counted in", "[REC]: the loop begins\nwith your first note",
@@ -1911,8 +1922,11 @@ static void sq_rec_mode_turn(int d)
 static void sq_take(uint32_t pat, uint32_t trk)
 {
     sq_pat_t *p = &sq_st.pat[pat];
-    int first = !p->nev && (trk != SQ_DRUMS || !sq_drums(p));
+    int first, i;
     uint32_t hold = cf_sn.running || cf_sn.sq_on ? 0u : sq_rec_mode();
+    for (i = 0; i < SQ_NTRK && !p->nev && !sq_drums(p); i++)
+        p->tb[i] &= (uint8_t)~SQ_HAND;           /* (nothing left of the loop these were set in) */
+    first = !p->nev && (trk != SQ_DRUMS || !sq_drums(p)) && !(p->tb[trk] & SQ_HAND);
     if (hold == 2u && (!first || sq_drums(p) || cf_sn.ext_clock))
         hold = 1;
     sqk.free = hold == 2u;
@@ -1971,7 +1985,7 @@ static int sq_take_len(sq_pat_t *p, uint32_t trk)
         for (b = n; b < SQ_BARS; b++)
             p->hit[i][b] = 0;
     for (i = 0; i < SQ_NTRK; i++)
-        if (i == trk || !sq_own(p, i)) {
+        if (i == trk || (!sq_own(p, i) && !(p->tb[i] & SQ_HAND))) {
             p->ts[i] = 0;
             p->tb[i] = (uint8_t)n;
         }
@@ -2090,12 +2104,7 @@ static void sq_home_undo(void)                   /* REC held: the take under way
         return;
     }
     sq_undo();
-    if (lpu.kind == LP_VARY && lpu.pat == sqh.pat && !sq_has(sqh.pat) && sq_has(lpu.vfrom)) {
-        if (squ.pat == sqh.pat)
-            squ.pat = lpu.vfrom;                 /* (a variation gone: back to what it was made of) */
-        if (cf_sn.sq_on)
-            cf_post(CFE_SEQ, 3, lpu.vfrom, 0);
-    } else if (cf_sn.sq_on && cf_sn.sq_pat == sqh.pat) {   /* (the loop playing: on as it is now, or gone) */
+    if (cf_sn.sq_on && cf_sn.sq_pat == sqh.pat) {   /* (the loop playing: on as it is now, or gone) */
         cf_post(CFE_SEQ, sq_has(sqh.pat) ? 7 : 0, 0, 0);
     }
 }
@@ -2166,13 +2175,13 @@ static void sq_from_loop(void)
     g.keys = 0;
     /* A legacy loop predates Side HOLD. Its seven buttons were on the
      * left and the remaining piano, including the last black key, was playable. */
-    if (!cfc_is_top(g.algo)) g.top[CF_NUPPER-1].add = CF_OFF_ADD;
+    if (!cfc_is_top(&g)) g.top[CF_NUPPER-1].add = CF_OFF_ADD;
     cf_chord_init(&c, &g);
     for (i = 0; i < d->nev; i++) {
         const cfl_ev_t *e = &d->ev[i];
         int down = (e->f & CFL_DOWN) != 0u, role = cf_key_role(g.algo, e->key, &idx);
         int key = e->key;
-        if (!cfc_is_top(g.algo) && role == CF_ROLE_BUTTON && idx == CF_SIDE_HOLD) {
+        if (!cfc_is_top(&g) && role == CF_ROLE_BUTTON && idx == CF_SIDE_HOLD) {
             key += CF_KEY_EXT + 53;
             role = CF_ROLE_ROOT;
         }
@@ -2772,17 +2781,18 @@ static void sq_knob_info(int k, cf_knob_t *o)
         kfmt(o->val, 14, M[sq_rec_mode()]);
         return;
     }
-    if (squ.stp && k == 3) {                     /* (SEQ held: how many bars it has) */
+    if (sq_bars_knob(k)) {                       /* (how many bars it has, .. */
         kfmt(o->name, 12, "BARS");
         kint(o->val, sq_empty(p) ? 1 : (int)sq_tbars(p, squ.trk), 0);
+        o->dis = sq_empty(p);
         return;
     }
-    if (cu.scr == SCR_SEQ && !squ.mix && squ.trk != SQ_DRUMS && (k == 3 || (k == 2 && sq_lp(squ.pat)))) {
-        lp_knob_info(k, o);                      /* (a layer's OCTAVE and PLAYS) */
+    if (cu.scr == SCR_SEQ && !squ.mix && squ.trk != SQ_DRUMS && k == 2 && sq_lp(squ.pat)) {
+        lp_octave_info(o);                       /* .. how high a layer is) */
         return;
     }
     if (cu.scr != SCR_SQED) {                    /* the picked track's: VOLUME, SOUND (RHYTHM), OCTAVE or an older pattern's
-                                                  * KEY (SWING), PLAYS (HUMAN); GLO held: all four VOLUMEs */
+                                                  * KEY (SWING), BARS (SEQ held on the Drums: HUMAN); GLO held: all four VOLUMEs */
         uint32_t t = squ.mix ? (uint32_t)k : squ.trk;
         switch (squ.mix ? 0 : k) {
         case 0: {
@@ -2917,19 +2927,16 @@ static void sq_knob_turn(int k, int d)
         sq_rec_mode_turn(d);
         return;
     }
-    if (squ.stp && k == 3) {
-        if (!sq_empty(p)) {
+    if (sq_bars_knob(k)) {
+        if (!sq_empty(p) && !sq_busy()) {
             sq_touch();
             sq_set_bars(p, squ.trk, (uint32_t)clampi((int)sq_tbars(p, squ.trk) + d, 1, SQ_BARS));
             sq_clamp();
         }
         return;
     }
-    if (cu.scr == SCR_SEQ && squ.trk != SQ_DRUMS && (k == 3 || (k == 2 && sq_lp(squ.pat)))) {
-        if (k == 2)
-            lp_octave(d);
-        else
-            lp_how(d);
+    if (cu.scr == SCR_SEQ && squ.trk != SQ_DRUMS && k == 2 && sq_lp(squ.pat)) {
+        lp_octave(d);
         return;
     }
     if (cu.scr != SCR_SQED) {

@@ -76,6 +76,10 @@ static const char *const *sq_head(int what, int big)   /* 0 a bloom, 1 a tulip, 
  * than the one picked) */
 static void sq_flower(int cx, int y, int w, int what, sq_ink_t k, int low)
 {
+    if (cf_bare) {
+        fb_rect(cx - 4, y + SQG_GND - 9, 9, 8, low > 1 ? FL_INK : sq_shade(k.ramp, 1 + low));
+        return;
+    }
     int gy = y + SQG_GND, big = w >= 11 && !low, top = low ? y + 6 : big ? y + 1 : y + 3, n = big ? 7 : 5, sy;
     sy = top + n - (what == 1 ? 2 : 0);          /* (the tulip's own stem is in its sprite) */
     if (gy > sy)
@@ -699,11 +703,11 @@ static void draw_sq_help(void)
                                      "[SAVE] back  [GLO] close", 0};
     static const char *const LP[] = {"[REC] record  hold: undo", "[SELECT] loop A..J, song", "[ALGO] layer  [PRESETS] sound",
                                      "[SEL] mute  hold: clear", "hold [SEQ]: keys are steps", "hold [EDIT] and a key: erase",
-                                     "hold [GLO]: the four volumes", "[LFO] plays  hold: variation",
+                                     "hold [GLO]: the four volumes", "KNOB 4: its own bars, 1 to 8",
                                      "[ENV] tidy  [GLO] close", 0};   /* (a loop) */
     static const char *const LD[] = {"upper: a drum  lower: steps", "hold a step: accent", "[REC] record  hold: undo",
                                      "[SEL] mute  hold: clear", "hold [EDIT] and a drum: erase",
-                                     "hold [GLO]: the four volumes", "a drum with [OCT-] [OCT+] rolls",
+                                     "a drum with [OCT-] [OCT+] rolls", "hold [SEQ], KNOB 4: human",
                                      "[ENV] tidy  [GLO] close", 0};   /* (.. its Drums) */
     static const char *const LC[] = {"[PLAY] a metronome", "[EDIT] tap the tempo", "[SEL] silent, or not",
                                      "[ALGO] back to the layers", "[GLO] close", 0};   /* (.. its Click) */

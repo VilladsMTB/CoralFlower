@@ -235,6 +235,7 @@ static void sqp_bass_on(const uint8_t *b, uint32_t n, uint32_t left, uint32_t ti
     } else {
         sqp_bass_off();
         cfp_bass_mono();                         /* (one voice: a new note cuts the old one's tail) */
+        cfp_bass_with(1);
         for (i = 0; i < m; i++) {
             sqp.bass[i] = b[i];
             if (cfp_holds(1, b[i]))
@@ -425,6 +426,7 @@ static void sqp_fire_now(const sq_pat_t *p, uint32_t tk, uint32_t u)
         int arp = (p->arp >> tk) & 1u;
         if (tk == SQ_BASS && sq_loopy(p)) {      /* (a loop's second layer: all it was played with) */
             sqp_bass_off();
+            cfp_bass_with(0);                    /* (a line of its own) */
             if (arp)
                 sqp_arp_on(SQ_BASS, e);
             for (j = 0; !arp && j < e->n; j++) {

@@ -49,8 +49,8 @@ static int cfc_role(int algo, int key, int *index, int hold)
     return CF_ROLE_ROOT;
 }
 
-static int cfc_is_lock(int algo) { return algo == CF_ALG_TOP_LOCK || algo == CF_ALG_SIDE_LOCK; }
-static int cfc_is_top(int algo) { return algo == CF_ALG_TOP || algo == CF_ALG_TOP_LOCK; }
+static int cfc_is_lock(const cf_chord_cfg_t *g) { return !g->keys && (g->algo == CF_ALG_TOP_LOCK || g->algo == CF_ALG_SIDE_LOCK); }
+static int cfc_is_top(const cf_chord_cfg_t *g) { return !g->keys && (g->algo == CF_ALG_TOP || g->algo == CF_ALG_TOP_LOCK); }
 int cf_key_role(int algo, int key, int *index)
 {
     return cfc_role(algo, key, index, CF_NUPPER - 1);
@@ -60,11 +60,13 @@ int cf_key_role_cfg(const cf_chord_cfg_t *cfg, int key, int *index)
 {
     int hold = CF_NUPPER - 1;
     if (cfg->keys && key >= 0 && key < CF_NKEYS) {
+        if (!(cfg->keys & CF_KEYS_BARE))
+            return cfc_role(CF_ALG_SIDE, key, index, CF_NUPPER);   /* (no HOLD there) */
         if (index)
             *index = key;
         return CF_ROLE_ROOT;
     }
-    if (!cfc_is_top(cfg->algo) && cfg->top[hold].add != CF_OFF_ADD) {
+    if (!cfc_is_top(cfg) && cfg->top[hold].add != CF_OFF_ADD) {
         for (int i = 0; i < CF_TOP_NBTN; ++i)
             if (cfg->top[i].add == CF_OFF_ADD) { hold = i; break; }
     }
@@ -87,7 +89,7 @@ int cf_key_root_note(const cf_chord_cfg_t *cfg, int key)
         return -1;
     if (cfg->keys) {
         n = 53 + key;                         /* (Keys: its own pitch, whatever KEY and SCALE say) */
-    } else if (cfc_is_top(cfg->algo)) {
+    } else if (cfc_is_top(cfg)) {
         /* the lower keys: the tonic on the fifth key, one semitone (Quantize Off) or one scale step a key */
         if (cfg->quantize == CF_Q_OFF) {
             n = 60 + (idx - 4);
@@ -108,7 +110,7 @@ static const cf_form_t OFF_FORM = {CF_T_NONE, CF_OFF_ADD, 0, 0};
 
 const cf_form_t *cf_button_form(const cf_chord_cfg_t *cfg, int btn)
 {
-    if (cfc_is_top(cfg->algo))
+    if (cfc_is_top(cfg))
         return &cfg->top[btn >= 0 && btn < CF_TOP_NBTN ? btn : 0];
     if (btn == CF_SIDE_HOLD) return &OFF_FORM;
     return &cfg->side[btn >= 0 && btn < CF_SIDE_NBTN ? btn : 0];
@@ -118,20 +120,8 @@ const cf_form_t *cf_button_form(const cf_chord_cfg_t *cfg, int btn)
  * wherever it is (the default puts it on the last upper key; a settings record from before keeps it on the first) */
 int cf_is_off(const cf_chord_cfg_t *cfg, int btn)
 {
-    if (!cfc_is_top(cfg->algo)) return btn == CF_SIDE_HOLD;
+    if (!cfc_is_top(cfg)) return btn == CF_SIDE_HOLD;
     return btn >= 0 && btn < CF_TOP_NBTN && cfg->top[btn].add == CF_OFF_ADD;
-}
-
-/* Keys with a chord on every key (Custom Edition): its form, 0 without. It is one of the upper keys' as Top has them, or
- * the seventh that M and m7 make together */
-int cf_keys_form(const cf_chord_cfg_t *cfg, cf_form_t *f)
-{
-    static const cf_form_t SEVENTH = {CF_T_MAJ, CF_A_b7, 0, 0};
-    int k = cfg->keys >> CF_KEYS_CH;
-    if (!(cfg->keys & 1u) || !k || (k <= CF_TOP_NBTN && cfg->top[k - 1].add == CF_OFF_ADD))
-        return 0;
-    *f = k <= CF_TOP_NBTN ? cfg->top[k - 1] : SEVENTH;
-    return 1;
 }
 
 static uint16_t cfc_off_mask(const cf_chord_cfg_t *cfg)
@@ -272,9 +262,7 @@ void cf_chord_reset(cf_chord_t *c)
 
 static uint16_t cfc_effective(const cf_chord_t *c)
 {
-    if (c->cfg.keys)
-        return 0;                             /* (Keys: single notes; the latch waits for the chords) */
-    if (!cfc_is_lock(c->cfg.algo))
+    if (!cfc_is_lock(&c->cfg))                   /* (Keys: what is down; the latch waits for the chords) */
         return c->held;
     return c->held ? c->gesture : c->locked;
 }
@@ -329,17 +317,16 @@ static int cfc_resolve(cf_chord_t *c)
     cf_chord_out_t o = c->out, *old = &c->out;
     const cf_chord_cfg_t *g = &c->cfg;
     uint16_t eff = cfc_effective(c), use, off;
-    cf_form_t each;
-    int i, nb = cfc_is_top(g->algo) ? CF_TOP_NBTN : CF_SIDE_NBTN, changed, every = cf_keys_form(g, &each);
+    int i, nb = cfc_is_top(g) ? CF_TOP_NBTN : CF_SIDE_NBTN, changed;
     /* the lights show the buttons; the notes come from `play`, which follows them except while kept (cfc_root takes
      * them) */
     if (!(c->keep && c->nroots && !c->bare && (!c->hold || cfc_any_down(c))))
         c->play = eff;                            /* (HOLD with no key down: a type tapped changes the held chord) */
     use = c->play;
-    off = cfc_is_top(g->algo) ? cfc_off_mask(g) : 0u;
+    off = cfc_is_top(g) ? cfc_off_mask(g) : 0u;
     /* single notes: Off held, or no chord button at all (the owner's rule, 2026-10-15: keys alone play notes, as many
      * as are held; a chord sounds only while a chord button is down, or latched in Lock) */
-    o.single = (uint8_t)(((use & off) != 0 || use == 0) && !every);
+    o.single = (uint8_t)((use & off) != 0 || use == 0);
     o.buttons = (eff & off) ? eff : cfc_used(c, eff, nb);
     o.sounding = c->nroots > 0;
     o.hold = c->hold;
@@ -379,11 +366,11 @@ static int cfc_resolve(cf_chord_t *c)
         }
         for (i = 0; i < nh; i++)
             held[i] = *cf_button_form(g, order[i]);
-        f = every ? each : cf_merge_forms(held, nh);
+        f = cf_merge_forms(held, nh);
         o.root_note = (uint8_t)cf_key_root_note(g, c->root_key[c->nroots - 1]);
         o.root_pc = (uint8_t)(o.root_note % 12);
         if (f.type == CF_TYPE_DEFAULT) {
-            mask = every || g->quantize == CF_Q_OFF ? cf_form_mask(&(cf_form_t){CF_T_MAJ, 0, 0, 0})
+            mask = g->keys || g->quantize == CF_Q_OFF ? cf_form_mask(&(cf_form_t){CF_T_MAJ, 0, 0, 0})
                                            : cf_diatonic_mask(g->scale, g->tonic, o.root_pc, 3);
             {
                 cf_form_t only_adds = {CF_T_NONE, f.add, 0, 0};
@@ -392,7 +379,7 @@ static int cfc_resolve(cf_chord_t *c)
         } else {
             mask = cf_form_mask(&f);
         }
-        if (!every && (g->quantize == CF_Q_FULL || (g->quantize == CF_Q_BASIC && f.type == CF_TYPE_DEFAULT && f.add)))
+        if (!g->keys && (g->quantize == CF_Q_FULL || (g->quantize == CF_Q_BASIC && f.type == CF_TYPE_DEFAULT && f.add)))
             mask = cf_mask_snap(mask, o.root_pc, g->scale, g->tonic);
         base = o.root_note;
         inv = f.inv < 0 ? 0 : f.inv;
@@ -437,7 +424,7 @@ void cf_chord_config(cf_chord_t *c, const cf_chord_cfg_t *cfg)
     if (shift)
         for (int i = 0; i < c->prev_n; i++)
             c->prev[i] = (uint8_t)cfc_clampi(c->prev[i] + shift, 0, 127);
-    if (cfg->algo != c->cfg.algo || !cfg->keys != !c->cfg.keys) {   /* (SUSTAIN turned in Keys: nothing lets go) */
+    if (cfg->algo != c->cfg.algo || (cfg->keys ^ c->cfg.keys) & (1u | CF_KEYS_BARE)) {   /* (SUSTAIN turned in Keys: nothing lets go) */
         c->held = c->gesture = 0;
         if (cfg->algo != c->cfg.algo)
             c->locked = 0;                        /* (Keys and back: the latched chord type is still there) */
@@ -453,7 +440,7 @@ static void cfc_button(cf_chord_t *c, int btn, int down)
 {
     uint16_t bit = (uint16_t)(1u << btn);
     if (down) {
-        if (cfc_is_lock(c->cfg.algo)) {
+        if (cfc_is_lock(&c->cfg)) {
             if (!c->held) {                   /* a new press: it replaces the latch */
                 c->toggle = (uint8_t)(c->locked == bit);
                 c->gesture = bit;
@@ -466,7 +453,7 @@ static void cfc_button(cf_chord_t *c, int btn, int down)
         c->stamp[btn] = ++c->clock;
     } else {
         c->held &= (uint16_t)~bit;
-        if (cfc_is_lock(c->cfg.algo) && !c->held) {
+        if (cfc_is_lock(&c->cfg) && !c->held) {
             c->locked = c->toggle ? 0 : c->gesture;
             c->gesture = 0;
             c->toggle = 0;

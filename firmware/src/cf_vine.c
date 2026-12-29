@@ -8,7 +8,7 @@ static int vine_y(int x) { return VIEW_Y + 51 + (int)((fl_fsin(x * 7 + (int32_t)
 
 static void view_phrase(int x0, int run)
 {
-    const int st = cx.arp_style % GARDEN_N, len = garden_lines[st].length;
+    const int st = cx.arp_style, len = garden_line((unsigned)st)->length;
     /* (nothing held: it walks by itself, softly, to show how it goes) */
     uint32_t step = run && cf_sn.arp_idx ? cf_sn.arp_idx - 1u : cu.now / 290u;
     const char *ph = garden_phrase((unsigned)st, cx.arp_seed, cx.arp_change, step / (uint32_t)len);

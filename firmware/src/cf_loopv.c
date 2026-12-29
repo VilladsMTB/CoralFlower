@@ -11,7 +11,7 @@ static struct {
                                                   * began with this bar since it plays */
     uint8_t on, grow;                            /* it plays; its first take: it is as long as it has got */
 } lpv;
-static const uint8_t LPV_R[SQ_NTRK] = {FL_R_ORCHID, FL_R_LIME, FL_R_FIRE, FL_R_SEA}, LPV_WHAT[SQ_NTRK] = {0, 1, 3, 2};
+static const uint8_t LPV_R[SQ_NTRK] = {TR0, TR0 + 1, TR0 + 2, TR0 + 3}, LPV_WHAT[SQ_NTRK] = {0, 1, 3, 2};
 static sq_ink_t lpv_ink(uint32_t r)
 {
     sq_ink_t k;
@@ -48,7 +48,7 @@ static void lpv_top(const char *t)
         int x = 86 + i * 12, up = i == squ.pat;
         b[0] = (char)('A' + i);
         if (up)
-            fb_rbox(x, Y_VIEW + 5, 12, 13, 3, C_ACC(1));
+            fb_rbox(x, Y_VIEW + 4, 12, 15, cf_bare ? 0 : 3, C_ACC(1));
         fb_text_halo(&CF_FONT_UI, x + 6 - fb_text_w(&CF_FONT_UI, b, 1) / 2, Y_VIEW + 5, b,
                      up ? FL_BG : sq_has((uint32_t)i) ? FL_INK : FL_INK3, up ? C_ACC(1) : FL_BG, 1);
         if (cf_sn.sq_on && (cf_sn.sq_pat == i || (cf_sn.sq_next == i && (cu.now / 250u) & 1u)))
@@ -79,7 +79,7 @@ static const char *lpv_says(const sq_pat_t *p, uint32_t r)   /* a bed with nothi
     if (sqk.on)
         return "play: it begins with you";
     if (r == SQ_DRUMS)
-        return "[REC] tap a beat  [KNOB2] a ready one";
+        return "[REC] tap a beat  [KNOB2] pick one";
     if (r == SQ_BASS && !sq_loopy(p))
         return "follows the chords  [REC] its own";
     return sq_has(squ.pat) ? "[REC] one more  [OCT-] for a bass" : "[REC] a loop begins";
@@ -95,9 +95,9 @@ static void lpv_bed(const sq_pat_t *p, uint32_t r, int y)
     if (!sq_empty(p))
         bar = lpv.on ? sq_trk_bar(p, r, lpv.first + lpv.at / SQ_U) : sq_trk_plays(p, r, squ.bar) ? squ.bar : sq_ts(p, r);
     b0 = bar * SQ_U;
-    fb_rect(0, y, FB_W, 27, sel ? cf_panel(1) : FL_BG);
+    fb_rect(0, y, FB_W, 27, sel ? C_BED(r) : FL_BG);
     for (i = 0; i < (int)cs.beats; i += 2)       /* (every other beat a shade up: one counts without counting) */
-        fb_rect(7 + i * all / (int)cs.beats, y + 11, all / (int)cs.beats, 14, sel ? cf_panel(2) : FL_BG1);
+        fb_rect(7 + i * all / (int)cs.beats, y, all / (int)cs.beats, 25, sel ? FL_C(LPV_R[r], 3) : FL_BG1);
     fb_rect(0, y, 4, 27, FL_C(LPV_R[r], sel ? 1 : 2));
     if (sel && r == SQ_DRUMS && sq_roll_says())
         draw_chip_text(9, y - 2, sq_roll_says(), FL_INK);
@@ -126,12 +126,12 @@ static void lpv_bed(const sq_pat_t *p, uint32_t r, int y)
             if (!pass) {
                 if (z - s > SQ_U / (uint32_t)st)
                     fb_rect(x, g - 3, LPV_X((z < b0 + SQ_U ? z : b0 + SQ_U) - b0) - 3 - x, 3, sq_shade(LPV_R[r], lit ? 1 : 2));
-            } else if (s >= b0 && lit) {         /* it sounds: light round it, the bloom at its brightest */
+            } else if (s >= b0 && lit && !cf_bare) {         /* it sounds: light round it, the bloom at its brightest */
                 fb_rbox(x - 7, g - 15, 15, 15, 4, FL_C(LPV_R[r], 3));
                 sq_flower(x, g - SQG_GND - 1, 14, LPV_WHAT[r], k, 0);
                 fb_rect(x - 1, g - 11, 3, 3, FL_INK);
             } else if (s >= b0) {
-                sq_flower(x, g - SQG_GND, 14, LPV_WHAT[r], k, 0);
+                sq_flower(x, g - SQG_GND, 14, LPV_WHAT[r], k, lit * 2);
             }
         }
     for (i = 0; has && r == SQ_DRUMS && i < st; i++) {   /* the drums: what carries the beat tall, the rest low */
@@ -141,10 +141,10 @@ static void lpv_bed(const sq_pat_t *p, uint32_t r, int y)
                 any = 1;
                 big |= e < 3u || p->hit[e][bar] & SQ_ACC(i) ? 1 : 0;
             }
-        if (any && i == now && !mute)
+        if (any && i == now && !mute && !cf_bare)
             fb_rbox(x - 7, g - 15, 15, 15, 4, FL_C(LPV_R[r], 3));
         if (any)
-            sq_flower(x, g - SQG_GND, 14, LPV_WHAT[r], k, !big);
+            sq_flower(x, g - SQG_GND, 14, LPV_WHAT[r], k, cf_bare && i == now && !mute ? 2 : !big);
     }
     sq_dim = 0;
     if (sel && !has && (!rec || cf_sn.sq_hold))
@@ -203,12 +203,17 @@ static void lpv_steps(const sq_pat_t *p)
             fb_rect(x - w / 2, g - 3, w, 3, FL_C(FL_R_LIME, 2));
         if ((m >> i) & 1u) {
             h = r != SQ_DRUMS || m & SQ_ACC(i) ? 38 : 26;
+            if (cf_bare) {
+                fb_rect(x + 1, g - 30, w - 2, 28, FL_C(LPV_R[r], h > 30 || r != SQ_DRUMS ? 1 : 2));
+                goto lit;
+            }
             fb_rect(cx - 1, g - h + 8, 2, h - 8, FL_C(FL_R_LIME, 1));
             fb_rect(cx + 1, g - 8, 3, 2, FL_C(FL_R_LIME, 0));
             sq_sprite_z(cx - 7, g - h - 4, sq_head(LPV_WHAT[r], 1), 7, 7, k, 2);
         } else if (!((held >> i) & 1u)) {
             fb_rect(cx, g - 3, 1, 3, FL_C(FL_R_LIME, 3));
         }
+    lit:
         if (i == now)
             fb_rect(x + 1, g + 4, w - 2, 2, FL_INK);
     }

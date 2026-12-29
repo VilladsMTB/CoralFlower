@@ -7,7 +7,7 @@
  * Random, Order (the chord's tones as it is built: root, third, fifth ..; single notes: as the keys went down),
  * Repeat (each note twice). OCTAVE 1-4: the pattern goes on that many octaves up. And the Orchid's and ChoralRoot's
  * Strum, up or down: every new chord is played once, its notes RATE ms apart, held until the chord ends.
- * And the garden's sixteen written phrases (cf_garden.h), by name.
+ * And the garden's eight written phrases (cf_garden.h), by name.
  * LATCH: the notes go on when the keys are let go; new keys change them. The bass part is left as it is (held under
  * the arpeggio), latched with it.
  * A chord that changes while the pattern runs takes its place in it (the step count goes on); one that starts from
@@ -246,7 +246,7 @@ static unsigned garden_play_step(void)
         cfa_strum_off();
         cfa.idx = cfa.lead = cfa.approach = 0;
     }
-    unsigned len = garden_lines[style].length, cycle = cfa.idx / len;
+    unsigned len = garden_line(style)->length, cycle = cfa.idx / len;
     unsigned pos = cfa.idx % len, oc = 12u * (cycle % cfa_oct());
     const char *line = garden_phrase(style, cfp_cfg.arp_seed, cfp_cfg.arp_change, cycle);
     char kind = garden_kind(line[pos]);
@@ -257,11 +257,9 @@ static unsigned garden_play_step(void)
     if (!n || kind == '.') return 0;
     unsigned span = 1;
     while (pos+span < len && line[pos+span]=='-') ++span;
-    /* Sway rocks in 3+3. Waltz has three beats of two steps, with
-     * lighter chords on two and three so the first beat stays clear. */
+    /* Sway rocks in 3+3. */
     unsigned weight = kind!=line[pos] ? 11u :
                       !pos || kind=='P' || (style==GARDEN_SWAY && pos==3) ? 16u :
-                      style==GARDEN_WALTZ && kind=='C' ? 12u :
                       kind=='C' || kind=='L' ? 15u : 14u;
     uint32_t vel = (cfp_cfg.vel*weight + 15u) >> 4;
     if (kind == 'C' || kind == 'P') {

@@ -95,11 +95,16 @@ static void cfs_sanitize(cf_set_t *s)
     uint32_t i;
     cs_defaults(&d);
     if (s->chord.algo >= CF_NALGS) s->chord.algo = d.chord.algo;
+    if (s->chord.algo >= CF_ALG_SIDE) {          /* (LAYOUT Side, to custom11: Keys has it now) */
+        s->chord.algo &= 1u;
+        s->chord.keys |= 1u;
+    }
+    s->chord.keys &= 15u;                        /* (to custom11: a chord for every key above) */
     if (s->chord.quantize > CF_Q_FULL) s->chord.quantize = d.chord.quantize;
     if (s->chord.tonic > 11u) s->chord.tonic = d.chord.tonic;
     if (s->chord.scale >= CF_NSCALES) s->chord.scale = d.chord.scale;
     if (s->chord.octave < -3 || s->chord.octave > 3) s->chord.octave = 0;
-    if (!(s->chord.keys & 1u) || CF_KEYS_SUS(s->chord.keys) > 2u || s->chord.keys >> CF_KEYS_CH > CF_KEYS_7)
+    if (!(s->chord.keys & 1u) || CF_KEYS_SUS(s->chord.keys) > 2u)
         s->chord.keys = 0;   /* (1 | SUSTAIN << 1; padding in 8.1's record: 0) */
     for (i = 0; i < NELEM(s->chord.top); i++)
         if (s->chord.top[i].type >= CF_NTYPES || s->chord.top[i].inv < CF_INV_AUTO || s->chord.top[i].inv > 3)
@@ -138,7 +143,7 @@ static void cfs_sanitize(cf_set_t *s)
     if (s->ch_layer > 15u) s->ch_layer = d.ch_layer;
     if (s->ch_drums > 15u) s->ch_drums = d.ch_drums;
     if (s->click >= CF_NCLICKS) s->click = d.click;
-    if (s->backdrop >= FL_NBD) s->backdrop = d.backdrop;
+    s->backdrop = cf_bd(s->backdrop);
     s->glide_always = s->glide_always != 0;
     s->bass_on = s->bass_on != 0;
     s->octaver = s->octaver != 0;
@@ -225,9 +230,10 @@ static int cfs_own_get(cf_set_t *s, cf_own_t *o)   /* 0: there are none, 8.1's r
     for (i = 0; i < 4u; i++)
         bad |= o->amt[i] < -CFX_BLOOM_MAX || o->amt[i] > CFX_BLOOM_MAX;
     bad |= o->breath < -CFX_BLOOM_MAX || o->breath > CFX_BLOOM_MAX;
-    if (bad || o->arp_style >= GARDEN_N || o->arp_change > 100u || !o->arp_seed || o->arp_seed > 99u || o->human > 100u || o->night > 4u ||
+    if (bad || o->arp_style >= GARDEN_IDS || o->arp_change > 100u || !o->arp_seed || o->arp_seed > 99u || o->human > 100u || o->night > 4u ||
         o->glide > 127u || (o->flags & CX_SUS) == CX_SUS)
         *o = D;
+    o->arp_style = garden_line(o->arp_style)->id;    /* (one that is gone: the nearest) */
     if (wire[2] & 0x80u)
         s->arp.mode = CF_ARP_GARDEN;
     return wire[2] & 4u ? 2 : 1;

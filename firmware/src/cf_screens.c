@@ -223,14 +223,14 @@ static void draw_home(void)
         draw_plant(Y_VIEW);
     }
 
-    if (!dru.show)
+    if (!dru.show && !cf_bare)
         ngt_guest(Y_VIEW + 2 * FLH);
     name_update();
     if (dru.veil >= 120)
         return;
     {                                            /* (let go it is gone within half a second, in three steps) */
         uint32_t ago = cu.now - cu_name_ms;
-        if (cu_name[0] && ago < 500u)
+        if (cu_name[0] && ago < 500u && !cf_bare)
             draw_chord_name(6, Y_VIEW + 7, cu_name, cu_name_sub, cu_name_single, ago < 260u ? 0 : 1 + (int)(ago - 260u) / 80);
     }                                            /* (C MAJ's caps are at + 7) */
     /* the key in the corner */
@@ -242,18 +242,13 @@ static void draw_home(void)
     } else {
         str_cpy(key, "CHROMATIC", sizeof key);
     }
-    {                                            /* (Keys with a chord on every key: which one) */
-        char ch[8] = "", c2[20];
-        if (cs.chord.keys)
-            kch_name(ch);
-        if (ch[0]) {
-            str_cpy(key, "every key ", sizeof key);
-            fb_signs(ch, c2, sizeof c2);
-            fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, c2, 1), Y_VIEW + 4, c2, C_ACC(0), FL_BG, 1);
-            fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, c2, 1) - fb_text_w(&CF_FONT_UI, key, 1), Y_VIEW + 4, key, FL_INK2, FL_BG, 1);
-        } else
-            fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, key, 1), Y_VIEW + 4, key, FL_INK2, FL_BG, 1);
+    if (cf_bare) {
+        int on = cu_name[0] && cu.now - cu_name_ms < 500u;
+        draw_big(on ? cu_name : key, on ? FL_INK : FL_BG3);
+        if (!on)
+            key[0] = 0;
     }
+    fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, key, 1), Y_VIEW + 4, key, FL_INK2, FL_BG, 1);
     if (cs.chord.octave) {
         char b[8];
         b[0] = 'O';
@@ -455,18 +450,19 @@ static void draw_pop_algo(void)
     draw_panel(x, y, w, h);
     fb_text(&CF_FONT_UI, x + 8, y + 5, "THE KEYS PLAY", C_ACC(0), 1);
     fb_text_r(&CF_FONT_UI, x + w - 8, y + 5, cs.chord.keys ? "Keys" : "Chords", FL_INK, 1);
-    /* the keyboard in small: chord buttons in the accent, roots in grey; Keys: a piano */
+    /* the keyboard in small: chord buttons in the accent, roots in grey; Keys: the rest a piano */
     for (k = 0; k < CF_NKEYS; k++) {
         int kx, ky, kw, kh, role = cf_key_role_cfg(&cs.chord, k, 0);
         key_box(k, &kx, &ky, &kw, &kh);
         kx = x + 15 + kx * 3 / 4;
         ky = y + 30 + (ky - Y_KEYS) * 3 / 4;
-        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, cs.chord.keys ? (cf_key_is_upper(k) ? C_KEYB : C_KEYW) :
-                role == CF_ROLE_BUTTON ? C_ACC(1) : FL_BG3);
+        fb_rbox(kx, ky, kw * 3 / 4, kh * 3 / 4, 1, role == CF_ROLE_BUTTON ? C_ACC(1) :
+                cs.chord.keys ? FL_INK3 : FL_BG3);
     }
-    if (cs.chord.keys)
-        draw_chip_text(x + 8, y + h - 32, "hold [SEL]: chords too", FL_INK2);
-    draw_chip_text(x + 8, y + h - 18, cs.chord.keys ? "hold [HOME]: Drone" :
+    if (cs.chord.keys)                           /* (what SEL does is HOME's) */
+        draw_chip_text(x + 8, y + h - 32, cu.scr != SCR_HOME ? "one key, one note" :
+                       cs.chord.keys & CF_KEYS_BARE ? "[SEL] chord keys on the left" : "[SEL] hides the chord keys", FL_INK2);
+    draw_chip_text(x + 8, y + h - 18, cu.scr != SCR_HOME ? "hold [HOME]: back" : cs.chord.keys ? "hold [HOME]: Drone" :
                    cs.chord.algo & 1 ? "hold [HOLD]: Lock off" : "hold [HOLD]: Lock on", FL_INK2);
 }
 
@@ -531,6 +527,10 @@ static void cf_ui_draw(void)
     static const uint8_t GLO_Y[GLO_NPAGE] = {[GLO_LOOK] = 60, [GLO_PLAY] = 60, [GLO_ALGO] = 66, [GLO_CHANNELS] = 64};
     uint16_t up = (uint16_t)(cu.scr | (ui_page() ? *ui_page() : 0) << 4 | fnd.on << 8 | (sq_page(cu.scr) ? (uint32_t)squ.trk + 4u * lpu.click : 0u) << 9 | (uint32_t)lvu.up << 12);
     CFU_MARK(CFU_DRAW);
+    if (cf_look_up != (cu.scr == SCR_GLO && cu.page[SCR_GLO] == GLO_LOOK)) {   /* (cf_state.h C_OWN) */
+        cf_look_up ^= 1u;
+        cf_palette_build();
+    }
     if (up != was || !cap_ms) {
         was = up;
         cap_ms = cu.now | 1u;
@@ -559,6 +559,10 @@ static void cf_ui_draw(void)
                 draw_knobs();
             }
             drn_picture(y0, h);
+            if (cf_bare) {
+                char nm[20], b[20];
+                draw_big(drn_names(nm, b) ? nm : b, FL_INK);
+            }
             draw_battery(216, Y_TOP + 3, 1);
             cf_ui_pump();
             draw_four();

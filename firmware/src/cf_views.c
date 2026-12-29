@@ -192,10 +192,7 @@ static void view_display(int x0)
         fb_rect(cx - 2, y + 2, 5, 5, plain ? FL_INK : C_TILE(i, 1));
         if (plain && i != CF_THEME_OF(cs.accent))
             fb_frame(x, y, w, h, FL_INK3);
-        if (!th_there(i)) {                      /* (one to be found) */
-            fb_rect(x, y, w, h, FL_BG1);
-            fb_text_c(&CF_FONT_UI, cx + 1, y, "?", FL_INK3, 1);
-        }
+
         if (i == CF_THEME_OF(cs.accent))
             fb_frame(x - 2, y - 2, w + 4, h + 4, C_ACC(1));
     }
@@ -211,7 +208,7 @@ static void view_display(int x0)
     y += 18;
     for (i = -1; i <= 1; i++) {                  /* the one taken in the middle, its neighbours on the knob beside it */
         int w = 56, xx = x0 + 108 - w / 2 + i * (w + 12);
-        uint32_t bd = i ? bd_next(cs.backdrop, i) : cs.backdrop % FL_NBD;
+        uint32_t bd = i ? bd_next(cs.backdrop, i) : cf_bd(cs.backdrop);
         cv_backdrop(xx, y, w, 33, bd, !i);
         fb_text_halo(&CF_FONT_UI, xx + w / 2 - fb_text_w(&CF_FONT_UI, CF_BD_NAME[bd], 1) / 2, y + 36, CF_BD_NAME[bd], i ? FL_INK3 : FL_INK, FL_BG, 1);
     }
@@ -220,7 +217,7 @@ static void view_display(int x0)
 }
 
 /* ---------------------------------------------------- GLOBAL > More --- */
-/* LAYOUT: Top and Side as two keyboards, their chord buttons in the accent, the one played framed; or a reset's steps */
+/* the chords and Keys as two keyboards, their chord buttons in the accent, the one played framed; or a reset's steps */
 static void view_reset(int x0);
 static void view_more(int x0)
 {
@@ -230,11 +227,10 @@ static void view_more(int x0)
         return;
     }
     for (s = 0; s < 2; s++) {
-        int x = x0 + 54, y = VIEW_Y - 1 + s * 34, on = (cs.chord.algo >= CF_ALG_SIDE) == s;
+        int x = x0 + 54, y = VIEW_Y - 1 + s * 34, on = !!cs.chord.keys == s;
         cf_chord_cfg_t g = cs.chord;
-        g.algo = (uint8_t)(s ? CF_ALG_SIDE : CF_ALG_TOP);
-        g.keys = 0;
-        fb_text_r(&CF_FONT_UI, x - 12, y + 7, s ? "Side" : "Top", on ? FL_INK : FL_INK3, 1);
+        g.keys = (uint8_t)(s ? cs.chord.keys | 1u : 0u);
+        fb_text_r(&CF_FONT_UI, x - 9, y + 7, s ? "Keys" : "Chords", on ? FL_INK : FL_INK3, 1);
         if (on)
             fb_rframe(x - 4, y - 4, 151, 33, C_ACC(1));
         for (k = 0; k < CF_NKEYS; k++) {
@@ -243,7 +239,7 @@ static void view_more(int x0)
             fb_rbox(x + kx * 3 / 5, y + (ky - Y_KEYS) * 3 / 5, kw * 3 / 5, kh * 3 / 5, 1, btn ? C_ACC(on ? 0 : 2) : on ? FL_INK3 : FL_BG3);
         }
     }
-    cap_c(VIEW_Y + 70, cs.chord.algo & 1u ? "Lock is on, hold [HOLD]: off" : "Lock is off, hold [HOLD]: on");
+    cap_c(VIEW_Y + 70, "hold [HOME] anywhere: the other");
 }
 
 /* ----------------------------------------------- GLOBAL > Algorithm --- */
@@ -807,58 +803,28 @@ static int32_t cv_cycles(int32_t semis)
     s /= 12;
     return s >= 4 ? c << (s - 4) : c >> (4 - s);
 }
-/* OSC k: its wave, as tall as its LEVEL, as many cycles as its COARSE makes; the four oscillators' levels at the right
- * (the mix), this one lit. The second page: the wave as MODE and SHAPE make it, KTRK / SYNC / RING named */
-static void view_va_osc(int x0, uint32_t k, uint32_t pg)
+/* WAVE: the two waves one over the other, the second as tall as MIX has it, drifting past the first as DETUNE says */
+static void view_wave(int x0)
 {
-    int32_t wave = cv_va(2u * k, 0), lvl = cv_va(2u * k, 1), coarse = cv_va(2u * k, 2), fine = cv_va(2u * k, 3);
-    int32_t mode = cv_va(2u * k + 1u, 0), shape = cv_va(2u * k + 1u, 1), ktrk = cv_va(2u * k + 1u, 2);
-    int32_t cyc = cv_cycles(coarse), amp = 4 + 22 * lvl / 127, x, py = 0, ym = VIEW_Y + 30, w = 150, i;
-    uint32_t step = cv_step(cyc, w), ph = (uint32_t)fine * 600000u * (cu.now / 40u);
-    uint8_t c = lvl ? C_ACC(0) : FL_INK3;
-    fb_hline(x0 + 4, ym, w, FL_BG3);
-    for (x = 0; x < w; x++) {
-        int y = ym - (int)(cv_osc(mode, wave, shape, ph + step * (uint32_t)x, x) * amp / 32768);
-        if (x)
-            fb_line(x0 + 4 + x - 1, py, x0 + 4 + x, y, c);
-        py = y;
-    }
-    for (i = 0; i < 4; i++) {                   /* the mix */
-        int32_t l = cv_va(2u * (uint32_t)i, 1);
-        int h = 2 + (int)(l * 46 / 127), bx = x0 + 168 + i * 11;
-        char b[2] = {(char)('1' + i), 0};
-        fb_rect(bx, VIEW_Y + 54 - 46, 7, 46, FL_BG1);
-        fb_rect(bx, VIEW_Y + 54 - h, 7, h, (uint32_t)i == k ? C_ACC(1) : FL_INK3);
-        fb_text_c(&CF_FONT_MICRO, bx + 4, VIEW_Y + 58, b, (uint32_t)i == k ? FL_INK : FL_INK3, 1);
-    }
-    {                                           /* what the knobs set, in words under the wave */
-        char b[40];
-        str_cpy(b, mode == VOM_MORPH ? "morph" : mode == VOM_NOISE ? "noise" : N_VA_WAVE[wave % VW_N], sizeof b);
-        if (pg) {
-            if (!ktrk)
-                str_cpy(b + str_len(b), "  fixed pitch", 14);
-            if (k == 1u && cv_va(3u, 3))
-                str_cpy(b + str_len(b), "  sync", 7);
-            if (k == 3u && cv_va(7u, 3))
-                str_cpy(b + str_len(b), "  ring", 7);
-        } else if (coarse) {
-            char t[16];                          /* ("24 st up" and its end: 9; t[8] ran over at 10 and up) */
-            kint(t, coarse, coarse > 0 ? " st up" : " st");
-            str_cpy(b + str_len(b), "  ", 3);
-            str_cpy(b + str_len(b), t[0] == '-' ? t + 1 : t, 9);
-            if (coarse < 0)
-                str_cpy(b + str_len(b), " down", 6);
+    int k, x, w = 200;
+    for (k = 0; k < 2; k++) {
+        int32_t lvl = k ? cv_va(2u, 1) : 100, wave = cv_va(2u * (uint32_t)k, 0), mode = cv_va(2u * (uint32_t)k + 1u, 0), shape = cv_va(2u * (uint32_t)k + 1u, 1);
+        int amp = 1 + 15 * (int)lvl / 127, ym = VIEW_Y + 17 + k * 38, py = ym;
+        uint32_t step = cv_step(768, w), ph = k ? (uint32_t)cv_va(2u, 3) * 600000u * (cu.now / 40u) : 0u;
+        char b[2] = {(char)('1' + k), 0};
+        fb_hline(x0 + 14, ym, w - 6, FL_BG3);
+        fb_text(&CF_FONT_UI, x0 + 2, ym - 6, b, lvl ? FL_INK2 : FL_INK3, 1);
+        for (x = 0; x < w - 6; x++) {
+            int y = ym - (int)(cv_osc(mode, wave, shape, ph + step * (uint32_t)x, x) * amp / 32768);
+            if (x)
+                fb_line(x0 + 13 + x, py, x0 + 14 + x, y, k ? C_ACC(lvl ? 2 : 3) : C_ACC(0));
+            py = y;
         }
-        for (i = 0; b[i]; i++)
-            if (b[i] >= 'A' && b[i] <= 'Z')
-                b[i] = (char)(b[i] + 32);
-        cap_at(x0 + 6, VIEW_Y + 62, b);
     }
 }
 
 /* FILTER: its response over the frequencies (low at the left), the type morphing LP > BP > HP > NOTCH, the resonance a
- * peak at the cutoff; FENV an arrow from the cutoff, as far as the envelope moves it. The second page: SPREAD two
- * curves apart (left, right), DRIVE a little curve of the saturation at the right */
+ * peak at the cutoff; SWEEP an arrow from the cutoff, as far as the envelope moves it */
 static int cv_filter_y(int type, int d, int res, int h)   /* one type's gain at d px from the cutoff, px up */
 {
     int a = d < 0 ? -d : d, bump = a < 8 ? res * (8 - a) / 8 : 0, y;
@@ -870,23 +836,18 @@ static int cv_filter_y(int type, int d, int res, int h)   /* one type's gain at 
     }
     return y + bump;
 }
-static void view_va_filter(int x0, uint32_t pg)
+static void view_va_filter(int x0)
 {
     int32_t cut = cv_va(8u, 0), res = cv_va(8u, 1), ft = cv_va(8u, 2), fenv = cv_va(8u, 3);
-    int32_t spread = cv_va(9u, 2), drive = cv_va(9u, 3);
-    int w = 176, h = 44, yb = VIEW_Y + 56, xa = x0 + 6, cx = (int)cut * (w - 1) / 127, x, s, py = 0;
+    int w = 176, h = 44, yb = VIEW_Y + 56, xa = x0 + 20, cx = (int)cut * (w - 1) / 127, x, py = 0;
     int t0 = (int)(ft / 32) & 3, t1 = (t0 + 1) & 3, f = (int)(ft % 32), r = (int)res * h / 150;
     fb_hline(xa, yb, w, FL_BG3);
-    for (s = (pg && spread ? -1 : 0); s <= (pg && spread ? 1 : 0); s++) {
-        int off = s * (int)spread * w / 600;
-        for (x = 0; x < w; x++) {
-            int d = x - cx - off, y0 = cv_filter_y(t0, d, r, h), y1 = cv_filter_y(t1, d, r, h);
-            int y = (y0 * (32 - f) + y1 * f) / 32;
-            y = y < 0 ? 0 : y > h ? h : y;
-            if (x)
-                fb_line(xa + x - 1, yb - py, xa + x, yb - y, s ? FL_INK2 : C_ACC(0));
-            py = y;
-        }
+    for (x = 0; x < w; x++) {
+        int d = x - cx, y = (cv_filter_y(t0, d, r, h) * (32 - f) + cv_filter_y(t1, d, r, h) * f) / 32;
+        y = y < 0 ? 0 : y > h ? h : y;
+        if (x)
+            fb_line(xa + x - 1, yb - py, xa + x, yb - y, C_ACC(0));
+        py = y;
     }
     fb_vline(xa + cx, yb - h, h, FL_BG3);
     if (fenv) {                                  /* the envelope's sweep */
@@ -895,62 +856,15 @@ static void view_va_filter(int x0, uint32_t pg)
         fb_rect(ex - 1, ya - 2, 3, 5, C_ACC(1));
         fb_text_halo(&CF_FONT_MICRO, xa + cx + (fenv > 0 ? -16 : 4), ya - 2, "ENV", C_ACC(1), FL_BG, 1);
     }
-    if (pg) {                                    /* DRIVE: the saturation's curve */
-        int bx = x0 + 188, by = VIEW_Y + 34, g = 256 + (int)drive * 24, px = 0, pyy = 0;
-        fb_frame(bx - 1, by - 15, 24, 31, FL_BG2);
-        for (x = 0; x < 22; x++) {
-            int32_t in = (x * 2 - 22) * 32768 / 22, y = softclip((int32_t)(((int64_t)in * g) >> 8));
-            int yy = by - (int)(y * 13 / 32768);
-            if (x)
-                fb_line(bx + px, pyy, bx + x, yy, drive ? C_ACC(1) : FL_INK3);
-            px = x;
-            pyy = yy;
-        }
-        fb_text_c(&CF_FONT_MICRO, bx + 11, by + 18, "DRIVE", FL_INK3, 1);
-    }
     cap_at(xa, VIEW_Y + 62, N_VA_FTYPE128[ft & 127]);
 }
 
-/* ENV k: its shape, attack, hold, decay to the sustain, the release after the key (a mark where it is let go); where it
- * goes (ENV 1: the loudness, and the mod slots that take it) under it. ENV 1's second page: VEL, the peak a soft
- * press reaches, dotted */
-static void view_va_env(int x0, uint32_t k, uint32_t pg)
-{
-    uint32_t pa = 10u + 2u * k;
-    int32_t a = cv_va(pa, 0), d = cv_va(pa, 1), s = cv_va(pa, 2), r = cv_va(pa, 3), hd = cv_va(pa + 1u, 0);
-    int yb = VIEW_Y + 52, h = 46, x = x0 + 8, xa, xh, xd, xs, xr, ys = yb - h * (int)s / 127;
-    char b[40];
-    xa = x + 4 + (int)a * 36 / 127;
-    xh = xa + (int)hd * 20 / 127;
-    xd = xh + 4 + (int)d * 40 / 127;
-    xs = xd + 34;
-    xr = xs + 4 + (int)r * 44 / 127;
-    fb_hline(x, yb, xr - x + 6, FL_BG3);
-    fb_line(x, yb, xa, yb - h, C_ACC(0));
-    fb_hline(xa, yb - h, xh - xa + 1, C_ACC(0));
-    fb_line(xh, yb - h, xd, ys, C_ACC(0));
-    fb_hline(xd, ys, xs - xd, C_ACC(0));
-    fb_line(xs, ys, xr, yb, C_ACC(0));
-    fb_vline(xs, yb - h - 2, h + 4, FL_BG3);     /* the key let go */
-    fb_text_c(&CF_FONT_MICRO, xs, yb + 3, "KEY UP", FL_INK3, 1);
-    if (k == 0u && pg) {                         /* VEL: how low a soft press's peak stays */
-        int vl = h - h * (int)cv_va(11u, 1) / 254;
-        for (x = xa; x < xs; x += 3)
-            fb_pset(x, yb - vl, FL_INK2);
-        fb_text_halo(&CF_FONT_MICRO, xs + 4, yb - vl - 2, "SOFT", FL_INK2, FL_BG, 1);
-    }
-    str_cpy(b, k == 0u ? "to: AMP  " : "to: ", sizeof b);
-    cv_va_routes(VS_ENV1 + k, b + str_len(b), sizeof b - str_len(b));
-    cap_at(x0 + 8, VIEW_Y + 62, str_len(b) > 4u ? b : "to: nothing yet (MOD)");
-}
-
 /* LFO k: its wave, as many cycles as its RATE, as tall as its DEPTH, growing in over its FADE; a dot running along it
- * at its speed; where it goes under it. LFO SYN: the four, each named by its sync. VOICE: the unison's voices spread
- * from the middle out to left and right */
+ * at its speed; where it goes under it */
 static void view_va_lfo(int x0, uint32_t pg)
 {
-    int w = 176, xa = x0 + 6, x, py = 0, i;
-    if (pg < 4u) {
+    int w = 176, xa = x0 + 20, x, py = 0;
+    {
         int32_t rate = cv_va(18u + pg, 0), wv = cv_va(18u + pg, 1), dep = cv_va(18u + pg, 2), fade = cv_va(18u + pg, 3);
         int ym = VIEW_Y + 28, amp = 3 + 22 * (int)dep / 127, fpx = (int)fade * w / 160;
         int32_t cyc = 128 + rate * 6 * 256 / 127;
@@ -972,73 +886,19 @@ static void view_va_lfo(int x0, uint32_t pg)
         }
         str_cpy(b, "to: ", sizeof b);
         cv_va_routes(VS_LFO1 + pg, b + 4, sizeof b - 4u);
-        cap_at(xa, VIEW_Y + 62, b[4] ? b : "to: nothing yet (MOD)");
-    } else if (pg == 4u) {
-        for (i = 0; i < 4; i++) {
-            int ym = VIEW_Y + 6 + i * 16, sync = (int)cv_va(22u, (uint32_t)i);
-            char b[8] = {'L', 'F', 'O', ' ', (char)('1' + i), 0, 0, 0};
-            fb_text_halo(&CF_FONT_UI, xa, ym - 6, b, FL_INK2, FL_BG, 1);
-            draw_wave(xa + 46, ym, 100, 5, 256 * 3, 0, 0, sync ? C_ACC(0) : FL_INK3, 0);
-            fb_text_halo(&CF_FONT_UI, xa + 154, ym - 6, sync ? "tempo" : "free", sync ? C_ACC(1) : FL_INK3, FL_BG, 1);
-        }
-    } else {                                     /* the stereo field, left to right, the unison's voices on it */
-        int32_t sp = cv_va(23u, 0);
-        int cx = x0 + 108, ym = VIEW_Y + 26;
-        fb_hline(x0 + 22, ym, 172, FL_BG3);
-        fb_text_halo(&CF_FONT_UI, x0 + 8, ym - 6, "L", FL_INK3, FL_BG, 1);
-        fb_text_halo(&CF_FONT_UI, x0 + 200, ym - 6, "R", FL_INK3, FL_BG, 1);
-        for (i = -2; i <= 2; i++) {
-            int ex = cx + i * (1 + (int)sp * 40 / 127);
-            draw_wave(ex - 6, ym - 12 + (i & 1) * 2, 12, 3, 512, (uint32_t)(i + 2) * 0x30000000u, 0,
-                      i ? FL_INK2 : C_ACC(0), 0);
-            fb_rect(ex - 2, ym - 2, 5, 5, i ? FL_INK2 : C_ACC(0));
-        }
-        cap_at(x0 + 6, VIEW_Y + 62, sp ? "unison voices spread out" : "unison voices in the middle");
+        cap_at(xa, VIEW_Y + 62, b[4] ? b : "KNOB 3: what it moves");
     }
-}
-
-/* MOD k: the slot as a sentence: its source, an arrow as strong as its amount (the sign over it), its destination;
- * under it what it does, or what it still needs */
-static void view_va_mod(int x0, uint32_t k)
-{
-    int32_t src = cv_va(24u + k, 0), dst = cv_va(24u + k, 1), amt = cv_va(24u + k, 2);
-    int on = src && dst && amt, ym = VIEW_Y + 24, xa = x0 + 54, xb = x0 + 160, i;
-    int th = on ? 1 + (int)(amt < 0 ? -amt : amt) * 3 / 64 : 1;
-    uint8_t c = on ? C_ACC(0) : FL_INK3;
-    fb_rbox(x0 + 6, ym - 11, 46, 22, 3, on ? cf_panel(2) : cf_panel(1));
-    fb_text_c(&CF_FONT_UI, x0 + 29, ym - 6, N_VA_SRC[src % VS_N], on ? FL_INK : FL_INK3, 1);
-    fb_rbox(xb, ym - 11, 50, 22, 3, on ? cf_panel(2) : cf_panel(1));
-    fb_text_c(&CF_FONT_UI, xb + 25, ym - 6, N_VA_DST[dst % VD_N], on ? FL_INK : FL_INK3, 1);
-    for (i = 0; i < th; i++)                     /* as thick as the amount */
-        fb_hline(xa, ym - th / 2 + i, xb - xa - 6, c);
-    for (i = 0; i < 4; i++)                      /* the arrowhead */
-        fb_vline(xb - 6 + i, ym - 3 + i, 7 - 2 * i, c);
-    {
-        char b[8];
-        kint(b, (int)amt, 0);
-        if (amt > 0)
-            b[0] = '+', kint(b + 1, (int)amt, 0);
-        fb_text_c(&CF_FONT_UI, (xa + xb) / 2, ym - 16, amt ? b : "0", c, 1);
-    }
-    if (!on)
-        draw_chip_text(x0 + 6, VIEW_Y + 62, !src ? "[KNOB1] pick what moves it" : !dst ? "[KNOB2] pick what it moves" :
-                       "[KNOB3] set amount", FL_INK2);
 }
 
 /* the VA's page picture, by section */
 static void view_va(int x0)
 {
-    uint32_t sec = cu.edit_sec, pg = cu.page[SCR_EDIT];
-    if (sec < 4u)
-        view_va_osc(x0, sec, pg);
-    else if (sec == 4u)
-        view_va_filter(x0, pg);
-    else if (sec == 5u)
-        view_va_env(x0, pg / 2u, pg & 1u);
-    else if (sec == 6u)
-        view_va_lfo(x0, pg);
+    if (!cu.edit_sec)
+        view_wave(x0);
+    else if (cu.edit_sec == 1u)
+        view_va_filter(x0);
     else
-        view_va_mod(x0, pg);
+        view_va_lfo(x0, 0u);
 }
 #endif
 

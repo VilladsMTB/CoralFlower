@@ -59,8 +59,9 @@ enum { DA_OFF, DA_CALM, DA_FREE, DA_WILD, DA_SLEEP, DA_MANUAL, DRN_NAUTO };   /*
 static const char *const DRN_AUTO[DRN_NAUTO] = {"Off", "Calm", "Free", "Wild", "Sleep", "Manual"};
 #define DRN_SLEEP_MS 1200000u                    /* Sleep: silent after so long; .. */
 #define DRN_HUSH_MS 780000u                      /* .. and so much of it getting softer */
-enum { DL_RINGS, DL_TUNNEL, DL_KALEIDO, DL_LAVA, DL_RIDGES, DL_GALAXY, DL_PETALS, DL_AUTO, DRN_NLOOK };
-static const char *const DRN_LOOK[DRN_NLOOK] = {"Rings", "Tunnel", "Kaleido", "Lava", "Ridges", "Galaxy", "Petals", "Auto"};
+enum { DL_RINGS, DL_TUNNEL, DL_KALEIDO, DL_RIDGES, DL_AUTO, DRN_NLOOK };
+static const char *const DRN_LOOK[DRN_NLOOK] = {"Rings", "Tunnel", "Kaleido", "Ridges", "Auto"};
+static const uint8_t DRN_LOOK_WAS[8] = {DL_RINGS, DL_TUNNEL, DL_KALEIDO, DL_RIDGES, DL_RIDGES, DL_RINGS, DL_TUNNEL, DL_AUTO};   /* to custom11: Lava 3, Galaxy 5, Petals 6 */
 #define DRN_NCOLOR 7
 #define DRN_RAINBOW 5
 #define DRN_MOODY 6                              /* (from cool to hot with the music: drn_band) */
@@ -80,11 +81,11 @@ static const uint8_t DRN_BAND[DRN_MOODY][8] = {   /* the bands a picture goes ro
 static const struct { const char *name; uint8_t v[DV_N]; } DRN_SCENE[DRN_NSCENE] = {
     /*             tone mot  - lvl chord sound     jou pul  wid sub wnd spk  look       col  - view  -  -  mel gard  brt pace - */
     {"Dawn",       {35, 45, 0, 0,  0, DT_VELVET,   0, 0,  32, 0, 14, 50,  DL_RINGS,   0, 0, 0,  0, 0, 1, 70,   45, 50, 0}},
-    {"Deep Sea",   {20, 70, 0, 0,  1, DT_VELVET,   1, 0,  70, 60, 50, 35, DL_LAVA,    2, 0, 0,  0, 0, 0, 60,   60, 24, 0}},
+    {"Deep Sea",   {20, 70, 0, 0,  1, DT_VELVET,   1, 0,  70, 60, 50, 35, DL_RIDGES,  2, 0, 0,  0, 0, 0, 60,   60, 24, 0}},
     {"Cathedral",  {60, 40, 0, 0,  2, DT_CHOIR,    1, 0,  60, 30, 12, 42, DL_KALEIDO, 3, 0, 0,  0, 0, 1, 80,   35, 36, 0}},
     {"Warp",       {72, 80, 0, 0,  3, DT_STORM,    2, 4,  50, 40, 10, 65, DL_TUNNEL,  6, 0, 0,  0, 0, 2, 60,   12, 80, 0}},
-    {"Orbit",      {45, 60, 0, 0,  4, DT_GLASS,    0, 0,  70, 25, 16, 90, DL_GALAXY,  4, 0, 0,  0, 0, 2, 60,   28, 48, 0}},
-    {"Heartbeat",  {30, 30, 0, 0,  6, DT_VELVET,   0, 2,  24, 60, 24, 32, DL_PETALS,  1, 0, 0,  0, 0, 1, 90,   50, 60, 0}},
+    {"Orbit",      {45, 60, 0, 0,  4, DT_GLASS,    0, 0,  70, 25, 16, 90, DL_RINGS,   4, 0, 0,  0, 0, 2, 60,   28, 48, 0}},
+    {"Heartbeat",  {30, 30, 0, 0,  6, DT_VELVET,   0, 2,  24, 60, 24, 32, DL_TUNNEL,  1, 0, 0,  0, 0, 1, 90,   50, 60, 0}},
     {"Thunder",    {88, 90, 0, 0,  5, DT_STORM,    3, 0,  90, 50, 70, 50, DL_RIDGES,  6, 0, 0,  0, 0, 0, 60,   40, 32, 0}},
     {"Snow Globe", {60, 50, 0, 0,  2, DT_BELL,     2, 2,  50, 10, 28, 100, DL_KALEIDO, 2, 0, 0, 0, 0, 1, 70,   20, 56, 0}},
     {"Desert",     {70, 55, 0, 0,  0, DT_REED,     1, 0,  40, 50, 55, 45, DL_RIDGES,  1, 0, 0,  0, 0, 1, 60,   48, 40, 0}},
@@ -687,22 +688,24 @@ static void drn_keep(void)                       /* (the player's own knobs, not
     b[5] = dru.scene;
     b[6] = (uint8_t)(dru.own | dru.v[DV_AUTO] << 1);
     memcpy(b + 7, v + DRN_KIT_KEPT, DV_AUTO - DRN_KIT_KEPT);
-    b[14] = 7;                                   /* (custom10: WANDER in SPARKS, AIR in WIND; 6: custom7 to 9; 5: custom5 and 6) */
+    b[14] = 8;                                   /* (custom12: fewer LOOKs; 7, custom10: WANDER in SPARKS, AIR in WIND; 6: custom7 to 9; 5: custom5 and 6) */
     b[15] = drn_check(a, b);
 }
 static void drn_recall(void)                     /* power-on: as it was left, silent */
 {
     const uint8_t *a = drk.a, *b = drk.b;
-    int k;
+    int k, now = b[14] - 6u < 3u;
     if (b[15] != drn_check(a, b) || b[4] > 3u || b[5] >= DRN_NSCENE)
         return;
     for (k = 0; k < DV_AUTO; k++)
-        dru.v[k] = k < DRN_KIT_KEPT ? a[k] : (k < DV_BREATH && b[14] == 5u) || b[14] == 6u || b[14] == 7u ?
+        dru.v[k] = k < DRN_KIT_KEPT ? a[k] : (k < DV_BREATH && b[14] == 5u) || now ?
                    b[7 + k - DRN_KIT_KEPT] : DRN_SCENE[b[5]].v[k];
-    dru.v[DV_AUTO] = (uint8_t)(b[14] == 6u || b[14] == 7u ? (b[6] >> 1) % DRN_NAUTO : 0);
+    dru.v[DV_AUTO] = (uint8_t)(now ? (b[6] >> 1) % DRN_NAUTO : 0);
     for (k = 0; k < DV_N; k++)
         dru.v[k] = dru.v[k] > 100u ? DRN_SCENE[0].v[k] : dru.v[k];
-    if (b[14] != 7u) {                           /* (two knobs each, till then) */
+    if (b[14] != 8u)
+        dru.v[DV_LOOK] = DRN_LOOK_WAS[dru.v[DV_LOOK] & 7u];
+    if (b[14] < 7u) {                            /* (two knobs each, till then) */
         dru.v[DV_SPARKS] = (uint8_t)(dru.v[DV_WANDER] ? (dru.v[DV_SPARKS] + dru.v[DV_WANDER]) / 2 : 0);
         dru.v[DV_WIND] = dru.v[DV_AIR] > dru.v[DV_WIND] ? dru.v[DV_AIR] : dru.v[DV_WIND];
     }
@@ -1085,7 +1088,7 @@ static void drn_give(uint8_t *a, uint32_t s)
     b[4] = 1;
     b[5] = (uint8_t)s;
     memcpy(b + 7, DRN_SCENE[s].v + DRN_KIT_KEPT, DV_AUTO - DRN_KIT_KEPT);
-    b[14] = 7;
+    b[14] = 8;
     b[15] = drn_check(a, b);
 }
 static int drn_quit(void)                        /* 1: it rang, and stops */
@@ -1640,7 +1643,9 @@ static void draw_drone(void)
     if (dru.veil >= 120)                         /* (just come in: the names after the picture) */
         return;
     named = drn_names(nm, b);
-    if (b[0])                                    /* (the chord; notes that are none by their names) */
+    if (b[0] && cf_bare)
+        draw_big(named ? nm : b, FL_INK);
+    else if (b[0])                               /* (the chord; notes that are none by their names) */
         drn_label(6, Y_VIEW + 2, named ? nm : b, FL_INK, 0);
     if (dru.oct) {
         str_cpy(b, "OCT +0", 8);

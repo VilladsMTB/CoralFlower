@@ -44,11 +44,11 @@ enum { CF_LIT_PLAYED, CF_LIT_KEY, CF_LIT_NEXT };     /* cs.lights */
 /* the themes by name: the first is 8.1's, the rest CF_LOOKS in its order (new ones only at the end: the place is what
  * is stored) */
 static const char *const CF_THEME_NAME[] = {"Original", "Midnight", "Vapor", "Aurora", "Sunset", "Sakura", "Gold",
-                                             "Contrast"};
+                                             "Simple"};
 #define CF_NTHEMES ((int)(sizeof CF_THEME_NAME / sizeof CF_THEME_NAME[0]))
-#define CF_TH_GOLD 6                             /* (there once the golden flower has been seen: cf_night.c) */
-#define CF_TH_CONTRAST 7                         /* .. easy to read: black and white, yellow, no grey words, and the knob that
-                                                  * turns in big letters (cf_screens.c draw_popup) */
+#define CF_TH_GOLD 6
+#define CF_TH_CONTRAST 7                         /* Simple (Contrast to custom11): black, no flower, no sky, no boxes; the chord in
+                                                  * big letters, and so the knob that turns (cf_screens.c draw_popup) */
 /* cs.accent holds both: the colour in the low half, the theme in the high one (8.1's records: a colour, no theme) */
 #define CF_COLOR_OF(a) ((int)((a) & 15u) % CF_NCOLORS)
 #define CF_THEME_OF(a) ((int)((a) >> 4) % CF_NTHEMES)
@@ -74,7 +74,7 @@ static const cf_look_t CF_LOOKS[] = {
     {{0xF0C04Au, 0xB78C09u, 0x694E00u, 0x372600u}, {0xFFEFC7u, 0xFFD977u, 0x9A790Fu, 0x4D3A00u},     /* Gold */
      {0xF3BF98u, 0xC9772Fu, 0x783D00u, 0x3C1800u}, {0xCCC29Du, 0x8C7A3Cu, 0x4F3F00u, 0x271C00u},
      {0x0F0803u, 0x1C140Cu, 0x3E2A12u, 0x6B4716u, 0xB38338u}},
-    {{0xFFF04Au, 0xE0C400u, 0x7A6600u, 0x3A3000u}, {0xFFFFFFu, 0xF4F4F4u, 0x9A9A9Au, 0x484848u},     /* Contrast */
+    {{0xEEEEE3u, 0xAEA292u, 0x6D5E59u, 0x3D2F2Fu}, {0xFFFFFFu, 0xF4F4F4u, 0x9A9A9Au, 0x484848u},     /* Simple: Bone */
      {0xFFF04Au, 0xFFD400u, 0x8A7000u, 0x443800u}, {0xC4FFC8u, 0x58F06Au, 0x1C842Au, 0x0A3C12u},
      {0x000000u, 0x06060Cu, 0x101018u, 0x24242Eu, 0x3A3A46u}},
 };
@@ -82,10 +82,10 @@ _Static_assert(1 + sizeof CF_LOOKS / sizeof CF_LOOKS[0] == sizeof CF_THEME_NAME 
                "a look for every theme after the first");
 
 /* the backdrops (flora.h FL_BD_*) by name, and the order the knob takes them in: None last */
-static const char *const CF_BD_NAME[FL_NBD] = {"Scene", "Ripples", "None", "Rain", "Glow", "Drift", "Comet",
-                                                "Snow", "Firework"};
-static const uint8_t CF_BD_ORDER[FL_NBD] = {FL_BD_SCENE, FL_BD_RIPPLES, FL_BD_RAIN, FL_BD_GLOW, FL_BD_DRIFT,
-                                            FL_BD_COMET, FL_BD_SNOW, FL_BD_ROCKETS, FL_BD_NONE};
+static const char *const CF_BD_NAME[FL_NBD] = {"Scene", "Ripples", "None", "Rain", 0, 0, "Comet", "Snow", 0};
+#define CF_NBD 6
+static const uint8_t CF_BD_ORDER[CF_NBD] = {FL_BD_SCENE, FL_BD_RIPPLES, FL_BD_RAIN, FL_BD_COMET, FL_BD_SNOW, FL_BD_NONE};
+static uint8_t cf_bd(uint32_t b) { return (uint8_t)(b < FL_NBD && CF_BD_NAME[b] ? b : FL_BD_SCENE); }   /* (one that is gone: the scene) */
 
 /* ------------------------------------------------------------ settings --- */
 /* everything the user sets and the unit keeps (cf_settings.c stores it) */
@@ -166,7 +166,7 @@ typedef struct {
 } cf_own_t;
 #define CX_TIDY 1u               /* every take tidied as it ends (LOOP: FX held, cf_loopui.c); bits 1-3 the hints shown once
                                   * (cf_sequi.c SQH_*) */
-#define CX_SUS 0x30u             /* SUSTAIN while the keys play chords (in Keys: cs.chord.keys) */
+#define CX_SUS 0x30u             /* SUSTAIN while the keys play chords (in Keys: cs.chord.keys); .. CF_KEYS_BARE, in cx.how */
 #define CX_AUTO 0x40u            /* every chord button's inversion Auto, over its own (SEL > INV) */
 #define CX_REC1 0x80u            /* a take from a stop begins with the first note (cf_sequi.c sq_rec_mode; garden's top bit: a
                                   * loop's first is free, its tempo found after it) */
@@ -276,20 +276,23 @@ static flc_t fl_cv = {fl_px, FLW, FLH};
 /* palette entries 48..55: the interface colour's ramp, twice (C_ACC and C_SEC: the drawing still tells the two roles
  * apart, they share the one colour) */
 #define C_ACC(s) ((uint8_t)(48 + (s)))
-#define C_SEC(s) ((uint8_t)(52 + (s)))
+#define C_SEC(s) C_ACC(s)
+#define C_BED(r) ((uint8_t)(52 + (r)))           /* .. the loop's four beds, picked */
 #define C_WARN(s) ((uint8_t)(64 + (s)))          /* .. warnings and REC: red in every theme (a look recolours FIRE) */
 #define C_SWATCH(i) ((uint8_t)(68 + (i)))        /* .. each colour's own, for GLO > Display's row */
-#define C_KEYW ((uint8_t)78)                     /* Keys: a white key, tinted by the theme's sky */
-#define C_KEYB ((uint8_t)79)                     /* .. a black one, the same hue, deep */
 #define C_LOW ((uint8_t)103)                     /* the battery's last bar, as good as empty: purple */
 #define C_TILE(t, j) ((uint8_t)(82 + (t) * 3 + (j)))   /* GLO > Display: theme t's sky, flower and leaf (Contrast's are
                                                   * colours there are: cf_views.c view_display) */
 #define C_GOLD(s) ((uint8_t)(104 + (s)))         /* .. eight steps of gold (flora_pal.h FL_R_GOLD, FL_R_EMBER) */
-#define C_FOUR(i, s) ((uint8_t)(112 + (i) * 4 + (s)))  /* .. BLOOM's, EMBER's, TIDE's and ECHO's own, the same in every theme */
+#define C_FOUR(i, s) ((uint8_t)(112 + (i) * 4 + (s)))  /* .. the loop's four tracks, by the theme */
+/* .. BLOOM's, EMBER's, TIDE's and ECHO's own, the same in every theme: in the tiles' places, and while GLO > Look shows
+ * those, in the tracks' (nothing there has a track's colour). Simple, which has no pictures, gives their bars the tracks' */
+#define C_OWN(i, s) ((uint8_t)(cf_own + (i) * 4 + (s)))
+static uint8_t cf_own, cf_look_up;               /* where they are; GLO > Look is on the screen (cf_screens.c) */
 static uint32_t cf_pal[128];
 _Static_assert(C_TILE(CF_TH_CONTRAST, 0) <= C_LOW && FL_C(FL_R_GOLD, 0) == C_GOLD(0),
                "the tiles end where the gold begins");
-_Static_assert(sizeof CF_COLORS / sizeof CF_COLORS[0] == 10, "C_SWATCH ends where C_KEYW begins");
+_Static_assert(sizeof CF_COLORS / sizeof CF_COLORS[0] == 10, "C_SWATCH ends before C_TILE");
 _Static_assert(sizeof cf_pal / sizeof cf_pal[0] <= FB_PAL, "the palette fits the panel's table");
 
 #ifndef CF_EMU
@@ -353,6 +356,9 @@ static uint32_t cf_lit(uint32_t c, uint32_t top)   /* c's own hue, as bright as 
 }
 /* The palette as it is seen now. In the dark (cf_night.c) everything fades but the gold; a pixel | FB_LIT is what a firefly
  * is close to: its own colour, in a warm light */
+#define TR0 (FL_R_EMBER + 1)                      /* FL_C(TR0 + i, s) is C_FOUR(i, s) */
+_Static_assert(FL_C(TR0, 0) == C_FOUR(0, 0), "the tracks' ramps");
+static uint8_t cf_bare;                          /* no picture, no boxes (cf_palette_build) */
 static uint16_t cf_dark;                         /* 0 day .. 256 black */
 static void cf_palette_show(void)
 {
@@ -366,12 +372,22 @@ static void cf_palette_show(void)
 static void cf_palette_build(void)
 {
     static const uint32_t GOLD[8] = {0xFFF6D2u, 0xFFE08Au, 0xFFC443u, 0xE39B1Eu, 0xB06E12u, 0x784608u, 0x472704u, 0x221202u};
-    static const uint32_t FOUR[16] = {0xFFE3E6u, 0xFF7F96u, 0xCC3558u, 0x481022u, 0xFFEBA0u, 0xFFA238u, 0xC9560Cu, 0x451A08u,
-                                      0xC8F0FFu, 0x4FB4F2u, 0x1B62B4u, 0x0A2450u, 0xDCFBD6u, 0x66DA8Cu, 0x1F8C5Au, 0x08342Au};
+    static const uint8_t SHADE[4] = {90, 0, 104, 196};   /* (light, itself, two darker) */
+    static const uint32_t FOUR[CF_TH_CONTRAST][4] = {
+        {0xFFD21Eu, 0x19D3C5u, 0xFF6FA8u, 0x8E7BFFu},
+        {0x06C281u, 0x829EFFu, 0x0BB8D6u, 0xD97BDEu},   /* Midnight */
+        {0x08BCBCu, 0xBE85F9u, 0x52A9FEu, 0xF771A0u},   /* Vapor */
+        {0xABAC07u, 0x09B7DCu, 0x0BC18Du, 0x8B9BFFu},   /* Aurora */
+        {0xC89F07u, 0xE875C6u, 0xFC7756u, 0x9C95FEu},   /* Sunset */
+        {0xF072B3u, 0xBBA60Au, 0xF97C3Du, 0x22C373u},   /* Sakura */
+        {0xFD7562u, 0x64BD50u, 0xCE9C09u, 0x08BCBCu}   /* Gold */
+    };
+    static const uint32_t OWN[16] = {0xFFE3E6u, 0xFF7F96u, 0xCC3558u, 0x481022u, 0xFFEBA0u, 0xFFA238u, 0xC9560Cu, 0x451A08u,
+                                     0xC8F0FFu, 0x4FB4F2u, 0x1B62B4u, 0x0A2450u, 0xDCFBD6u, 0x66DA8Cu, 0x1F8C5Au, 0x08342Au};
     static const uint32_t PLAIN[7] = {0, 0x101010u, 0x1E1E1Eu, 0x3A3A3Au, 0xFFFFFFu, 0xF0F0F0u, 0xC8C8C8u};   /* (FL_BG ..
                                                   * FL_INK3 in Contrast) */
     static const uint8_t FLOWER[3] = {FL_R_PEACH, FL_R_ROSE, FL_R_SAND}, BLOOM[3] = {FL_R_FIRE, FL_R_ORCHID, FL_R_SEA};
-    uint32_t i, k, hue, t = (uint32_t)CF_THEME_OF(cs.accent), c = (uint32_t)CF_COLOR_OF(cs.accent);
+    uint32_t i, k, t = (uint32_t)CF_THEME_OF(cs.accent), c = (uint32_t)CF_COLOR_OF(cs.accent);
     const cf_theme_t *th = &CF_COLORS[c];
     const cf_look_t *lk = t ? &CF_LOOKS[t - 1u] : 0;
     for (i = 0; i < FL_PAL_SIZE; i++)
@@ -384,9 +400,10 @@ static void cf_palette_build(void)
     }
     for (i = 0; i < 4u; i++) {
         cf_pal[48 + i] = lk && c == CF_COL_OWN ? lk->accent[i] : !i && th->light ? th->light : fl_pal_rgb[FL_C(th->ramp, i)];
-        cf_pal[52 + i] = cf_pal[48 + i];
         cf_pal[C_WARN(i)] = fl_pal_rgb[FL_C(FL_R_FIRE, i)];
-        if (!lk)
+        if (t == CF_TH_CONTRAST)
+            cf_pal[FL_C(FL_R_COPPER, i)] = PLAIN[i < 2u ? 6u : 5u - i];
+        if (!lk || t == CF_TH_CONTRAST)
             continue;
         for (k = 0; k < 3u; k++) {
             cf_pal[FL_C(FLOWER[k], i)] = lk->flower[i];
@@ -396,25 +413,30 @@ static void cf_palette_build(void)
     }
     for (i = 0; i < (uint32_t)CF_NCOLORS; i++)
         cf_pal[C_SWATCH(i)] = lk && i == CF_COL_OWN ? lk->accent[0] : fl_pal_rgb[FL_C(CF_COLORS[i].ramp, 1)];
-    /* Keys: one hue for the whole keyboard, that of the panel it stands on: the white ones ivory with much of it, the
-     * black ones its deep shade. The interface colour is left for what sounds */
-    hue = cf_lit(cf_pal[FL_L1], 224u);
-    cf_pal[C_KEYW] = cf_mix(cf_mix(fl_pal_rgb[FL_INK], hue, 92u), 0u, 26u);
-    cf_pal[C_KEYB] = cf_mix(hue, 0u, 128u);
     for (i = 0; i < 8u; i++)
         cf_pal[C_GOLD(i)] = GOLD[i];
     cf_pal[C_LOW] = 0xB45CFFu;
     for (i = 0; i < 16u; i++)
-        cf_pal[C_FOUR(0, i)] = FOUR[i];
-    if (t == CF_TH_CONTRAST)
+        cf_pal[C_FOUR(0, i)] = cf_mix(FOUR[t % CF_TH_CONTRAST][i >> 2], i & 3u ? 0u : 0xFFFFFFu, SHADE[i & 3u]);
+    for (i = 0; i < 4u; i++)
+        cf_pal[C_BED(i)] = cf_mix(cf_pal[C_FOUR(i, 3)], 0u, 116u);
+    cf_bare = t == CF_TH_CONTRAST;
+    if (cf_bare) {
         for (i = 0; i < 7u; i++)
             cf_pal[i] = PLAIN[i];
+        cf_pal[FL_L0] = cf_pal[FL_L0 + 1] = 0;
+        cf_pal[FL_L0 + 2] = PLAIN[2];
+        cf_pal[FL_L0 + 3] = PLAIN[3];
+    }
+    cf_own = cf_bare || cf_look_up ? C_FOUR(0, 0) : C_TILE(0, 0);
     for (i = 0; i < CF_TH_CONTRAST; i++) {
         const cf_look_t *o = i ? &CF_LOOKS[i - 1u] : 0;
         cf_pal[C_TILE(i, 0)] = o ? o->dusk[2] : fl_back_rgb[2];
         cf_pal[C_TILE(i, 1)] = o ? o->flower[1] : fl_pal_rgb[FL_C(FL_R_ROSE, 1)];
         cf_pal[C_TILE(i, 2)] = o ? o->leaf[1] : fl_pal_rgb[FL_C(FL_R_LIME, 1)];
     }
+    for (i = 0; i < 16u && !cf_bare; i++)        /* (over the one or the other) */
+        cf_pal[C_OWN(0, i)] = OWN[i];
 #if !defined CF_EMU && !defined CF_PANEL_PLAIN
     for (i = 0; i < NELEM(cf_pal); i++)
         cf_pal[i] = cf_panel_fix(cf_pal[i], i >= FL_RAMP0);

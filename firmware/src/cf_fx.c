@@ -693,24 +693,14 @@ static const cf_bell_t CF_BOOT[] = {
     {1050, 98, 40, 12}, {1105, 93, 44, -12}, {1155, 90, 48, 9}, {1200, 83, 52, -9}, {1242, 76, 56, 4},
 };
 #define CF_BOOT_N ((uint32_t)(sizeof CF_BOOT / sizeof CF_BOOT[0]))
-/* the golden flower's (cf_night.c), over C, moved to the key it is called in: a spark comes down; where it lands a stem
- * climbs; its petals open, one row after the other; they ring twice as long */
-static const cf_bell_t CF_GOLD[] = {
-    {3900, 36, 110, 0}, {1300, 91, 34, 12}, {2000, 88, 37, -12}, {2700, 86, 40, 9}, {3300, 83, 44, -9},
-    {3900, 60, 70, 0}, {4600, 64, 58, -7}, {5200, 67, 60, 7}, {5800, 71, 64, -9},
-    {6600, 72, 78, 13}, {7200, 74, 72, -13}, {7800, 79, 78, 11}, {8700, 83, 76, -15}, {9300, 84, 72, 15}, {9900, 88, 76, -11},
-    {10900, 90, 62, 16}, {11500, 91, 72, -16}, {12600, 48, 100, 0}, {12700, 96, 58, 6},
-};
-_Static_assert(sizeof CF_GOLD == sizeof CF_BOOT, "as many bells");
 static const uint32_t CF_BOOT_INC[12] = {796254u, 843601u, 893765u, 946911u, 1003217u, 1062871u, 1126073u, 1193033u,
                                          1263974u, 1339134u, 1418763u, 1503127u};   /* MIDI note 0..11, per sample */
-static volatile uint8_t cf_boot_go;              /* the UI's word to the audio thread: ring; 11 .. 22 CF_GOLD, go - 16 up */
+static volatile uint8_t cf_boot_go;              /* the UI's word to the audio thread: ring; 11 .. 22: go - 16 up (cf_preset.c) */
 static struct {
     uint8_t on;
     uint8_t yield;                               /* the audio is overloaded: it fades out at once (audio.c shed) */
     int8_t up;
     int32_t gain;                                /* .. its level on the way out, Q15 */
-    const cf_bell_t *b;
     uint32_t t;                                  /* samples since the start */
     uint32_t pa[CF_BOOT_N], pb[CF_BOOT_N], pm[CF_BOOT_N];
     int32_t e[CF_BOOT_N], ei[CF_BOOT_N], bloom[CF_BOOT_N];   /* level, shimmer (Q30); the slide still to go (Q16) */
@@ -723,7 +713,7 @@ static void cf_boot_mix(int32_t *l, int32_t *r, uint32_t n)
         uint32_t go = cf_boot_go;
         cf_boot_go = 0;
         memset(&cfb, 0, sizeof cfb);
-        cfb.b = go > 1u ? CF_GOLD : CF_BOOT;
+
         cfb.up = (int8_t)(go > 1u ? (int)go - 16 : 0);
         cfb.on = 1;
         cfb.gain = 32768;
@@ -738,9 +728,9 @@ static void cf_boot_mix(int32_t *l, int32_t *r, uint32_t n)
         }
     }
 
-    ring = cfb.b == CF_GOLD ? 16u : 15u;
+    ring = 15u;
     for (k = 0; k < CF_BOOT_N; k++) {
-        const cf_bell_t *b = &cfb.b[k];
+        const cf_bell_t *b = &CF_BOOT[k];
         uint32_t t0 = b->ms * (FS / 1000u), inc, inc_a, inc_b, inc_m, a, note = (uint32_t)(b->note + cfb.up);
         int32_t amp = (b->vel * 36 * cfb.gain) >> 15, pan = b->pan, sub = k == 0u;
         if (cfb.t + n <= t0) {
@@ -788,7 +778,7 @@ static void cf_boot_mix(int32_t *l, int32_t *r, uint32_t n)
         }
     }
     cfb.t += n;
-    if ((cfb.b == CF_BOOT && cfb.t > FS * 6u) || !live)
+    if (cfb.t > FS * 6u || !live)
         cfb.on = 0;
 }
 /* audio.c's SHED_FIRST: the audio overloaded; the power-on sound, while it rings, goes before any voice. 1: it was it */

@@ -252,7 +252,7 @@ static int sq_resolve_now(cf_chord_t *c, const sq_ev_t *e, const cf_chord_cfg_t 
     /* Pre-HOLD Side recordings used the whole right-hand piano. Resolve
      * a repurposed key at its original piano pitch, never as a button. */
     int root = e->rootkey;
-    if (!cfc_is_top(cfg.algo) && cf_key_role_cfg(&cfg, root, &idx) == CF_ROLE_BUTTON)
+    if (!cfc_is_top(&cfg) && cf_key_role_cfg(&cfg, root, &idx) == CF_ROLE_BUTTON)
         root += CF_KEY_EXT + 53;
     cf_chord_key(c, root, 1);
     if (!r->sounding || !r->n)
@@ -424,10 +424,11 @@ static uint32_t sq_ts(const sq_pat_t *p, uint32_t trk)
     uint32_t s = p->ts[trk % SQ_NTRK];
     return s < SQ_BARS ? s : SQ_BARS - 1u;
 }
+#define SQ_HAND 128u                             /* in tb: the player has set them (BARS), no take changes them */
 /* track trk's own bars (1 .. the grid from its first) */
 static uint32_t sq_tbars(const sq_pat_t *p, uint32_t trk)
 {
-    uint32_t n = p->tb[trk % SQ_NTRK], lim = SQ_BARS - sq_ts(p, trk);
+    uint32_t n = p->tb[trk % SQ_NTRK] & 15u, lim = SQ_BARS - sq_ts(p, trk);
     return n < 1u ? 1u : n > lim ? lim : n;
 }
 /* bar b is one of track trk's own (it plays) */
@@ -481,7 +482,7 @@ static uint32_t sq_len(const sq_pat_t *p)
 static void sq_set_bars(sq_pat_t *p, uint32_t trk, uint32_t n)
 {
     uint32_t lim = SQ_BARS - sq_ts(p, trk);
-    p->tb[trk % SQ_NTRK] = (uint8_t)(n < 1u ? 1u : n > lim ? lim : n);
+    p->tb[trk % SQ_NTRK] = (uint8_t)((n < 1u ? 1u : n > lim ? lim : n) | SQ_HAND);
 }
 /* track trk's window moved (K4 in its editor): up or down a bar, its length kept, the other tracks where they are */
 static void sq_set_start(sq_pat_t *p, uint32_t trk, int s)

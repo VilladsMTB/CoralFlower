@@ -259,6 +259,15 @@ static void cfp_bass_mono(void)
     }
 }
 
+/* a bass that starts with a chord does not run ahead of it: it takes half as long as the chord's sound to come in, up to
+ * 110 ms (a pad over a bass that was there at once: a drum on every chord). A quick sound's bass: as it is */
+static uint32_t cf_env_val(uint32_t part, int k);
+static void cfp_bass_with(int chord)
+{
+    uint32_t t = chord ? cf_env_val(0, 0) / 20u : 0u;   /* (0.1 ms: half of it, in ms) */
+    bass_up = t < 12u ? 0 : 32767 * 3 / (int32_t)(t > 110u ? 110u : t);
+}
+
 /* RETRIG Chord / Notes: the notes a strike replaces fade over the next block (as a stolen voice, voice.c stage 4)
  * instead of ringing out their release under the new ones: a tail at the old pitch hid the glide (the owner,
  * 2026-10-15: "the glide does not work in this mode") */
@@ -287,6 +296,8 @@ static void cfp_change(uint32_t part, uint8_t *old, uint8_t *pn, const uint8_t *
     int n = *pn, i, bass = part == 1u && cfp_cp != 1u;   /* (the bass part: part 2 is the LAYER, a chord sound; the bass's
                                                       * too as a layer of LOOP's) */
     uint32_t vel = cfp_cfg.vel, ticks = cfp_ticks();
+    if (part == 1u)
+        cfp_bass_with(bass);
     if (bass && m)                                   /* the tails of bass notes let go before */
         cfp_bass_mono();
     if (mode == 6) {                                 /* single notes, a Glide time: the held ones stay where they are, a

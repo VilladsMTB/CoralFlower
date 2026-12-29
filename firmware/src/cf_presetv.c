@@ -17,6 +17,10 @@ static void pv_pot(int cx, int on, int here)     /* 11 wide, on the sill */
     static const char *const POT[9] = {"aaaaaaaaaab", "abbbbbbbbbc", ".abbbbbbbc.", ".abbbbbbbc.", ".abbbbbbcc.",
                                        ".abbbbbbcc.", "..abbbbcc..", "..abbbbcc..", "..bbbcccc.."};
     int i, j;
+    if (cf_bare) {
+        fb_rect(cx - 5, PV_SILL - 5, 11, 3, on ? FL_INK3 : FL_BG3);
+        return;
+    }
     for (j = 0; j < 9; j++)
         for (i = 0; i < 11; i++) {
             int s = POT[j][i] - 'a';
@@ -31,6 +35,10 @@ static int pv_stem(int px, int y, uint32_t i, int h, int n, int z, uint32_t hue,
 {
     int bow = fl_fsin((int)(cu.now >> 3) + (int)i * 157) * (n > 5 ? 6 : 3) / 16384, top = px, j;
     h &= ~1;
+    if (cf_bare) {
+        fb_rect(px - 5, y + 2 - h, 11, h, FL_C(sq_root_ink(hue).ramp, 1));
+        return y - h;
+    }
     for (j = 0; j < h; j += 2) {
         top = px + bow * j / h;
         fb_rect(top - 1, y - j - 2, 2, 2, FL_C(FL_R_LIME, j < 6 ? 2 : 1));
@@ -62,8 +70,14 @@ static void view_mix(int x0)
         const char *s = i < 2 ? cf_snd[i ? CF_PART_BASS : CF_PART_CHORD].name : i == 2 ? DRN_TYPE[dru.v[DV_SOUND] % DRN_NTYPE].name : sq_kit_name(&sq_drn.p);
         char b[9];
         str_cpy(b, s, sizeof b);
+        if (cf_bare) {
+            int h2 = mix_at(i) * 3 / 4;
+            fb_rect(x - 9, PV_SILL - 77, 18, 75, FL_BG2);
+            fb_rect(x - 9, PV_SILL - 2 - h2, 18, h2, FL_C(LPV_R[i], 1));
+        } else {
         pv_pot(x, 1, here);
         pv_stem(x, PV_SILL - 9, (uint32_t)i, mix_at(i) * 58 / 100, mix_at(i) ? 7 : 5, mix_at(i) ? 2 : 1, HUE[i], i & 1);
+        }
         fb_text_c(&CF_FONT_UI, x, PV_SILL + 5, b, here ? FL_INK : FL_INK2, 1);
     }
 }

@@ -17,9 +17,7 @@
 
 #define CF_NKEYS 27
 #define CF_NUPPER 11
-#define CF_KEYS_CH 3            /* cfg.keys: 1 | SUSTAIN << 1 | which chord every key plays << this (0 none, a Top button + 1,
-                                * CF_KEYS_7 the seventh) */
-#define CF_KEYS_7 12u
+#define CF_KEYS_BARE 8u         /* cfg.keys: 1 | SUSTAIN << 1 | this: no chord keys, all of them a piano */
 #define CF_KEYS_SUS(k) ((k) >> 1 & 3u)
 #define CF_NLOWER 16
 #define CF_TOP_NBTN 11          /* algorithm Top: every upper key, including HOLD */
@@ -41,7 +39,8 @@ typedef struct {
     uint8_t tonic;              /* pitch class 0..11 (Key) */
     uint8_t scale;              /* CF_SC_* */
     int8_t octave;              /* OCT- / OCT+: -3..3 */
-    uint8_t keys;               /* 1: a plain chromatic keyboard, every key its own note, no chord buttons and no scale
+    uint8_t keys;               /* 1: a chromatic keyboard, a key its own note, no scale; the 7 lowest are chord buttons, as Side
+                                 * has them (side[]), one held makes chords of what is played; CF_KEYS_BARE: notes too
                                  * (Custom Edition; in what was the padding before top[], so the record keeps its size) */
     cf_form_t top[CF_TOP_NBTN]; /* the button whose form is Off (add CF_OFF_ADD) is HOLD since 0.5 (it was single notes,
                                  * which no button gives as well): never edited; the record keeps the Off form, so
@@ -93,8 +92,7 @@ typedef struct {
 
 void cf_chord_defaults(cf_chord_cfg_t *cfg);
 void cf_chord_init(cf_chord_t *c, const cf_chord_cfg_t *cfg);
-/* Keys: the form every key plays; 0: single notes */
-int cf_keys_form(const cf_chord_cfg_t *cfg, cf_form_t *f);
+
 /* a configuration change: held keys are kept, the chord re-resolved; a change of algorithm drops the buttons */
 void cf_chord_config(cf_chord_t *c, const cf_chord_cfg_t *cfg);
 /* a key went down (1) or up (0); returns 1 when the output changed. key CF_KEY_EXT + n: a root at MIDI note n */

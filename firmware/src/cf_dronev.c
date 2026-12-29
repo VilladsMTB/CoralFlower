@@ -28,7 +28,7 @@ static void drf_orb(int x, int y, uint8_t c)     /* of what goes round the flowe
     if ((y >= drf.mid) == drf.side)
         drf_dot(x, y, c);
 }
-static void drn_night(int n)                     /* nothing but the night, n stars in it: behind Ridges, Galaxy */
+static void drn_night(int n)                     /* nothing but the night, n stars in it: behind Ridges */
 {
     int i, k, x, y;
     for (y = 0; y < drf.h; y++)
@@ -47,7 +47,7 @@ static void drn_field(int look, int t, int kick)
 {
     const uint8_t *band = drf.band;
     int H = drf.h, cx = FLW / 2, cy = drf.cy, x, y, k, f[DRN_N];
-    uint32_t run = cu.now - dru.wlast;           /* (the last blow's light goes out over the lines of Ridges and Petals) */
+    uint32_t run = cu.now - dru.wlast;           /* (the last blow's light goes out over the lines of Ridges) */
     for (k = 0; k < DRN_N; k++)                  /* the notes give the figures their numbers */
         f[k] = dru.note[k] ? drn_note(k) % 5 : k;
     switch (look) {
@@ -85,20 +85,7 @@ static void drn_field(int look, int t, int kick)
             }
         break;
     }
-    case DL_LAVA:
-        for (y = 0; y < H; y++) {
-            int sy = fl_fsin((y * (f[1] + 5) + t) & 1023) >> 7;
-            for (x = 0; x < FLW; x++) {
-                int v = fl_fsin((x * ((f[0] & 3) + 6) + t + sy) & 1023) +
-                        fl_fsin((y * ((f[2] & 3) + 7) - (t >> 1) + (fl_fsin((x * 6 + t) & 1023) >> 7)) & 1023) +
-                        fl_fsin(((x + y) * (4 + f[3]) + (t >> 1)) & 1023);
-                int q = (v >> 9) + 104 + (kick >> 3);
-                q = (q + DRN_DITHER[(y & 3) * 4 + (x & 3)] * 2) >> 5;
-                drf_put(x, y, band[q < 0 ? 0 : q > 7 ? 7 : q]);
-            }
-        }
-        break;
-    case DL_RIDGES: {                            /* a range of hills, each hiding what is behind it */
+    default: {                                   /* Ridges: a range of hills, each hiding what is behind it */
         int n = H > 80 ? 17 : 12, j;
         drn_night(50);
         for (j = 0; j < n; j++) {
@@ -123,58 +110,6 @@ static void drn_field(int look, int t, int kick)
         }
         break;
     }
-    case DL_GALAXY: {
-        int i, wide = H > 80 ? 70 : 48, r0 = 5 + (kick >> 5);
-        drn_night(50);
-        for (k = 0; k < 3; k++)
-            for (i = 0; i < 150; i++) {
-                int m = (i * i * 7 + k * 31) % 23, n = (i * 13 + k * 7) % 17, r = 3 + i * wide / 150 + (n >> 2);
-                int th = k * 341 + r * (H > 80 ? 9 : 12) - (t >> 2) + (m - 11) * (3 + 40 / (r >> 2 | 1));
-                uint8_t c = band[1 + ((r >> 3) + (kick >> 6)) % 7];
-                x = cx + ((fl_fcos(th & 1023) * (r * 5 / 4)) >> 14);
-                y = cy + ((fl_fsin(th & 1023) * (r * 3 / 4)) >> 14);
-                drf_dot(x, y, i % 11 ? c : FL_INK);
-                if (n < 9 || i % 11 == 0) {
-                    drf_dot(x + 1, y, c);
-                    drf_dot(x, y + 1, c);
-                    drf_dot(i % 11 ? x + 1 : x - 1, i % 11 ? y + 1 : y, c);
-                }
-                if (i % 11 == 0)
-                    drf_dot(x, y - 1, c);
-            }
-        for (y = -r0; y <= r0; y++)
-            for (x = -r0 - 2; x <= r0 + 2; x++) {
-                int d = x * x * 3 / 4 + y * y;
-                if (d < r0 * r0)
-                    drf_dot(cx + x, cy + y, d < r0 * r0 / 3 ? FL_INK : band[4]);
-            }
-        break;
-    }
-    default:                                     /* Petals: a flower a note, one in the other, and the rings they send out */
-        for (y = 0; y < H; y++)
-            for (x = 0; x < FLW; x++) {
-                int dx = x - cx, dy = y - cy, ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
-                int hi = ax > ay ? ax : ay, lo = ax > ay ? ay : ax, r = hi - (hi >> 3) + (lo >> 1), a, big = H > 80 ? 13 : 8;
-                uint8_t c;
-                r = r > hi ? r : hi;             /* (as good as round) */
-                c = ((r - (t >> 3)) & 15) < 2 ? band[(uint32_t)r + 10u - run / 9u < 14u ? 4 : 7] : FL_BG;
-                if (r < 4 * big + 24) {
-                    a = (lo << 7) / (hi + 1);
-                    a = ay > ax ? 256 - a : a;
-                    a = dx < 0 ? 512 - a : a;
-                    a = dy < 0 ? 1024 - a : a;
-                    for (k = 0; k < DRN_N; k++) {
-                        int R = 9 + k * big + (kick >> 5) + dru.lvl[k] / 50 +
-                                ((fl_fsin((a * (3 + (f[k] & 3)) + (k & 1 ? t : -t) + k * 200) & 1023) * (5 + k * 2)) >> 14);
-                        if (dru.lvl[k] > 8 && r < R) {
-                            c = band[(1 + k * 2 + (R - r < 3 ? 0 : 1)) & 7];
-                            break;
-                        }
-                    }
-                }
-                drf_put(x, y, c);
-            }
-        break;
     }
 }
 static void drn_front(int up)                    /* the plant before it all, with a dark rim, its canvas from line up on */
@@ -628,10 +563,10 @@ static void drn_round(int look, int t, int side)
 {
     int held = (int)drn_held();
     drf.side = side;
-    if (look == DL_RINGS || look == DL_GALAXY)   /* (the others have enough lines of their own) */
+    if (look == DL_RINGS) {                      /* (the others have enough lines of their own) */
         drn_waves_out();
-    if (look == DL_RINGS)
         drn_rings();
+    }
     drn_moons(t);
     if (held) {                                  /* HOME held on HOME: a ring closes round it, and the DRONE is there */
         drn_ring_t g = {320, 20, t * 2, held, 0};
@@ -649,6 +584,10 @@ static void drn_picture(int y0, int h)           /* h lines from y0 */
 {
     int e = drn_energy(), look = dru.v[DV_LOOK] % DRN_NLOOK, t = (int)(dru.vt >> 6 & 0xFFFFFu), kick = dru.kick, up;
     uint8_t was = flo.backdrop;
+    if (cf_bare) {
+        fb_rect(0, y0, FB_W, h, FL_BG);
+        return;
+    }
     if (look == DL_AUTO)                         /* (another every so often, sooner with SPEED) */
         look = (int)(dru.vt / 1400000u % DL_AUTO);
     if (look != dru.look) {
