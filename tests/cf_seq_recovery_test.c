@@ -270,6 +270,7 @@ static void seq_sanitize_fuzz(void)
     uint32_t seed = 0x51a7c0deu;
     for (unsigned trial = 0; trial < 300; trial++) {
         for (unsigned i = 0; i < SQ_DISK; i++) ((uint8_t *)&sq_st)[i] = (uint8_t)seq_random(&seed);
+        for (unsigned p = trial % 3u; p < SQ_NSEQ; p += 3u) sq_st.pat[p].steps[SQ_DRUMS][SQ_BARS - 1u] = SQ_LOOPY;   /* (a third of them loops) */
         sq_sanitize();
         CHECK(sq_st.song.n <= SQ_SONG && !(sq_st.song.mute & ~(SQ_MUTE_OWN | 15u)), "fuzz song bounds");
         for (unsigned i = 0; i < SQ_SONG; i++) CHECK(sq_st.song.pat[i] < SQ_NSEQ, "fuzz song pattern index");
@@ -279,7 +280,7 @@ static void seq_sanitize_fuzz(void)
             if (!v->bars) continue;
             CHECK(v->kit < SQ_NKIT && v->follow <= 1 && v->tonic < 12 && v->scale < CF_NSCALES,
                   "fuzz pattern key and kit");
-            CHECK(v->swing <= 100 && !(v->arp & ~0x55u) && !(v->mute & ~15u), "fuzz pattern levels and flags");
+            CHECK(v->swing <= 100 && !(v->arp & ~(sq_loopy(v) ? 0x57u : 0x55u)) && !(v->mute & ~15u), "fuzz pattern levels and flags");
             for (unsigned l = 0; l < SQ_NLANE; l++)
                 CHECK(v->dkit[l] < SQ_NKIT && v->dlev[l] <= 100, "fuzz drum kit and level");
             for (unsigned t = 0; t < SQ_NTRK; t++) {
@@ -288,6 +289,8 @@ static void seq_sanitize_fuzz(void)
                 for (unsigned b = 0; b < SQ_BARS; b++) {
                     unsigned valid = 0;
                     for (unsigned k = 0; k < (unsigned)SQ_NKS; k++) valid |= v->steps[t][b] == SQ_KS[k];
+                    if (sq_loopy(v) && t == SQ_DRUMS)   /* (a loop's sign, and its tracks' volumes) */
+                        valid = b >= SQ_NTRK || v->steps[t][b] <= 127u;
                     CHECK(valid, "fuzz grid is a supported steps value");
                 }
             }
@@ -323,47 +326,52 @@ static void seq_sanitize_fuzz(void)
     printf("SEQUENCE FUZZ seed=51a7c0de stores=300 metres=2..7 player_ticks=PASS\n");
 }
 
-/* LOOP's own loop, in the object after them: a cut leaves the old one or the new one, and the patterns as they are */
+/* custom10's own loop moves into a letter at power-on: a cut anywhere leaves it where it was or in its letter, never
+ * nowhere, and the patterns as they are; the next power-on ends what the cut one began */
 static void seq_loop_cuts(unsigned chip)
 {
     static uint8_t baseline[sizeof emu_flash];
     static sq_store_t before;
-    static sq_pat_t after;
-    unsigned ops, kept = 0;
+    static sq_pat_t loop;
+    unsigned ops, cut, waits = 0, moved = 0;
     seq_reboot(chip); seq_fixture(3);
-    sq_new(&sq_st.pat[SQ_FREE]); sq_st.pat[SQ_FREE].hit[1][2] = 0x55;
-    sq_dirty = 1; sq_save_write();
-    CHECK(!sq_dirty, "the loop saved");
-    before = sq_st; memcpy(baseline, emu_flash, sizeof baseline);
+    before = sq_st;
+    sq_fresh(&loop, 4);
+    loop.hit[1][2] = 0x55;
+    CHECK(st_save(OBJ_CFFREE, &loop, sizeof loop) == 0, "custom10's loop kept");
+    memcpy(baseline, emu_flash, sizeof baseline);
     seq_reboot(chip);
-    CHECK(!sq_dirty && !memcmp(&sq_st, &before, sizeof before), "power on: the loop and the patterns");
-    after = before.pat[SQ_FREE]; after.hit[2][3] = 0x1111; after.bars = 7;
-    sq_st.pat[SQ_FREE] = after; sq_dirty = 1;
-    seq_background(0, 0);
+    cfps_saved = 0;
+    sim_nor_only = 1;
     ops = fnor.programs + fnor.erases;
-    seq_reboot(chip);
-    CHECK(ops && !memcmp(&sq_st.pat[SQ_FREE], &after, sizeof after) && !memcmp(&sq_st, &before, SQ_DISK), "the loop written, and nothing else");
-    for (unsigned cut = 1; cut <= ops; cut++) {
+    sq_from_free();
+    ops = fnor.programs + fnor.erases - ops;
+    CHECK(ops && sq_lp(3) && sq_st.pat[3].hit[1][2] == 0x55, "it moves into D");
+    seq_reboot(chip); sq_from_free();
+    CHECK(sq_st.pat[3].hit[1][2] == 0x55 && sq_empty(&sq_st.pat[4]) && !memcmp(sq_st.pat, before.pat, 3u * sizeof(sq_pat_t)), "once");
+    for (cut = 1; cut <= ops; cut++) {
+        static unsigned again;
         memcpy(emu_flash, baseline, sizeof baseline); seq_reboot(chip);
-        sq_st.pat[SQ_FREE] = after; sq_dirty = 1;
+        sim_nor_only = 1;
+        cfps_saved = 0;                          /* (the sounds' record is written each time) */
+        fnor.cut_op = cut;
         int jump = setjmp(fnor_jump);
-        if (!jump) { seq_background(cut, 0); CHECK(0, "every requested operation is interrupted"); }
+        if (!jump) { sq_from_free(); CHECK(0, "every requested operation is interrupted"); }
         else CHECK(jump == 2, "power cut, not driver panic");
+        fnor.cut_op = 0;
         seq_reboot(chip);
-        CHECK(!memcmp(&sq_st, &before, SQ_DISK), "a cut in the loop's save: the patterns untouched");
-        int old = !memcmp(&sq_st.pat[SQ_FREE], &before.pat[SQ_FREE], sizeof after);
-        CHECK(old || !memcmp(&sq_st.pat[SQ_FREE], &after, sizeof after), "the loop is exactly old or new");
-        kept += (unsigned)old;
+        CHECK(!memcmp(sq_st.pat, before.pat, 3u * sizeof(sq_pat_t)), "a cut in its move: the patterns untouched");
+        again = sq_empty(&sq_st.pat[3]);
+        waits += again; moved += !again;
+        sq_from_free();
+        for (again = 3; again < SQ_NPAT && sq_st.pat[again].hit[1][2] != 0x55; again++)
+            ;
+        CHECK(again < SQ_NPAT, "the next power-on has the loop");
+        CHECK(!memcmp(sq_st.pat, before.pat, 3u * sizeof(sq_pat_t)), "and the patterns");
     }
-    CHECK(kept, "an early cut keeps the old one");
-    memcpy(emu_flash, baseline, sizeof baseline);
-    for (unsigned copy = 0; copy < 2; copy++)
-        memset(emu_flash + st_sector(OBJ_CFFREE, copy), 255, ST_SECTOR);
-    seq_reboot(chip);
-    CHECK(sq_empty(&sq_st.pat[SQ_FREE]) && !memcmp(&sq_st, &before, SQ_DISK), "no loop kept (an earlier version's flash): empty, the patterns as they are");
-    printf("LOOP CUT chip=%u flash_ops=%u old=%u new=%u\n", chip, ops, kept, ops - kept);
+    CHECK(waits && moved, "cuts on both sides of the move");
+    printf("LOOP MOVE CUT chip=%u flash_ops=%u waits=%u moved=%u\n", chip, ops, waits, moved);
 }
-
 static void seq_recovery_tests(unsigned chip)
 {
     st_async_drain(); sim_on = 0;

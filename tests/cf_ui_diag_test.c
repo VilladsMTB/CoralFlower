@@ -13,8 +13,8 @@ int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
     web_boot();web_step(1800);
-    tap(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
-    CHECK(cu.scr==SCR_SQ,"real panel enters SEQ");
+    tap(EMU_B_SEQ);
+    CHECK(cu.scr==SCR_SEQ,"real panel enters SEQ");
 #if CF_EVENT_DIAG
     CHECK(cf_ui_diag.input_calls>0&&cf_ui_diag.buttons==1,"real UI hooks count calls and the button");
     unsigned enc=cf_ui_diag.encoders, old=squ.trk;
@@ -47,7 +47,7 @@ int main(int argc, char **argv)
         CHECK(word(1)==0,"emulator marks physical scan counters unavailable");
         CHECK(word(13)==1375&&word(19)==53,"slow phase and wrapped draw survive every read");
         CHECK(word(8)==0xfffffffdu,"signed encoder delta kept on wire");
-        CHECK(word(21)==SCR_SQ&&word(23)==squ.pat&&word(24)==squ.trk,"snapshot identifies actual SEQ screen/pattern/track");
+        CHECK(word(21)==SCR_SEQ&&word(23)==squ.pat&&word(24)==squ.trk,"snapshot identifies actual SEQ screen/pattern/track");
         CHECK(word(31)==(1u<<EMU_B_EDIT)&&word(33)==(1u<<7)&&word(45)==0xfffffffeu,
               "pending button/note/encoder input is observed without consumption");
     }

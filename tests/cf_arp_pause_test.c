@@ -92,9 +92,10 @@ int main(int argc,char **argv) {
     web_enc(EMU_E_PRESETS,preset);pump(300);
     CHECK(cf_snd_pos(0)==base_sound+preset,"requested preset detents selected");
     CHECK(cf_snd[0].engine==(preset?ENGI_VA:ENGI_FM6),"requested FM/VA engine selected");
-    tap(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }tap(EMU_B_EDIT);
+    web_buttons(1u << EMU_B_SEQ); web_step(40); web_buttons(1u << EMU_B_SEQ | 1u << EMU_B_EDIT); web_step(40); web_buttons(0); web_step(40);   /* the track's own page */
     web_keys(1u<<7);pump(40);web_keys(0);pump(100);
     CHECK(sq_st.pat[0].nev==1,"panel creates a stored pattern to guard against free-run");
+    sq_st.pat[0].steps[SQ_DRUMS][SQ_BARS-1]=SQ_KDEF;   /* a pattern of before custom11: the keys stay on the chords */
     { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }tap(EMU_B_GLO);web_enc(EMU_E_SELECT,GLO_MIDI);pump(40);web_enc(EMU_E_K2,1);pump(40);
     CHECK(cs.clock_in==1&&cfp_cfg.clock_in,"GLO MIDI CLOCK In selected by the actual panel controls");
     { if (cu.scr != SCR_HOME) tap(EMU_B_HOME); }tap(EMU_B_ARP);web_enc(EMU_E_K1,1);pump(40);

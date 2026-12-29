@@ -20,7 +20,7 @@ static void clock_at(unsigned ms) {
 }
 static void setup(void) {
     web_boot(); web_step(1800);
-    tap(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); } tap(EMU_B_EDIT);
+    web_buttons(1u << EMU_B_SEQ); web_step(40); web_buttons(1u << EMU_B_SEQ | 1u << EMU_B_EDIT); web_step(40); web_buttons(0); web_step(40);   /* the track's own page */
     web_keys(1u << 7); web_step(20); web_keys(0); web_step(80);
     CHECK(sq_st.pat[0].nev == 1, "panel entered a chord in pattern A");
     cs.clock_in = 1; cf_send_config(); web_step(20);
@@ -39,7 +39,7 @@ static void transport(void) {
     unsigned pos = sqp.t;
     rt(0xfa); rt(0xfb); web_step(2);
     CHECK(sqp.t >= pos, "redundant Start/Continue does not restart");
-    rt(0xfc); web_step(2); pos=sqp.t;
+    rt(0xfc); drain(); pos=sqp.t;
     CHECK(!sqp.on && !sqp.n && !cfm.running, "Stop ends transport and held notes");
     for(unsigned p=1;p<=8;p++) clock_at(web_ms()+21);
     CHECK(sqp.t == pos, "idle clocks preserve stopped position");
@@ -210,6 +210,7 @@ static void recovery(void) {
 }
 static void arpeggio(void) {
     setup();
+    sq_st.pat[0].steps[SQ_DRUMS][SQ_BARS-1]=SQ_KDEF;   /* a pattern of before custom11: the keys stay on the chords */
     sq_st.pat[0].ev[0].len=96;
     sq_st.pat[0].ev[1]=sq_st.pat[0].ev[0]; sq_st.pat[0].ev[1].trk=SQ_LAYER;
     sq_st.pat[0].nev=2; sq_st.pat[0].arp=(1u<<SQ_CHORDS)|(1u<<SQ_LAYER);

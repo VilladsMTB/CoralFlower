@@ -12,7 +12,7 @@ static struct {
     uint8_t *mem;
     uint64_t ticks, remain, resumed, pending_suspend;
     uint32_t pp_us, se_us, suspend_us, min_program, min_erase, byte_us;
-    uint32_t addr, op_addr, op_n, min_run, commands, events, cut_at;
+    uint32_t addr, op_addr, op_n, min_run, commands, events, cut_at, cut_op;
     uint8_t cmd, bytes[256], op_data[256], wel, busy, suspended, op, selected, swap_sus;
     uint32_t chip, steps, suspend_commands, resume_commands;
     uint32_t pos, programs, erases, suspends, resumes, bad_progress, bad_read, stop_count;
@@ -59,6 +59,7 @@ static void fnor_event(void)
 {
     fnor.events++;
     if ((fnor.cut_at && fnor.events == fnor.cut_at) ||
+        (fnor.cut_op && fnor.op && fnor.programs + fnor.erases == fnor.cut_op) ||   /* (in that program or erase) */
         (fnor.cut_in_blocking && fnor.blocking && fnor.busy)) {
         /* A partially programmed/erased destination, not an atomic fake write. */
         if (fnor.op) fnor_apply(fnor.op_n / 2u);

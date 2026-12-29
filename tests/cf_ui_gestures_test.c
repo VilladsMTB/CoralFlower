@@ -164,7 +164,7 @@ static void check_migration(void)
         CHECK(st_load(sq_chunk_obj(k), (uint8_t *)&disk + k * SQ_CHUNK, sq_chunk_len(k)) == (int)sq_chunk_len(k),
               "saved chunks have new format lengths");
     CHECK(!memcmp(&disk, &sq_st, SQ_DISK), "stored new-format bytes and checksum equal edited RAM");
-    CHECK(sq_empty(&sq_st.pat[SQ_FREE]) && !flash_objects[OBJ_CFFREE], "LOOP's own is empty and not written");
+    CHECK(!flash_objects[OBJ_CFFREE], "custom10's own loop: none, nothing written there");
     migration_old.pat[2].hit[0][0] ^= 1u;
     memset(&sq_st, 0xa5, sizeof sq_st); sq_load();
     check_migration_patterns();
@@ -221,18 +221,25 @@ static void undo_or_redo(void)
     web_step(200);
 }
 
-/* the SEQUENCER's Drums, with a ready rhythm in them */
+static void open_track(void)                     /* SEQ held, EDIT: the track's own page */
+{
+    hold_button(EMU_B_SEQ, 1);
+    tap_button(EMU_B_EDIT);
+    hold_button(EMU_B_SEQ, 0);
+    web_step(40);
+}
+
+/* the loop's Drums, with a ready rhythm in them */
 static void open_rhythm_page(void)
 {
     { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     tap_button(EMU_B_SEQ);
-    for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
     turn_knob(EMU_E_ALGO, 3);
     if (sq_empty(sq_cur()))
         sq_fresh_kept(sq_cur());
     lp_beat_put(sq_cur(), dm_nth(cs.beats, 0));
     sq_touch();
-    CHECK(cu.scr == SCR_SQ && squ.trk == SQ_DRUMS && sq_drums(sq_cur()), "a ready rhythm in the pattern's Drums");
+    CHECK(cu.scr == SCR_SEQ && squ.trk == SQ_DRUMS && sq_drums(sq_cur()), "a ready rhythm in the pattern's Drums");
 }
 
 static void copy_to(int steps)                   /* the SEQUENCER: OCT+ held, SELECT turned, let go */
@@ -245,15 +252,12 @@ static void copy_to(int steps)                   /* the SEQUENCER: OCT+ held, SE
 static void check_loop_copy(unsigned target)
 {
     sq_pat_t before[SQ_NPAT], copied;
-    tap_button(EMU_B_SEQ);
-    for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
-    tap_button(EMU_B_EDIT);
+    open_track();
     tap_key(7);                                  /* C4 */
     web_step(800);
     CHECK(sq_st.pat[0].nev == 1, "A contains the chord played in its editor");
     { if (cu.scr != SCR_HOME) tap_button(EMU_B_HOME); }
     tap_button(EMU_B_SEQ);
-    for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
     copy_to(1);
     CHECK(squ.pat == 1 && sq_st.pat[1].nev == 1, "A copied to B, B selected");
     open_rhythm_page();
@@ -288,7 +292,7 @@ static void check_clear_cue(unsigned change)
 {
     sq_pat_t before, cleared;
     open_rhythm_page();
-    tap_button(EMU_B_EDIT);
+    open_track();
     CHECK(cu.scr == SCR_SQED && squ.trk == SQ_DRUMS && squ.lane == 0, "Kick editor opened");
     turn_knob(EMU_E_K3, 1);                        /* two active bars */
     hold_button(EMU_B_OCTUP, 1);
@@ -345,12 +349,11 @@ static void check_ten_patterns(void)
 {
     sq_pat_t saved[2];
     tap_button(EMU_B_SEQ);
-    for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
     turn_knob(EMU_E_SELECT, 8);
-    CHECK(cu.scr == SCR_SQ && squ.pat == 8, "SELECT reaches I");
+    CHECK(cu.scr == SCR_SEQ && squ.pat == 8, "SELECT reaches I");
     for (unsigned p = 8; p < 10; p++) {
         CHECK(squ.pat == p && sq_empty(&sq_st.pat[p]), "new pattern starts empty");
-        tap_button(EMU_B_EDIT);
+        open_track();
         tap_key(7 + (p - 8) * 2);
         turn_knob(EMU_E_K3, -3);
         web_step(800);
@@ -361,7 +364,7 @@ static void check_ten_patterns(void)
     CHECK(squ.pat == 9, "SELECT reaches J after I");
     /* A separate mute action, then undo and redo without changing its notes. */
     web_step(800);
-    turn_knob(EMU_E_K4, 1);
+    tap_button(EMU_B_SEL);
     web_step(800);
     CHECK(sq_st.pat[9].mute & 1u, "J can be muted");
     undo_or_redo();
@@ -422,8 +425,7 @@ static void check_ten_patterns(void)
         CHECK(cf_sn.sq_on && !!cf_sn.sq_song == !!song && cf_sn.sq_pat == (song ? 8 : 9),
               "HOME plays the resumed selection");
         tap_button(EMU_B_SEQ);
-        for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); }
-        CHECK(cu.scr == SCR_SQ && squ.pat == (song ? SQ_SONGPG : 9),
+        CHECK(cu.scr == (song ? SCR_SQ : SCR_SEQ) && squ.pat == (song ? SQ_SONGPG : 9),
               "SEQ opens on the playing pattern or SONG");
         CHECK(song ? sqk.song : sqk.last == 9, "opening the editor preserves the next PLAY");
         tap_button(EMU_B_PLAY);
@@ -435,7 +437,7 @@ static void check_ten_patterns(void)
  * being saved. NOR timing/audio continuity are covered by cf_settings_async_test. */
 static void check_background_gesture(void)
 {
-    tap_button(EMU_B_SEQ); for (int q_ = 0; q_ < 4 && cu.scr != SCR_SQ; q_++) { web_enc(EMU_E_SELECT, 1); web_step(40); } tap_button(EMU_B_EDIT);
+    open_track();
     tap_key(7);
     CHECK(sq_st.pat[0].nev == 1, "first real note gesture creates the baseline pattern");
     st_async_drain(); sq_save_write();
