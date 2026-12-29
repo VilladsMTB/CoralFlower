@@ -33,11 +33,9 @@ enum {
  *   NONE      plain dark
  * Custom Edition's (and the two above painted anew: flora_bd.c):
  *   RAIN      rain over the woods, the clouds low
- *   GLOW      fireflies in a wood
- *   DRIFT     a branch in blossom, its petals on the wind
+ *   GLOW, DRIFT, ROCKETS: gone since custom12, their numbers are SCENE now (cf_state.h cf_bd)
  *   COMET     the Milky Way over the mountains, and a shooting star for every chord
- *   SNOW      snow, and what lies on the hills
- *   ROCKETS   fireworks over a village, and one for every chord */
+ *   SNOW      snow, and what lies on the mountains */
 enum { FL_BD_SCENE = 0, FL_BD_RIPPLES, FL_BD_NONE, FL_BD_RAIN, FL_BD_GLOW, FL_BD_DRIFT, FL_BD_COMET, FL_BD_SNOW,
        FL_BD_ROCKETS, FL_NBD };
 

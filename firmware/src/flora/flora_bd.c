@@ -40,11 +40,10 @@ static const fl_air_t FL_AIR[FL_NBD] = {
     [FL_BD_SCENE] = {230, 2560, 980, -400, 52, 43, 64, 53, 57, 4, 0, 16},
     [FL_BD_RIPPLES] = {260, 2560, 1000, 200, 47, 40, 0, 48, 47, 0, 70, 22},
     [FL_BD_RAIN] = {300, 1650, 700, -200, 56, 34, 50, 53, 57, 4, 30, 18},
-    [FL_BD_GLOW] = {200, 1750, 0, 0, 58, 0, 0, 53, 57, 4, 0, 0},
-    [FL_BD_DRIFT] = {330, 2300, 1020, -330, 52, 40, 62, 53, 57, 4, 120, 0},
+
     [FL_BD_COMET] = {110, 1500, 420, -480, 58, 34, 46, 50, 58, 3, 40, 14},
     [FL_BD_SNOW] = {300, 1750, 380, 0, 56, 40, 0, 52, 57, 4, 90, 16},
-    [FL_BD_ROCKETS] = {110, 1300, 420, -460, 58, 34, 46, 53, 56, 4, 150, 6},
+
 };
 
 /* a gradient through the stops, ordered-dithered: t in Q8 steps (0 = st[0] .. (n - 1) * 256 = st[n - 1]) */
@@ -80,18 +79,6 @@ static void fl_veil(flc_t *c, int x, int y, int32_t more)
         c->px[at]++;
     else
         fl_air(c, x, y, more);
-}
-/* two tones lighter, what of it is sky or hills */
-static void fl_lift(flc_t *c, int x, int y)
-{
-    int i;
-    y += fl_bg.top;
-    if ((unsigned)x < (unsigned)c->w && (unsigned)y < (unsigned)c->h)
-        for (i = 0; i < 9; i++)
-            if (c->px[y * c->w + x] == FL_SKY[i]) {
-                c->px[y * c->w + x] = FL_SKY[i + 2];
-                return;
-            }
 }
 
 static void fl_sky(flc_t *c, const fl_air_t *a)  /* dark overhead, the light low down, full at the horizon */
@@ -347,117 +334,6 @@ static void fl_bd_rain(flora_t *f, flc_t *c, const fl_air_t *a)
     }
 }
 
-/* a wood at night: trunks one behind the other, the mist between them, fireflies */
-static void fl_bd_wood(flora_t *f, flc_t *c, const fl_air_t *a)
-{
-    static const uint8_t NEAR[5][2] = {{6, 6}, {17, 3}, {101, 4}, {113, 7}, {30, 2}};
-    int W = c->w, H = FL_BH, i, dx, dy, x, y, leaves = -fl_bg.high;
-    fl_sky(c, a);
-    fl_ridges(a, W, H, 0);
-    for (i = 0; i < 22; i++) {
-        uint32_t h = fl_hash32((uint32_t)i * 5003u + 17u);
-        int k = i < 11 ? 0 : i < 17 ? 1 : 2, w = k == 2 ? NEAR[i - 17][1] : 1 + k + (int)(h >> 7 & 1u), foot = H - (k == 2 ? 6 : 14 - k * 4);
-        int x0 = k == 2 ? NEAR[i - 17][0] : (int)((uint32_t)i * 11u + (h >> 9) % 7u) % W;
-        if (k == 1 && x0 > 44 && x0 < 76)        /* (a clearing in the middle) */
-            continue;
-        x0 += k == 2 ? fl_aside(-3) : fl_aside(4 - 2 * k);   /* (the near ones: nearer than the plant) */
-        for (y = -fl_bg.top; y < foot && y + fl_bg.top < c->h; y++)
-            for (x = 0; x < w + (y > foot - 3); x++)
-                fl_put(c, x0 + x - w / 2 + ((int)(h >> 14 & 3u) - 1) * y / 32, y,
-                       k == 2 ? FL_BG : fl_tone(fl_bg.sky[y + fl_bg.top] - (k ? 620 : 330), x0 + x, y));
-    }
-    for (x = 0; x < W; x++) {                    /* leaves overhead, the ground */
-        int up = 5 + (fl_tri(x * 23) * 3 >> 7) + (int)(fl_hash32((uint32_t)x / 2u) & 3u) + (x < 24 || x > 96) * 3;
-        for (y = leaves; y < leaves + up; y++)
-            fl_put(c, x, y, FL_BG);
-        for (y = fl_bg.ridge[2][x]; y < H; y++)
-            fl_put(c, x, y, FL_BG);
-    }
-    i = (int)(f->t % 37000u) - 30000;            /* (somebody lives here: two eyes, now and then, and they blink) */
-    if (i > 0 && (i < 4100 || i > 4260))
-        fl_put(c, 111 + fl_aside(-3), 31, FL_C(FL_R_GOLD, 2)), fl_put(c, 114 + fl_aside(-3), 31, FL_C(FL_R_GOLD, 2));
-    for (i = 0; i < FL_FALL(14); i++) {          /* every third firefly near, its light wide on the air */
-        uint32_t h = fl_hash32((uint32_t)i * 15485863u + 7u);
-        int32_t an = (int32_t)(f->t / (18u + h % 11u)) + (int32_t)(h & 1023u);
-        int32_t b = fl_fsin((int32_t)(f->t / 5u) + (int32_t)(h >> 7 & 1023u)) + (f->level > 3000 ? 9000 : 0);
-        int near = i % 3 == 0, r = (near ? 3 : 1) + (b > 0) + (b > 8000);
-        x = 6 + (int)((h >> 4) % (uint32_t)(W - 12)) + ((fl_fsin(an) * 7) >> 14);
-        y = (i < 14 ? 20 : 20 - FL_UP) + (int)((h >> 14) % (uint32_t)(H - 26)) + ((fl_fsin(an * 2 + 90) * 4) >> 14);
-        if (b < -6000)                           /* (dark between two glows) */
-            continue;
-        for (dy = -r; dy <= r; dy++)
-            for (dx = -r; dx <= r; dx++) {
-                int q = r * r + 1 - dx * dx - dy * dy;
-                if (q > 0 && fl_bayer[((y + dy) & 3) * 4 + ((x + dx) & 3)] * (r * r + 1) < q * 18)
-                    fl_put(c, x + dx, y + dy, FL_C(FL_R_EMBER, q * 2 > r * r ? 1 : 2));
-            }
-        fl_put(c, x, y, FL_C(FL_R_GOLD, b > 6000 ? 0 : 1));
-        if (near) {
-            fl_put(c, x + 1, y, FL_C(FL_R_GOLD, b > 6000 ? 0 : 2));
-            fl_put(c, x, y + 1, FL_C(FL_R_GOLD, b > 6000 ? 1 : 2));
-        }
-    }
-}
-
-/* a branch in blossom, its petals on the wind */
-static void fl_bd_petals(flora_t *f, flc_t *c, const fl_air_t *a)
-{
-    static const uint8_t RAMP[3] = {FL_R_ROSE, FL_R_PEACH, FL_R_ORCHID};
-    int W = c->w, H = FL_BH, i, x, y;
-    fl_sky(c, a);
-    fl_stars(f, c, 24);
-    fl_clouds(f, c, 3, 22, 20, 4, 380);
-    fl_land(c, a, 0, 0);
-    for (i = 0; i < 46; i++) {                   /* the branch comes in from the right and bends down */
-        int on = 45 - i;
-        x = W - 1 - i * 3 / 4;
-        y = 13 + i * i / 150 + ((fl_fsin(i * 40) * 2) >> 14);
-        fl_put(c, x, y, FL_C(FL_R_COPPER, 2));
-        fl_put(c, x, y + 1, FL_C(FL_R_COPPER, 3));
-        if (on > 24)
-            fl_put(c, x, y + 2, FL_BG);
-        if (i == 16 || i == 29) {                /* .. two twigs on it */
-            int k;
-            for (k = 1; k < 10; k++)
-                fl_put(c, x - k * 2 / 3, y + 1 + k, FL_C(FL_R_COPPER, 3));
-        }
-    }
-    for (i = 0; i < 30; i++) {                   /* its blossoms: five petals round a heart */
-        uint32_t h = fl_hash32((uint32_t)i * 3571u + 3u);
-        int at = 4 + (int)(h % 42u), tw = i % 5 == 4, ramp = RAMP[(h >> 8) % 3u], s = (int)(h >> 12 & 1u);
-        x = W - 1 - at * 3 / 4 + (int)(h >> 14 & 3u) - 1;
-        y = 13 + at * at / 150 + (int)(h >> 17) % 5 - 1;
-        if (tw) {                                /* (on the twigs) */
-            at = i & 1 ? 16 : 29;
-            x = W - 1 - at * 3 / 4 - (int)(h >> 20) % 6;
-            y = 13 + at * at / 150 + 4 + (int)(h >> 23) % 7;
-        }
-        fl_put(c, x - 1, y, FL_C(ramp, s));
-        fl_put(c, x + 1, y, FL_C(ramp, s + 1));
-        fl_put(c, x, y - 1, FL_C(ramp, s));
-        fl_put(c, x, y + 1, FL_C(ramp, s + 1));
-        fl_put(c, x, y, FL_C(FL_R_SAND, 0));
-    }
-    for (i = 0; i < FL_FALL(17); i++) {
-        uint32_t h = fl_hash32((uint32_t)i * 7907u + 29u), per = FL_FALL(6000u + (h >> 5) % 5000u), t = f->t + (h >> 2) % 16384u;
-        uint32_t at = t % per;
-        int ramp = RAMP[i % 3], s = i < 6 ? 1 : 0, turn = (int)((at / 260u + h) & 3u);
-        uint8_t p = FL_C(ramp, s), b = FL_C(ramp, s + 1);
-        x = (int)(fl_hash32(h + t / per * 71u) % (uint32_t)(W + 24)) - 24 + (int)(at * 24u / per) +
-            ((fl_fsin((int32_t)(at / 3u) + (int32_t)(h & 1023u)) * 4) >> 14);
-        y = (int)(at * (uint32_t)(H + 6 + FL_UP) / per) - 4 - FL_UP;
-        fl_put(c, x, y, p);                      /* it turns over as it falls */
-        if (turn == 0)
-            fl_put(c, x + 1, y, p), fl_put(c, x + 2, y, b);
-        else if (turn == 1)
-            fl_put(c, x + 1, y + 1, b), fl_put(c, x + 1, y, p);
-        else if (turn == 2)
-            fl_put(c, x, y + 1, b);
-        else
-            fl_put(c, x - 1, y + 1, b), fl_put(c, x, y + 1, p);
-    }
-}
-
 /* a shooting star, age ms old, its way from its seed: bright at the head, the tail thinning */
 static void fl_star_fall(flc_t *c, uint32_t seed, uint32_t age)
 {
@@ -495,16 +371,62 @@ static void fl_bd_comets(flora_t *f, flc_t *c, const fl_air_t *a)
     fl_land(c, a, 1, 41);
 }
 
+/* alps, range behind range: great and clear at both sides in front, smaller and paler the further off they are, each
+ * going out in the mist that lies before it; the middle is low, the flower stands there */
+static void fl_alps(flc_t *c)
+{
+    static const uint8_t SNOW[3][2] = {{0, 1}, {0, 2}, {1, 3}};   /* in the shade, in the light */
+    static const int16_t ROCK[3][2] = {{700, 860}, {380, 620}, {150, 420}};
+    static const uint8_t P[2][4][3] = {          /* where, its top, how steep */
+        {{37, 27, 16}, {58, 37, 14}, {80, 25, 17}, {99, 33, 15}},
+        {{9, 17, 17}, {31, 40, 14}, {110, 15, 18}, {87, 42, 13}}};
+    static const uint8_t CAP[3] = {3, 7, 15}, BASE[3] = {40, 50, 60};
+    int x, y, j, k;
+    for (j = 0; j < 3; j++) {
+        int base = BASE[j] - fl_aloft(2);
+        for (x = 0; x < c->w; x++) {
+            int u = x - fl_aside(5 - j), top = 99, px = 0, pt = 0, foot = fl_bg.ridge[1][x], z = (fl_tri(u * 19 + j * 60) * 8 + fl_tri(u * 53 + 20) * 6 + fl_tri(u * 87) * 3) >> 7;
+            for (k = 0; k < (j ? 4 : 13); k++) {
+                uint32_t h = fl_hash32((uint32_t)(k * 977 + 77));
+                int p = j ? P[j - 1][k][0] : k * 10 + (int)(h % 6u) - 3, v0 = j ? P[j - 1][k][1] : 28 + (int)((h >> 8) % 6u);
+                int e = u < p ? p - u : u - p, v = v0 + (e * (j ? P[j - 1][k][2] : 15) >> 4) + (j && e > 2 && (e * 7 + k) % 11 < 3);
+                if (v < top)
+                    top = v, px = p, pt = v0;
+            }
+            top -= fl_aloft(2);
+            pt -= fl_aloft(2);
+            for (y = top < 0 ? 0 : top; y < foot; y++) {
+                int down = y - pt, low = y - base + 5 + j * 2;
+                int lit = u > px + ((fl_fsin(down * 62 + px * 40) * (1 + down / 9)) >> 14) - down / 6;
+                int lie = down <= CAP[j] + (z * (1 + j) - (lit ? 0 : 5 * j)) / 2;
+                if (low > 0 && fl_bayer[(y & 3) * 4 + (x & 3)] < low * 2 - 1)
+                    fl_put(c, x, y, fl_tone(1000 + (y - 34) * 34, x, y));
+                else if (lie)                    /* (the near ones: a fold down their snow) */
+                    fl_put(c, x, y, FL_LIE[j == 2 && down > 5 && ((u - px) * (lit ? 3 : -3) - down * 2 + 300) % 17 < 2 ? (lit ? 2 : 0) : SNOW[j][lit]]);
+                else if (j == 2 && ((u - px) * (lit ? 2 : -2) - down * 3 + 600) % 19 < 2 && fl_hash32((uint32_t)(u / 2 + y / 3 * 97)) % 5u < 3u)
+                    fl_put(c, x, y, FL_LIE[lit]);   /* (snow in the gullies) */
+                else
+                    fl_put(c, x, y, fl_tone(ROCK[j][lit] + (y - top) * (j == 2 ? 14 : 26), x, y));
+            }
+        }
+    }
+}
 /* snow in three layers, the near ones bigger and faster, swaying */
 static void fl_bd_snow(flora_t *f, flc_t *c, const fl_air_t *a)
 {
     int W = c->w, H = FL_BH, i, x, y;
     fl_sky(c, a);
-    fl_land(c, a, 0, 99);
+    fl_stars(f, c, 22);
+    if (!fl_bg.top) {
+        fl_ridges(a, W, H, 0);
+        fl_alps(c);
+    }
     for (x = 0; x < W && !fl_bg.top; x++)        /* it lies on everything: the pines, the hills, the ground */
         for (y = 40; y < H; y++) {
             int far = y - fl_bg.ridge[1][x], hill = y - fl_hills(a, x), near = y - fl_bg.ridge[2][x];
-            if (far >= 0 || near >= 0)
+            if (far >= 0 && near < 0 && hill > 5)      /* (the ground: a little uneven) */
+                fl_put(c, x, y, FL_LIE[hill < 9 && (x + y) & 1 ? 0 : 1]);
+            else if (far >= 0 || near >= 0)
                 fl_put(c, x, y, FL_LIE[near >= 0 ? (f->behind ? 0 : near < 1 ? 3 : near < 5 ? 2 : 1) :
                                        hill < 0 ? (far < 1) * 2 : hill < 1 ? 2 : hill < 4]);
         }
@@ -525,76 +447,11 @@ static void fl_bd_snow(flora_t *f, flc_t *c, const fl_air_t *a)
     }
 }
 
-/* one rocket, age ms since it went up: a spark that climbs and slows, a flower of fire, its petals falling and going out
- * one by one. hit: it opens at once (a chord's own) */
-static void fl_rocket(flc_t *c, uint32_t seed, uint32_t age, int hit)
-{
-    static const uint8_t RAMP[4] = {FL_R_GOLD, FL_R_ROSE, FL_R_SEA, FL_R_FIRE};
-    uint32_t h = fl_hash32(seed * 2749u + 5u), up = hit ? 60u : 950u;
-    int x = 13 + (int)(h % (uint32_t)(c->w - 26)), y = 13 + (int)((h >> 8) % 15u) - (int)(h >> 26 & 3u) * fl_bg.high / 4, n = 26 + (int)((h >> 14) & 7u) * 2;
-    int R = 15 + (int)((h >> 18) % 8u), a = RAMP[(h >> 22) & 3u], b = RAMP[(h >> 24) & 3u], j, dx, dy;
-    int32_t p, q, out, fall;
-    if (age < up) {
-        p = 256 - (int32_t)(age * 256u / up);
-        q = y + (((FL_BH - 12 - y) * p >> 8) * p >> 8);
-        for (j = 0; j < 5; j++)
-            fl_put(c, x + (j > 1 && ((age >> 5) + (uint32_t)j) & 1u), q + j, FL_C(FL_R_GOLD, j));
-        return;
-    }
-    age -= up;
-    if (age >= 1900u)
-        return;
-    p = (int32_t)(age * 256u / 1900u);
-    q = 256 - p;
-    out = 256 - ((q * q >> 8) * q >> 8);
-    fall = (p * p >> 8) * 10 >> 8;
-    if (age < 170u)                              /* (the sky lights up behind it) */
-        for (dy = -13; dy <= 13; dy++)
-            for (dx = -13; dx <= 13; dx++)
-                if (fl_bayer[((y + dy) & 3) * 4 + ((x + dx) & 3)] < 13 - (dx * dx + dy * dy) / 13)
-                    fl_lift(c, x + dx, y + dy);
-    for (j = 0; j < n; j++) {
-        uint32_t g = fl_hash32(h + (uint32_t)j * 7u);
-        int in = j & 1;                          /* (a small ring of another colour in the big one) */
-        int32_t ang = j * 1024 / n + (int32_t)(h & 63u), far = (in ? R * 5 / 9 : R) * (208 + (int32_t)(g & 63u)) / 256 * out;
-        int sh = p < 30 ? 0 : p < 120 ? 1 : p < 190 ? 2 : 3;
-        if (p > 130 && (int32_t)(((g >> 8) + age / 80u) & 7u) < (p - 130) / 14)
-            continue;
-        dx = (int)(fl_fcos(ang) * (far >> 4) >> 18);
-        dy = (int)(fl_fsin(ang) * (far >> 4) >> 18);
-        if (p < 170 && !in) {                    /* (what it leaves behind) */
-            fl_put(c, x + dx * 7 / 8, y + dy * 7 / 8 + (int)fall * 3 / 4, FL_C(a, sh < 3 ? sh + 1 : 3));
-            fl_put(c, x + dx * 6 / 8, y + dy * 6 / 8 + (int)fall / 2, FL_C(a, sh < 2 ? sh + 2 : 3));
-        }
-        fl_put(c, x + dx, y + dy + (int)fall, FL_C(in ? b : a, sh));
-    }
-}
-static void fl_bd_rockets(flora_t *f, flc_t *c, const fl_air_t *a)
-{
-    uint32_t i;
-    fl_sky(c, a);
-    fl_stars(f, c, 28);
-    for (i = 0; i < 4u; i++)                     /* one for every chord .. */
-        if (f->ring_t[i])
-            fl_rocket(c, f->ring_t[i], f->t - f->ring_t[i], 1);
-    for (i = 0; i < 2u; i++) {                   /* .. and some of their own */
-        uint32_t per = 4700u + i * 2100u, t = f->t + i * 2300u;
-        fl_rocket(c, t / per + i * 101u, t % per, 0);
-    }
-    fl_land(c, a, 1, 0);
-    for (i = 0; i < 30u && !fl_bg.top; i++) {    /* they watch from the village */
-        uint32_t h = fl_hash32(i * 881u + 3u);
-        int x = 22 + (int)(h % 74u) + fl_aside(2), y = fl_bg.ridge[1][x] + 2 + (int)(h >> 9 & 3u);
-        if (y < fl_bg.ridge[2][x] - 1 && !f->behind)
-            fl_put(c, x, y, FL_C(FL_R_GOLD, 1 + (int)((h >> 14) + (f->t >> 11)) % 5 / 4));
-    }
-}
-
 static void fl_backdrop(flora_t *f, flc_t *c)
 {
     static void (*const BD[FL_NBD])(flora_t *, flc_t *, const fl_air_t *) = {
-        [FL_BD_SCENE] = fl_bd_scene, [FL_BD_RIPPLES] = fl_bd_lake, [FL_BD_RAIN] = fl_bd_rain, [FL_BD_GLOW] = fl_bd_wood,
-        [FL_BD_DRIFT] = fl_bd_petals, [FL_BD_COMET] = fl_bd_comets, [FL_BD_SNOW] = fl_bd_snow, [FL_BD_ROCKETS] = fl_bd_rockets,
+        [FL_BD_SCENE] = fl_bd_scene, [FL_BD_RIPPLES] = fl_bd_lake, [FL_BD_RAIN] = fl_bd_rain, [FL_BD_COMET] = fl_bd_comets,
+        [FL_BD_SNOW] = fl_bd_snow,
     };
     fl_bg.pan = f->pan;
     fl_bg.rise = f->rise;
