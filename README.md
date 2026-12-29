@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="#what-you-can-do-with-it"><b>Features</b></a> ·
-  <a href="#new-in-version-10"><b>New in 10</b></a> ·
+  <a href="#new-in-version-11"><b>New in 11</b></a> ·
   <a href="#what-the-custom-edition-adds"><b>What it adds</b></a> ·
   <a href="#the-whole-guide"><b>Guide</b></a> ·
   <a href="#install"><b>Install</b></a> ·
@@ -23,7 +23,7 @@ scenery.
 <table>
   <tr>
     <td align="center"><img src="docs/images/home.png" width="260" alt="HOME: the chord's name above its flower"><br><b>Chords</b><br>one key, a whole chord</td>
-    <td align="center"><img src="docs/images/loop.png" width="260" alt="LOOP: three layers and the drums going round the flower"><br><b>Looper</b><br>three free layers and drums</td>
+    <td align="center"><img src="docs/images/loop.png" width="260" alt="LOOP: three layers and the drums as four flower beds, one under the other"><br><b>Looper</b><br>three free layers and drums</td>
     <td align="center"><img src="docs/images/drone.png" width="260" alt="The drone: rings that open like a flower round yours, and a garden behind them"><br><b>Drone</b><br>it keeps itself going</td>
   </tr>
   <tr>
@@ -43,30 +43,29 @@ scenery.
 | | |
 | --- | --- |
 | **Play** | Chords in 27 scales, or a plain chromatic keyboard that names the chords you press. Almost 70 sounds from two synth engines, a bass part, an arpeggiator with nine patterns. |
-| **Loop** | Three free layers, each with its own sound and octave, and eleven drums with steps on the keys. Play a layer in reverse, at half speed or doubled. |
+| **Loop** | Ten loops, each with three free layers and eleven drums. Record them, or put the steps in on the keys. Play a layer in reverse, at half speed or doubled. |
 | **Drift** | A drone with eleven scenes, its own drums and an AUTO that turns the knobs for you, or Manual, where you choose the chords. |
 | **Shape** | Bloom, Ember, Echo and Tide on every screen, sixteen live effects, and a chain of six effects behind them. |
-| **Write** | A sequencer with ten patterns, and a song made of them. |
+| **Write** | A song made of your loops, and a page for every track where each step can be set by hand. |
 | **Keep** | Sixteen presets that hold the sounds, key, effects, arpeggiator and drone together. |
 | **Connect** | USB audio, MIDI over USB and Bluetooth, clock in and out. |
 
-## New in version 10
+## New in version 11
 
-- **Volume in one place.** GLO opens on *Mix*: the chords, the bass, the drone and the drums, four flowers as tall as each is
-  loud. ALGORITHM can be the volume on HOME.
-- **You lead the drone.** *Manual* stops everything automatic, and the keys choose the chord. AUTO is calmer, and stays with what
-  sounds good.
-- **Four plain knobs for every sound:** BRIGHT, SOFT, LONG and WIDE.
-- **Every button is its own way back.** SELECT goes through a screen's pages, and shows their names while you turn it.
-- **Quieter screens.** The flower belongs to HOME and the drone, and words go away once they are read.
-- **Softer hearts, steadier dust.** The Heart rhythm no longer ends in a hard stroke, and Ember's dusty side keeps its level over
-  a drone.
-
+- **The looper and the sequencer are one screen.** Four flower beds under each other, three layers and the drums, and what you
+  play grows in them. Ten loops, A to J, and the song after them. The patterns you have stay as they are.
+- **Record the way you like:** after a count-in, from your first note, or quite freely: play without a click, press REC on the
+  "1", and the loop finds its own tempo and length.
+- **Steps on the keys, for every layer.** Hold SEQ, and the lower keys are the steps.
+- **Rub out while it plays.** Hold EDIT and a key, and that note or drum is gone.
+- **A quick mix.** Hold GLO, and the four knobs are the volumes of the four beds.
+- **On to the next layer in the middle of a take:** turn ALGORITHM.
+- **The battery in colours,** and a faint one on the full-screen pictures too.
 ## What the Custom Edition adds
 
 | | CoralFlower 8.1 | Custom Edition |
 | --- | --- | --- |
-| **Looping** | REC writes into a pattern | a looper of its own, apart from the sequencer |
+| **Looping** | REC writes into a pattern | looper and sequencer on one screen: three free layers and drums, steps on the keys |
 | **Drone** | | eleven scenes, seven looks, drums, AUTO and Manual |
 | **Effects** | a chain of six | the chain, four living knobs and sixteen live effects |
 | **Presets** | sounds | sounds, and sixteen presets of everything at once |
@@ -97,7 +96,7 @@ Open the part you need.
   metronome or to an external MIDI clock.
 - **A sequencer** with ten patterns of chords, bass, drums and one more sound (the layer), and a song made of them.
   REC on the main screen records what you play into a new pattern, after a one-bar count-in.
-  In SEQUENCER (SEQ, SELECT to the right), turn SELECT to pick a pattern or open SONG. Turn ALGORITHM to select a track or a block in the song.
+  On SEQ, turn SELECT to pick one or open SONG. Turn ALGORITHM to select a track or a block in the song.
 - **Six effects** in an order you choose: filter, drive, chorus, phaser, delay and reverb.
 - **Almost 70 sounds** from two synth engines, virtual analogue and FM: pads, keys, strings and basses. Many pads
   change slowly on their own. Chords and basses have separate lists. Every sound has an editor, and you can save your
@@ -195,13 +194,16 @@ screen shows their names over the keys.
 <details>
 <summary><b>The looper</b></summary>
 
-SEQ opens the looper: a ring with your flower in the middle, the notes around it where they sound. It is one loop of three
-free layers and the drums, for playing something now; the sequencer, SELECT to the right, is for writing patterns and songs,
-and the two have nothing to do with each other. ALGORITHM picks the layer. SEQ opens the one you had last.
+SEQ opens the loops: four flower beds, three free layers and the drums, with what you played growing where it sounds. SELECT goes
+through ten loops, A to J, and after them the song; an empty letter is a new loop. ALGORITHM picks the layer.
 
-- **REC** records the layer after a bar's count-in; press it again and the take ends, and plays. Hold it to undo. The first
-  layer decides how long the loop is. REC on HOME takes into the next empty layer.
-- **Any layer is anything:** each has its own sound (PRESETS) and its own volume, and holds chords, single notes or a melody. Go
+- **REC** records the layer; press it again and the take ends, and plays. Hold it to undo. Turn ALGORITHM during a take and it
+  goes on in the next layer. REC on HOME takes into the next empty layer.
+- **Three ways to begin,** on KNOB4 of an empty loop: *Count in* (a bar), *1st note* (it starts when you do) and *Free*: play
+  without a click, press REC on the "1", and the loop finds its tempo and is 1, 2, 4 or 8 bars long.
+- **Steps on the keys:** hold SEQ, and the lower keys are the layer's steps. Hold SEQ and press EDIT for the track's own page.
+- **Rub out while it plays:** hold EDIT and a key, and that note or drum goes.
+- **Quick mix:** hold GLO, and the four knobs are the four volumes.- **Any layer is anything:** each has its own sound (PRESETS) and its own volume, and holds chords, single notes or a melody. Go
   down with OCT- and it is your bass.
 - **OCTAVE** moves what a layer holds up or down. **PLAYS** (or LFO) plays it as you played it, in reverse, at half speed or
   doubled, against the others, and all the way round it is as it was.
@@ -214,16 +216,9 @@ and the two have nothing to do with each other. ALGORITHM picks the layer. SEQ o
 - **SEL** mutes the layer, held it clears it; held with a pad it clears that drum alone. ARP gives it its arpeggiator. EDIT
   opens its sound, and EDIT again goes back.
 - **The Click** is a metronome: its sound, tempo and time signature on the knobs, and EDIT taps the tempo.
-- The loop is kept over a power-off. What you recorded before this version is in the sequencer, where it always was too.
-
-</details>
-
-<details>
-<summary><b>The sequencer</b></summary>
-
-- ENV tidies there too, ARP gives a track its arpeggiator, and **LFO makes a variation** in a free pattern: the same with a
-  twist.
-- The five ready patterns of the version before this can no longer be laid over A to E. What is there stays.
+- **LFO held makes a variation** in a free letter: the same with a twist.
+- The loops are kept over a power-off. The patterns you had before this version keep their letters, and the looper's own loop has
+  moved into a free one. A letter with something in it is never emptied by itself.
 
 </details>
 
@@ -297,7 +292,7 @@ sound of its own. The tempo and the loop stay out of it: over a loop that plays,
 <details>
 <summary><b>Under the hood</b></summary>
 
-- The screens cost less to draw (the looper less than half of what it was), and less of them is sent to the panel, so
+- The screens cost less to draw (LOOP less than half of what it was), and less of them is sent to the panel, so
   everything moves more smoothly.
 - **The USB choice is remembered** (GLO > USB). It starts in Computer instead of Auto.
 - Put right: a note held while EDIT opened no longer hangs; a pattern's chords stay the same when the keys are in Keys;
@@ -312,12 +307,12 @@ sound of its own. The tempo and the loop stay out of it: over a loop that plays,
 
 ## Install
 
-This is a home-made edition: the versions before this one have been played on a single FM-1, and version 10 is new. Installing
+This is a home-made edition: the versions before this one have been played on a single FM-1, and version 11 is new. Installing
 firmware is at your own risk. **Save your sounds and patterns first.**
 
 1. Open the newest green run of the
    [custom workflow](https://github.com/VilladsMTB/CoralFlower/actions/workflows/custom.yml), and download the artifact named
-   `coralflower-8.1-custom10` (GitHub asks you to be signed in). The `.fwsc` file inside the zip is the firmware.
+   `coralflower-8.1-custom11` (GitHub asks you to be signed in). The `.fwsc` file inside the zip is the firmware.
 2. Connect the FM-1 straight to the computer with a cable that carries data, not through a hub. If it runs an earlier Custom
    Edition, set its USB to *Computer* first, so that the connection stays up.
 3. Open [CoralFlower's install page](https://ficusficusov.github.io/CoralFlower/) in **Chrome or Edge**, open *Another
