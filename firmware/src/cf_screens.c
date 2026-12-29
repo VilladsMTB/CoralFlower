@@ -265,8 +265,6 @@ static void draw_home(void)
         b[6] = 0;
         fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, b, 1), Y_VIEW + 18, b, C_ACC(1), FL_BG, 1);
     }
-    if (dru.on && !dru.show)
-        drn_on_home();
     if (cf_sn.running) {                       /* the beat */
         int i;
         for (i = 0; i < cs.beats; i++) {
@@ -424,9 +422,9 @@ static void draw_pop_sound(uint32_t part)
     draw_panel(x, y, w, h);
     fb_text(&CF_FONT_UI, x + 8, y + 5, part == 2u ? "LAYER SOUND" : part ? "BASS SOUND" : "CHORD SOUND", C_ACC(0), 1);
     if (sqp.on && cfk_own[part]) {               /* (the loop's own, that plays: this one turns) */
-        char l[8] = "SEQ A";
-        l[4] = (char)('A' + cfk_own[part] - 1u);
-        fb_text(&CF_FONT_UI, x + 92, y + 5, cfk_own[part] == SQ_FREE + 1u ? "LOOP" : l, FL_INK2, 1);
+        char l[8] = "LOOP A";
+        l[5] = (char)('A' + cfk_own[part] - 1u);
+        fb_text(&CF_FONT_UI, x + 92, y + 5, l, FL_INK2, 1);
     }
     snd_num(pos, a);
     snd_num(n ? n - 1u : 0u, b);
@@ -561,6 +559,7 @@ static void cf_ui_draw(void)
                 draw_knobs();
             }
             drn_picture(y0, h);
+            draw_battery(216, Y_TOP + 3, 1);
             cf_ui_pump();
             draw_four();
             draw_popup();                        /* (a knob turned: its value at once, while the keys come back) */
@@ -584,11 +583,13 @@ static void cf_ui_draw(void)
                 fb_text(&CF_FONT_UI, x + 3, Y_TOP + 1, "ARP", FL_BG, 1);
                 x -= 4;
             }
-            if (dru.on) {                        /* .. the drone rings on: its chip */
-                int w = fb_text_w(&CF_FONT_UI, "DRONE", 1) + 6;
+            if (dru.on) {                        /* .. the drone rings on: its chip says the chord it holds */
+                char nm[20], b[20];
+                const char *t = drn_chip(nm, b);
+                int w = fb_text_w(&CF_FONT_UI, t, 1) + 6;
                 x -= w;
                 fb_rbox(x, Y_TOP + 2, w, 11, 2, C_ACC(1));
-                fb_text(&CF_FONT_UI, x + 3, Y_TOP + 1, "DRONE", FL_BG, 1);
+                fb_text(&CF_FONT_UI, x + 3, Y_TOP + 1, t, FL_BG, 1);
                 x -= 4;
             }
             {                                    /* the plaque: what plays (a loop, the song, a take: its count-in,
@@ -602,9 +603,7 @@ static void cf_ui_draw(void)
             draw_top_sound(sq_free() ? sq_live_part() : CF_PART_CHORD, x);   /* (after the chips: the name fits before them) */
         }
     } else {
-        draw_topbar(cu.scr == SCR_SQED ? (squ.trk == SQ_DRUMS ? "DRUMS" : squ.trk == SQ_BASS ? "BASS" :
-                                          squ.trk == SQ_LAYER ? "LAYER" : "CHORDS") :
-                    scr_name());
+        draw_topbar(cu.scr == SCR_SQED ? sq_trk_name(squ.trk) : scr_name());
         if (cu.scr == SCR_DRONE && !tabs_up())   /* (its picture is all there is: its page is named up here) */
             fb_text(&CF_FONT_UI, 11 + fb_text_w(&CF_FONT_UI, SCR_NAME[SCR_DRONE], 1), Y_TOP + 1, DRN_PAGE[dru.page], FL_INK, 1);
         if (cu.scr == SCR_EDIT && !tabs_up())    /* the sound edited, after SOUND */
@@ -639,8 +638,7 @@ static void cf_ui_draw(void)
     draw_popup();
     fb_unclip();
     if (cu.scr == SCR_SQED) {                    /* the open track and its sound (PRESETS turns it) */
-        const char *tn = squ.trk == SQ_DRUMS ? "DRUMS" : squ.trk == SQ_BASS ? "BASS" : squ.trk == SQ_LAYER ? "LAYER" :
-                         "CHORDS";
+        const char *tn = sq_trk_name(squ.trk);
         const char *sn = squ.trk == SQ_DRUMS ? sq_kit_name(sq_cur()) : cf_snd[squ.trk == SQ_LAYER ? CF_PART_LAYER :
                          squ.trk == SQ_BASS ? CF_PART_BASS : CF_PART_CHORD].name;
         int x = 4 + fb_text_w(&CF_FONT_UI, tn, 1) + 7;

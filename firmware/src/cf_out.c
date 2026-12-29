@@ -771,6 +771,8 @@ static void cf_apply(const cf_ev_in_t *e)
             sqp_rec_down(e->b);
         else if (e->a == 9)
             sqp_roll_set(e->b, (uint32_t)e->v);
+        else if (e->a == 10)
+            sqp_free_close();
         else
             sqp_stop();
         break;
@@ -909,6 +911,7 @@ typedef struct {
     uint32_t sq_lit_t[SQ_NTRK];  /* .. when */
     uint32_t sq_lane_t[SQ_NLANE];   /* .. each drum's last hit */
     uint8_t sq_rec, sq_next;     /* .. a take's track (0xFF none); the pattern coming in next (0xFF none) */
+    uint8_t sq_hold;             /* .. it waits for its first note (sqp.hold) */
     uint32_t sq_cin;             /* .. count-in ticks left */
     uint8_t sq_ckey, sq_lkey;    /* .. the chord, the layer sounding: its root key (0xFF), its buttons */
     uint16_t sq_cbtns, sq_lbtns;
@@ -950,6 +953,7 @@ static void cf_snapshot(void)
     cf_sn.sq_on = sqp.on;
     cf_sn.sq_rec = sqp.arm ? (uint8_t)(sqp.arm - 1u) : sqp.rec;   /* (waiting for the bar line: a count-in as any) */
     cf_sn.sq_next = sqp.next;
+    cf_sn.sq_hold = sqp.hold;
     cf_sn.sq_cin = sqp.arm ? sqp_bar_ticks() - sqp.t : sqp.cin;
     cf_sn.sq_song = sqp.song;
     cf_sn.sq_pat = sqp.pat;

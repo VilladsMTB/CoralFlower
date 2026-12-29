@@ -296,13 +296,13 @@ static int crb_size_ok(uint32_t id, uint32_t len)   /* a begin's size for this i
     if (id >= CFB_EDIT && id < CFB_EDIT + 3u)
         return !len || len == sizeof(cfk_rec_t);
     if (id == CFB_PSND)
-        return !len || len == sizeof(cfps_rec_t) || len == CFPS_SIZE(SQ_NSEQ) || len == CFPS_OLD_SIZE;
+        return !len || len == sizeof(cfps_rec_t) || len == CFPS_MAX_SIZE || len == CFPS_OLD_SIZE;
     if (id >= CFB_TWK && id < CFB_TWK + CFK_NSLOT)
         return !len || len == sizeof(cfk_rec_t);
     if (id >= CFB_PRE && id < CFB_PRE + 8u)
         return !len || len == sizeof(pre_pair_t);
     if (id == CFB_SEQ6 || id == CFB_FREE)
-        return !len || len == sq_chunk_len(id == CFB_FREE ? SQ_NCHUNK : 6u);
+        return !len || len == (id == CFB_FREE ? sizeof(sq_pat_t) : sq_chunk_len(6u));
     if (id >= CFB_SEQ && id < CFB_SEQ + 6u) {
         uint32_t k = id - CFB_SEQ;
         uint32_t old6 = __builtin_offsetof(sq_store_t, pat) + SQ_OLD_NPAT * sizeof(sq_pat_t);
@@ -353,7 +353,7 @@ static uint32_t crb_commit(void)
     }
     if (id >= CFB_TWK && id < CFB_TWK + CFK_NSLOT) {   /* a tweaked pattern sound: read in at the restart */
         const cfk_rec_t *r = (const cfk_rec_t *)raw;
-        if (len && !(cfk_valid(r, r->part) && r->part < 3u && (!r->edited || (r->pat1 && r->pat1 <= SQ_NPAT))))
+        if (len && !(cfk_valid(r, r->part) && r->part < 3u && (!r->edited || (r->pat1 && r->pat1 <= CFPS_MAX_NPAT))))
             return 2;
         if (st_save(crb_obj(id), raw, len))
             return 4;

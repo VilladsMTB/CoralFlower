@@ -47,25 +47,29 @@ static uint8_t cap_ink(void)                     /* its ink now, 0: said */
 }
 
 /* ---------------------------------------------------------------- top bar --- */
-static uint32_t cf_batt(void)                    /* 4 charging (USB), else 0..3 (main.c batt_raw) */
+static uint32_t cf_batt(void)                    /* 0..3 (main.c batt_raw; not read yet: 0) */
 {
-    if (!song.batt_raw)
-        return 4u;
     return song.batt_raw >= 591 ? 3u : song.batt_raw >= 561 ? 2u : song.batt_raw >= 531 ? 1u : 0u;
 }
 
-/* 18 x 10 and a 2 x 4 cap: three 4 x 6 cells with a 1 px gap all round (symmetric on both sides) */
-static void draw_battery(int x, int y)
+/* 18 x 10 and a 2 x 4 cap: three 4 x 6 cells with a 1 px gap all round (symmetric on both sides). Three are green, two
+ * orange, one is red; as good as empty it blinks, purple. Charging: what is missing fills one by one.
+ * pale: over a picture that has the whole screen, all in one faint ink, a clearer one when it is low */
+static void draw_battery(int x, int y, int pale)
 {
-    uint32_t b = cf_batt(), i, n;
-    uint8_t c = b == 0u ? C_WARN(1) : b == 4u ? FL_C(FL_R_LIME, 1) : FL_INK2;
+    static const uint8_t INK[4] = {C_LOW, C_WARN(2), C_WARN(1), C_SWATCH(CF_COL_LIME)};
+    uint32_t b = cf_batt(), i, n = b, usb_on = !song.batt_raw || (usb.config && !usb.suspended);
+    uint8_t c = b ? FL_INK2 : INK[0];
+    if (pale)
+        c = (uint8_t)((b > 1u || usb_on ? cf_dark > 128u ? FL_BG3 : FL_INK3 : FL_INK2) | FB_LIT);   /* (fainter still at night) */
     fb_rframe(x, y, 18, 10, c);
     fb_rect(x + 18, y + 3, 2, 4, c);
-    n = b == 4u ? (cu.now / 450u) % 4u : b;      /* charging: the cells fill one by one */
-    if (b == 0u)
-        n = (cu.now / 500u) & 1u;                /* empty: one cell blinks */
+    if (usb_on && b < 3u)
+        b = n = b + (cu.now / 450u) % (4u - b);
+    else if (!b)
+        n = (cu.now / 500u) & 1u;
     for (i = 0; i < n; i++)
-        fb_rect(x + 2 + (int)i * 5, y + 2, 4, 6, c);
+        fb_rect(x + 2 + (int)i * 5, y + 2, 4, 6, pale ? c : INK[b]);
 }
 
 /* a padlock, 8 x 10, as tall as the battery: the chord buttons latch. After the layout's name in the top bar */
@@ -95,7 +99,7 @@ static void draw_topbar(const char *left)
 {
     int at, n = ui_pages(&at), x = 4, i, a = 0, b = n, w = 0;
     fb_rect(0, Y_TOP, FB_W, 16, FL_BG);
-    draw_battery(216, Y_TOP + 3);
+    draw_battery(216, Y_TOP + 3, 0);
     fb_hline(0, Y_TOP + 15, FB_W, FL_BG1);
     if (!tabs_up()) {
         fb_text(&CF_FONT_UI, x, Y_TOP + 1, left, n > 1 ? FL_INK3 : FL_INK, 1);

@@ -5,7 +5,7 @@
  * Nothing touched and nothing heard for NIGHT's minutes (or only the drone, in its Sleep): the screen goes dark, and then
  * there is only the garden, with fireflies that light what they fly past. The first touch brings everything back, and does what it always does.
  * Some things have to be found (the README says where, at its very end): they are on the page once they are. */
-enum { CG_SNOW = 1, CG_ROCKETS = 2, CG_FROG = 4, CG_GOLD = 8, CG_FROG_OUT = 16, CG_GOLDEN = 32, CG_STILL = 64 };   /* cx.garden */
+enum { CG_SNOW = 1, CG_ROCKETS = 2, CG_FROG = 4, CG_GOLD = 8, CG_FROG_OUT = 16, CG_GOLDEN = 32, CG_STILL = 64 };   /* cx.garden; 128: cf_sequi.c SQ_CG_FREE */
 static const uint8_t NGT_MIN[5] = {3, 0, 1, 10, 30};   /* cx.night: how many minutes; 0 it never gets dark */
 static const uint8_t NGT_ORDER[5] = {1, 2, 0, 3, 4};   /* .. as the knob has them */
 #define NGT_DUSK 7000u                           /* getting dark takes so long, .. */

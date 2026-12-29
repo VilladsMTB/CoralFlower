@@ -1611,14 +1611,16 @@ static int drn_names(char *name, char *notes)    /* 20 each: its notes, low to h
     }
     return 1;
 }
-static void drn_on_home(void)                    /* HOME while it rings: what it plays, a light that breathes before it */
+static const char *drn_chip(char *nm, char *b)   /* HOME's top line while it rings: its chord (a long one without its bass);
+                                                  * notes that are none: its name. 20 each */
 {
-    char nm[20], b[20];
-    int named = drn_names(nm, b), y = Y_VIEW + H_VIEW - 16, r = 2 + brt.lung / 86, x = ngt_frog() ? 42 : 5;   /* (beside the frog) */
-    uint8_t c = FL_C(drn_tint(), 0);
-    drn_label(x + 15, y, named ? nm : b, c, named ? b : 0);
-    fb_rbox(x, y, 15, 14, 2, FL_BG);
-    fb_rbox(x + 7 - r, y + 7 - r, 2 * r, 2 * r, 1, c);
+    uint32_t i;
+    if (!drn_names(nm, b))
+        return "DRONE";
+    for (i = str_len(nm); i && fb_text_w(&CF_FONT_UI, nm, 1) > 56; i--)
+        if (nm[i] == '/')
+            nm[i] = 0;
+    return i ? nm : "DRONE";
 }
 static void drn_corner(int row, const char *t, uint8_t c)   /* a tag at the right, one under the other */
 {

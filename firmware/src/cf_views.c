@@ -707,13 +707,13 @@ static void view_bass(int x0)
     if (!cs.bass_on) {
         const sq_pat_t *p = &sq_st.pat[cf_sn.sq_pat % SQ_NPAT];
         fb_text_c(&CF_FONT_UI, xa + w / 2, ym - 16, "the bass is off", FL_INK3, 1);
-        if (cf_sn.sq_on && cf_sn.sq_pat != SQ_FREE && sq_own(p, SQ_BASS) && !((p->mute >> SQ_BASS) & 1u)) {
+        if (cf_sn.sq_on && !sq_loopy(p) && sq_own(p, SQ_BASS) && !((p->mute >> SQ_BASS) & 1u)) {
             char b[32];                        /* a playing pattern's Bass row plays on under Off (its own MUTE stops
                                                 * it): said here, so Off never seems broken (the owner, 0.6-rc2) */
             str_cpy(b, "Pattern ? Bass row plays", sizeof b);
             b[8] = (char)('A' + cf_sn.sq_pat % SQ_NPAT);
             draw_chip_text_c(ym + 3, b, FL_INK2);
-            draw_chip_text_c(ym + 16, "mute: [SEQ] Bass, [KNOB4]", FL_INK2);
+            draw_chip_text_c(ym + 16, "mute: [SEQ] Bass, [SEL]", FL_INK2);
             py += 7;                           /* (the keys a little lower, under the two lines) */
         }
     } else {

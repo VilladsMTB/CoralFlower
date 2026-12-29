@@ -116,7 +116,7 @@ static void cf_list_build(void)
 }
 /* which list a part's sounds are in: the bass has its own, but as a layer of LOOP's it takes any, as the others */
 static uint8_t cfk_own[3];                      /* (cf_settings.c) */
-static uint32_t cf_list_of(uint32_t part) { return part == 1u && cfk_own[1] != SQ_FREE + 1u; }
+static uint32_t cf_list_of(uint32_t part) { return part == 1u && !sq_lp1(cfk_own[1]); }
 static uint32_t cf_snd_count(uint32_t part)
 {
     cf_list_build();

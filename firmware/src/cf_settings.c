@@ -352,8 +352,11 @@ typedef struct {
 } cfps_rec_t;
 #define CFPS_SIZE(n) (12u + (n) * 3u * sizeof(cf_sref_t))   /* (of n patterns) */
 #define CFPS_OLD_SIZE CFPS_SIZE(SQ_OLD_NPAT)
+#define CFPS_MAX_NPAT 11u                         /* (Custom Edition's before custom11: LOOP's own after the ten) */
+#define CFPS_MAX_SIZE CFPS_SIZE(CFPS_MAX_NPAT)
 _Static_assert(sizeof(cfps_rec_t) == CFPS_SIZE(SQ_NPAT), "sound-reference budget");
-_Static_assert(sizeof(cfps_rec_t) <= ST_LMAX(OBJ_CFPSND), "pattern sounds: the record fits one log entry");
+_Static_assert(CFPS_MAX_SIZE <= ST_LMAX(OBJ_CFPSND), "pattern sounds: the record fits one log entry");
+static cf_sref_t cfps_free[3];                    /* .. what that one had, till sq_from_free has moved it */
 static cfps_rec_t cfps;                             /* (RAM: what the patterns have) */
 static uint32_t cfps_saved, cfps_seen, cfps_changed_ms, cfps_retry_ms;
 static uint8_t cfps_tidy;
@@ -424,7 +427,7 @@ static int cfps_valid(const cfps_rec_t *r)
 static int cfps_record_valid(const cfps_rec_t *r, uint32_t len)
 {
     uint32_t check;
-    if (len < CFPS_OLD_SIZE || r->magic != CFPS_MAGIC || r->npat > SQ_NPAT || len != CFPS_SIZE(r->npat) || r->ntrk != 3u)
+    if (len < CFPS_OLD_SIZE || r->magic != CFPS_MAGIC || r->npat > CFPS_MAX_NPAT || len != CFPS_SIZE(r->npat) || r->ntrk != 3u)
         return 0;
     memcpy(&check, (const uint8_t *)r + len - sizeof check, sizeof check);
     return check == cfs_fnv(r, len - sizeof check);
@@ -432,22 +435,24 @@ static int cfps_record_valid(const cfps_rec_t *r, uint32_t len)
 /* power-on, before the sounds load (cf_ui.c cf_ui_init): what the patterns have (none kept: every track HOME's) */
 static void cfps_load(void)
 {
-    cfps_rec_t r;
+    union { cfps_rec_t r; uint8_t b[CFPS_MAX_SIZE]; } u;
     memset(&cfps, 0, sizeof cfps);
     cfps_saved = cfps_seen = cfps_check();
     cfps_tidy = 0;
     if (cr_safe)
         return;
     st_check_blank(OBJ_CFPSND);
-    int len = st_load(OBJ_CFPSND, &r, sizeof r);
-    if (len > 0 && cfps_record_valid(&r, (uint32_t)len)) {
+    int len = st_load(OBJ_CFPSND, &u, sizeof u);
+    if (len > 0 && cfps_record_valid(&u.r, (uint32_t)len)) {
         /* Defaults already cleared what an older record has not; do not copy
          * its checksum into the next pattern's first reference. Save only
          * after a real edit; idle tidy must not roll the old log into the new
          * stride either. */
-        memcpy(cfps.r, r.r, r.npat * sizeof cfps.r[0]);
+        memcpy(cfps.r, u.r.r, u.r.npat < SQ_NPAT ? u.r.npat * sizeof cfps.r[0] : sizeof cfps.r);
+        if (u.r.npat > SQ_NPAT)
+            memcpy(cfps_free, u.b + __builtin_offsetof(cfps_rec_t, r) + sizeof cfps.r, sizeof cfps_free);
         cfps.check = cfps_saved = cfps_seen = cfps_check();
-        cfps_tidy = r.npat != SQ_NPAT;
+        cfps_tidy = u.r.npat != SQ_NPAT;
     }
 }
 static void cfps_poll(uint32_t now, int silent)
@@ -727,7 +732,7 @@ static void cfk_load(void)
         st_check_blank(cfk_obj(st));
         n = st_load(cfk_obj(st), &cfk_rec, sizeof cfk_rec);
         if (n == (int)sizeof cfk_rec && cfk_valid(&cfk_rec, cfk_rec.part) && (st < 3u ? cfk_rec.part == st &&
-            !cfk_rec.pat1 : cfk_rec.pat1 != 0u && cfk_rec.pat1 <= SQ_NPAT && cfk_rec.part < 3u)) {
+            !cfk_rec.pat1 : cfk_rec.pat1 != 0u && cfk_rec.pat1 <= CFPS_MAX_NPAT && cfk_rec.part < 3u)) {
             cfk_head(st, &cfk_rec);
             cfk_st[st].saved = cfk_rec.check;
         } else {
@@ -749,7 +754,9 @@ static int cfk_store_for(uint32_t part)
         uint32_t pp = cfk_st[st].pat1;
         if (!cfk_st[st].edited)
             break;
-        if (pp && pp <= SQ_NPAT && cfps_where(pp - 1u, cfk_st[st].part, &e, &pos)) {
+        if (pp > SQ_NPAT)                         /* (a loop that waits for a free letter: sq_from_free) */
+            continue;
+        if (pp && cfps_where(pp - 1u, cfk_st[st].part, &e, &pos)) {
             cf_snd_meta(e, pos, &m);
             if (cfk_same(st, &m))
                 continue;
@@ -787,9 +794,9 @@ static void cfk_poll(uint32_t now, int silent)
         if (cfk_rec.check != cfk_seen[part]) {
             cfk_seen[part] = cfk_rec.check;
             cfk_changed_ms[part] = now;
-            for (st = 0; !part && !cfk_own[0] && st < 3u; st++)
-                if (cfps.r[SQ_FREE][st].own == 2u)   /* (HOME's, tweaked on: LOOP's layers that have it lent take it anew) */
-                    cfps.r[SQ_FREE][st].own = 0;
+            for (st = 0; !part && !cfk_own[0] && st < 3u * SQ_NPAT; st++)
+                if (cfps.r[st / 3u][st % 3u].own == 2u)   /* (HOME's, tweaked on: the layers that have it lent take it anew) */
+                    cfps.r[st / 3u][st % 3u].own = 0;
         }
         if (!cfk_rec.edited || now - cfk_changed_ms[part] < CF_SET_QUICK_MS)
             continue;

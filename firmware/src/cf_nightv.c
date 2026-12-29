@@ -71,35 +71,43 @@ static void ngt_flies(void)
     }
 }
 /* ------------------------------------------------------------ the frog --- */
-/* 22 x 18 where it sits; it jumps on the beat, looks about, blinks */
+/* a small round one, 13 x 11 cells round x + 11, its feet on y + 18; it jumps on the beat, looks about, lets its lids sink, blinks. A dark
+ * edge all round: it stands out from any land */
 static void draw_frog(int x, int y)
 {
-    static const char *const FROG[13] = {
-        "..aa...aa..", ".aeda.aeda.", ".aeea.aeea.", ".bbbbbbbbb.", "bbbbbbbbbbb", "bbcccccccbb", ".baaaaaaab.", "bbbaaaaabbb",
-        "cbb.bbb.bbc",
-        ".adea.adea.",                           /* it looks to the left, .. */
-        ".bbbb.bbbb.", ".cccc.cccc.",            /* .. shuts its eyes, .. */
-        "b.baaaaab.b",                           /* .. its legs in the air */
+    static const char FROG[16][14] = {
+        "..EE.....EE..", ".EWKE...EWKE.", ".EKKEGGGEKKE.", ".GGGGGGGGGGG.", "GPPGGGGGGGPPG", "GGGDGGGGGDGGG", ".GLLDDDDDLLG.",
+        ".GLLLLLLLLLG.", "GGGLLLLLLLGGG", "GDGGLLLLLGGDG", ".EE.EE.EE.EE.",
+        "EE.........EE",                         /* its legs in the air */
+        ".EKWE...EKWE.",                         /* it looks to the left, .. */
+        ".EGGE...EGGE.",                         /* .. its lids half down, .. */
+        ".EEEE...EEEE.", ".EDDEGGGEDDE.",        /* .. shut */
     };
-    static const sq_ink_t K = {FL_R_LIME, FL_R_SAND};
-    const char *row[9];
-    uint32_t t = cu.now - ngt.hop, h = fl_hash32(cu.now / 2300u + 11u), k;
-    int up = t < 280u ? (int)(t * (280u - t) / 1960u) & ~1 : 0;   /* (10 px) */
-    for (k = 0; k < 9u; k++)
-        row[k] = FROG[k];
-    if (h & 1u)
-        row[1] = FROG[9];
-    if (cu.now % 2300u < 130u && (h & 6u))
-        row[1] = FROG[10], row[2] = FROG[11];
-    if (up > 2)
-        row[7] = FROG[12];
-    sq_sprite_z(x, y - up, row, 11, 9, K, 2);
+    static const uint8_t EYE[5][2] = {{1, 2}, {13, 2}, {12, 12}, {1, 1}, {14, 15}};   /* open, half down, left, right, shut */
+    uint32_t t = cu.now - ngt.hop, h = fl_hash32(cu.now / 2300u + 11u) >> 4 & 7u, b = cu.now % 2300u;
+    uint32_t eye = t < 280u ? 0u : b - 60u < 130u ? 4u : b < 250u || h < 3u ? 1u : h < 5u ? h - 1u : 0u;   /* (a blink begins and ends half down) */
+    int up = t < 280u ? (int)(t * (280u - t) / 1960u) & ~1 : 0, p, i, j;   /* (10 px) */
+    x -= 2;
+    y -= 4 + up;
+    for (p = 0; p < 2; p++)
+        for (j = 0; j < 11; j++) {
+            const char *row = FROG[j - 1u < 2u ? EYE[eye][j - 1] : j == 10 && up > 2 ? 11 : j];
+            for (i = 0; i < 13; i++) {
+                char c = row[i];
+                if (c != '.' && !p)
+                    fb_rect(x + 2 * i - 1, y + 2 * j - 1, 4, 4, FL_BG);
+                else if (c != '.')
+                    fb_rect(x + 2 * i, y + 2 * j, 2, 2, c == 'E' ? FL_C(FL_R_LIME, 0) : c == 'G' ? FL_C(FL_R_LIME, 1) :
+                            c == 'D' ? FL_C(FL_R_LIME, 3) : c == 'P' ? C_SWATCH(2) : c == 'K' ? FL_BG : FL_INK);
+            }
+        }
 }
-static void frog_on(int x, int foot, int down)   /* on its leaf, at the foot of a picture; down: so far under it */
+static void frog_on(int x, int foot, int down)   /* on its leaf, at the foot of a picture; down: so far under it. At night it
+                                                  * sits on the island */
 {
     int i, j;
     fb_clip(0, 0, FB_W, foot);
-    for (j = 0; j < 5; j++)
+    for (j = 0; j < 5 && !ngt_dark(); j++)
         for (i = -8 + (j == 0) * 2 + (j == 4); i < 8 - (j == 0) * 2 - (j == 4); i++)
             fb_rect(x + 11 + 2 * i, foot - 10 + 2 * j + down, 2, 2, FL_C(FL_R_JADE, j == 0 ? 1 : j < 3 && i != 4 - 2 * j ? 2 : 3));
     draw_frog(x, foot - 23 + down);
@@ -305,10 +313,11 @@ static int ngt_draw(void)                        /* 1: this is all there is on t
         draw_plant(NGT_Y);
         ngt_island(NGT_Y);
         if (ngt_frog())
-            frog_on(76, NGT_Y + 2 * FLH + 2, 0);
+            frog_on(77, NGT_Y + 2 * FLH + 6, 0);
         ngt_flies();
     } else
         return 0;
+    draw_battery(216, Y_TOP + 3, 1);
     cf_present();
     CFU_MARK(CFU_IDLE);
     return 1;

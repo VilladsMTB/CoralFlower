@@ -14,11 +14,8 @@
  * cf_out.c (the audio side plays it; the UI edits it between blocks). */
 
 #define SQ_OLD_NPAT 8u                           /* CFQ5/CFQ6 saves before I/J */
-#define SQ_NSEQ 10u                               /* the SEQUENCER's patterns A..J, and the song's */
-#define SQ_FREE SQ_NSEQ                           /* Custom Edition: LOOP's own, after them (cf_loopui.c): three layers that
-                                                  * are all alike, whatever the keys play, and the drums; no bass of its own,
-                                                  * no key it follows. steps[SQ_DRUMS] holds its layers' volumes */
-#define SQ_NPAT 11u                               /* .. all of them */
+#define SQ_NSEQ 10u                               /* the patterns A..J, and the song's */
+#define SQ_NPAT SQ_NSEQ                           /* (Custom Edition had an eleventh, LOOP's own: cf_sequi.c sq_from_free) */
 #define SQ_BARS 8u                               /* bars a pattern can have */
 #define SQ_MAXST 32u                             /* steps a bar can have */
 #define SQ_NLANE 11u                             /* drum lanes, one an upper key: kick, snare, clap, hat, open hat,
@@ -111,9 +108,8 @@ typedef struct {
     sq_song_t song;
     sq_pat_t pat[SQ_NPAT];
 } sq_store_t;
-/* what the seven objects of the SEQUENCER hold: A..J, as before; LOOP's own has an object to itself */
-#define SQ_DISK ((uint32_t)__builtin_offsetof(sq_store_t, pat[SQ_FREE]))
-_Static_assert(SQ_DISK == 25408u && sizeof(sq_store_t) == SQ_DISK + sizeof(sq_pat_t), "ten patterns' NOR budget, and the loop");
+#define SQ_DISK ((uint32_t)sizeof(sq_store_t))
+_Static_assert(SQ_DISK == 25408u, "ten patterns' NOR budget");
 static sq_store_t sq_st;                         /* (RAM, not the pool: the pool is the engines', 2026-10-18) */
 
 /* the drum kits (KIT, PRESETS on DRUMS): the DRUM engine's eight knobs set together (eng_drum.c: KIT, TUNE, TONE,
@@ -190,6 +186,13 @@ static uint32_t sq_steps(const sq_pat_t *p, uint32_t trk, uint32_t b)
 }
 
 static int sq_empty(const sq_pat_t *p) { return !p->bars; }
+/* Custom Edition: a loop, as every pattern begun since custom11 is: three layers that are all alike, whatever the keys play,
+ * and the drums; no bass of its own, no key it follows. The drums' steps a beat are never read: the last bar's says that it
+ * is one, the first four hold its tracks' volumes. One written before (Chords, Bass, Layer, Drums) stays as it was */
+#define SQ_LOOPY 0xE7u
+static int sq_loopy(const sq_pat_t *p) { return !p->bars || p->steps[SQ_DRUMS][SQ_BARS - 1u] == SQ_LOOPY; }
+static int sq_lp(uint32_t pat) { return pat < SQ_NPAT && sq_loopy(&sq_st.pat[pat]); }
+static int sq_lp1(uint32_t own1) { return own1 && sq_lp(own1 - 1u); }   /* (a sound's owner: cf_settings.c cfk_own) */
 
 /* a pattern written for the first time: 4 bars; chords, bass and layer 2 steps a beat (the owner's default: the
  * metronome's beats x 2); the drums' grid is fixed (sq_dsteps); it follows the key */

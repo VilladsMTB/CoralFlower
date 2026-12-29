@@ -23,7 +23,7 @@ enum {
 enum { GLO_MIX, GLO_LOOK, GLO_PLAY, GLO_ALGO, GLO_MIDI, GLO_CHANNELS, GLO_OTG, GLO_MORE, GLO_NPAGE };
 static const char *const GLO_PAGE[GLO_NPAGE] = {"Mix", "Look", "Play", "Algo", "MIDI", "Channels", "USB", "More"};
 static const char *const SCR_NAME[SCR_N] = {"HOME", "CHORD", "ENVELOPE", "BASS", "SOUND", "GLOBAL", "EFFECTS",
-                                             "ARPEGGIO", "LOOP", "SAVE", "SEQUENCER",
+                                             "ARPEGGIO", "LOOP", "SAVE", "SONG",
                                              "PATTERN", "DRONE"};
 
 /* COLOR (GLO > Display): the one interface colour, a palette ramp, after the M-VAVE synths' panel colours and a few
@@ -168,6 +168,8 @@ typedef struct {
                                   * (cf_sequi.c SQH_*) */
 #define CX_SUS 0x30u             /* SUSTAIN while the keys play chords (in Keys: cs.chord.keys) */
 #define CX_AUTO 0x40u            /* every chord button's inversion Auto, over its own (SEL > INV) */
+#define CX_REC1 0x80u            /* a take from a stop begins with the first note (cf_sequi.c sq_rec_mode; garden's top bit: a
+                                  * loop's first is free, its tempo found after it) */
 #define CF_OWN_DEFAULT {0, 35, 1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0}, 0, 0}
 static cf_own_t cx = CF_OWN_DEFAULT;
 static void cx_hands_put(cf_own_t *o, const int8_t *h)   /* cfx_amt's five */
@@ -279,12 +281,13 @@ static flc_t fl_cv = {fl_px, FLW, FLH};
 #define C_SWATCH(i) ((uint8_t)(68 + (i)))        /* .. each colour's own, for GLO > Display's row */
 #define C_KEYW ((uint8_t)78)                     /* Keys: a white key, tinted by the theme's sky */
 #define C_KEYB ((uint8_t)79)                     /* .. a black one, the same hue, deep */
+#define C_LOW ((uint8_t)103)                     /* the battery's last bar, as good as empty: purple */
 #define C_TILE(t, j) ((uint8_t)(82 + (t) * 3 + (j)))   /* GLO > Display: theme t's sky, flower and leaf (Contrast's are
                                                   * colours there are: cf_views.c view_display) */
 #define C_GOLD(s) ((uint8_t)(104 + (s)))         /* .. eight steps of gold (flora_pal.h FL_R_GOLD, FL_R_EMBER) */
 #define C_FOUR(i, s) ((uint8_t)(112 + (i) * 4 + (s)))  /* .. BLOOM's, EMBER's, TIDE's and ECHO's own, the same in every theme */
 static uint32_t cf_pal[128];
-_Static_assert(C_TILE(CF_TH_CONTRAST, 0) <= C_GOLD(0) && FL_C(FL_R_GOLD, 0) == C_GOLD(0),
+_Static_assert(C_TILE(CF_TH_CONTRAST, 0) <= C_LOW && FL_C(FL_R_GOLD, 0) == C_GOLD(0),
                "the tiles end where the gold begins");
 _Static_assert(sizeof CF_COLORS / sizeof CF_COLORS[0] == 10, "C_SWATCH ends where C_KEYW begins");
 _Static_assert(sizeof cf_pal / sizeof cf_pal[0] <= FB_PAL, "the palette fits the panel's table");
@@ -400,6 +403,7 @@ static void cf_palette_build(void)
     cf_pal[C_KEYB] = cf_mix(hue, 0u, 128u);
     for (i = 0; i < 8u; i++)
         cf_pal[C_GOLD(i)] = GOLD[i];
+    cf_pal[C_LOW] = 0xB45CFFu;
     for (i = 0; i < 16u; i++)
         cf_pal[C_FOUR(0, i)] = FOUR[i];
     if (t == CF_TH_CONTRAST)
