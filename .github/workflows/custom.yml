@@ -17,7 +17,7 @@ defaults:
     shell: bash
 
 env:
-  VERSION: "8.1-custom11"
+  VERSION: "8.1-custom12"
   PYTHON_VERSION: "3.11"
   PILLOW_VERSION: "11.1.0"
   FONTTOOLS_VERSION: "4.66.1"
