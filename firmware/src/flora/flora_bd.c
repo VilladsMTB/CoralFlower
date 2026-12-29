@@ -310,7 +310,7 @@ static void fl_bd_lake(flora_t *f, flc_t *c, const fl_air_t *a)
             steps = r * 7;
             for (x = 0; x < steps; x++) {
                 int32_t an = x * 1024 / steps;
-                int px = f->cx + ((fl_fcos(an) * r) >> 14), py = H - 5 + ((fl_fsin(an) * r) >> 16);
+                int px = f->cx + ((fl_fcos(an) * r) >> 14), py = H - 1 + ((fl_fsin(an) * r) >> 16);   /* (round the stem's foot) */
                 if (py > S + 1 && fl_bayer[(py & 3) * 4 + (px & 3)] < fade)
                     fl_put(c, px, py, FL_SKY[fade > 9 ? 9 : fade > 5 ? 8 : 7]);
             }
