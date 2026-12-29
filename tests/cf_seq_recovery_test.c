@@ -284,7 +284,7 @@ static void seq_sanitize_fuzz(void)
             for (unsigned l = 0; l < SQ_NLANE; l++)
                 CHECK(v->dkit[l] < SQ_NKIT && v->dlev[l] <= 100, "fuzz drum kit and level");
             for (unsigned t = 0; t < SQ_NTRK; t++) {
-                CHECK(v->ts[t] < SQ_BARS && v->tb[t] >= 1 && v->ts[t] + v->tb[t] <= SQ_BARS,
+                CHECK(v->ts[t] < SQ_BARS && (v->tb[t] & ~SQ_HAND) >= 1 && v->ts[t] + (v->tb[t] & ~SQ_HAND) <= SQ_BARS,
                       "fuzz track window");
                 for (unsigned b = 0; b < SQ_BARS; b++) {
                     unsigned valid = 0;

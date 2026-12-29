@@ -175,13 +175,43 @@ static void sustain(void)
     web_step(200);
 }
 
+static void hold_human(int d)                    /* HUMAN: KNOB 4 on the Drums while SEQ is held */
+{
+    web_buttons(1u << EMU_B_SEQ);
+    web_step(400);
+    turn(EMU_E_K4, d);
+    web_buttons(0);
+    web_step(100);
+}
 static void keys_mode(void)
 {
     int k, last = -1;
     CHECK(!cs.chord.keys && cs.chord.algo == CF_ALG_TOP_LOCK, "a new unit plays chords, Top with Lock");
     button(EMU_B_HOME);
-    CHECK(cs.chord.keys && cu.pop == POP_ALGO, "HOME on HOME: Keys, said on the screen");
+    CHECK(cs.chord.keys == 1 && cu.pop == POP_ALGO, "HOME on HOME: Keys, said on the screen");
     shot("20-keys-popup");
+    web_step(2600);
+    shot("20-keys-corner");
+    for (k = 0, last = 0; k < CF_NKEYS; k++)
+        last += cf_key_role_cfg(&cs.chord, k, 0) == CF_ROLE_BUTTON;
+    CHECK(last == 7, "the seven on the left are chord keys");
+    last = -1;
+    web_keys(1u << 14);
+    web_step(100);
+    CHECK(cf_sn.out.single && cf_sn.out.n == 1, "alone: one note");
+    web_keys(1u << 14 | 1u << 3);                /* (m) */
+    web_step(150);
+    CHECK(!cf_sn.out.single && cf_sn.out.n >= 3 && cf_sn.out.type == CF_T_MIN && cf_sn.out.root_pc == 7, "with m held: G minor, whatever the scale");
+    shot("20-keys-corner-chord");
+    web_keys(1u << 14);
+    web_step(150);
+    CHECK(cf_sn.out.single, "m let go: nothing latches");
+    web_keys(0);
+    web_step(200);
+    CHECK(!cf_sn.out.sounding, "and quiet");
+    button(EMU_B_SEL);
+    CHECK(cu.scr == SCR_HOME && cs.chord.keys == (1u | CF_KEYS_BARE) && cu.pop == POP_ALGO, "SEL: the chord keys away");
+    shot("20-keys-bare-popup");
     web_step(1600);
     for (k = 0; k < CF_NKEYS; k++) {
         web_keys(1u << k);
@@ -200,6 +230,15 @@ static void keys_mode(void)
     web_keys(0);
     web_step(200);
     CHECK(!cf_sn.out.sounding, "all let go");
+    button(EMU_B_HOME);
+    CHECK(!cs.chord.keys, "chords");
+    web_step(900);
+    button(EMU_B_HOME);
+    CHECK(cs.chord.keys == (1u | CF_KEYS_BARE), "Keys again: as they were, no chord keys");
+    web_step(900);
+    button(EMU_B_SEL);
+    CHECK(cs.chord.keys == 1, "SEL again: they are back");
+    web_step(900);
     {
         int o = cs.chord.octave, v = cs.vel;
         sustain();
@@ -210,8 +249,13 @@ static void keys_mode(void)
         turn(EMU_E_K3, -1);
         CHECK(cs.chord.octave == o && cs.chord.tonic == 0, "KEY is not touched there");
     }
-    button(EMU_B_SEL);
-    CHECK(cu.scr == SCR_SEL && fnd.on && cs.chord.keys == 1, "SEL in Keys: which chord is it?, no button to edit");
+    held(EMU_B_SEL, 700);
+    CHECK(cu.scr == SCR_SEL && fnd.on && cs.chord.keys == (1u | CF_KEYS_BARE), "SEL held in Keys: which chord is it?, on a whole piano");
+    turn(EMU_E_SELECT, 1);
+    CHECK(cu.scr == SCR_SEL && !fnd.on && cs.chord.keys == 1, "SELECT: the chord keys, each to be edited");
+    press(5, 100);
+    CHECK(cu.sel_btn == 2 && sel_form() == &cs.chord.side[2], "the third one");
+    shot("20-keys-sel");
     button(EMU_B_GLO);
     button(EMU_B_HOME);
     CHECK(cu.scr == SCR_HOME && cs.chord.keys, "HOME from another screen only goes home");
@@ -239,7 +283,7 @@ static void hand(int h, int d)                   /* one of the four turned, FX t
     int k;
     if (h == CFX_H_BREATH) {
         uint8_t *a = &drk.rsv[algo_place()], was = *a;
-        *a = AC_BREATH;
+        *a = ALGO[AC_BREATH].was;
         turn(EMU_E_ALGO, d);
         *a = was;
         return;
@@ -641,7 +685,7 @@ static void drone_pictures(int from, int to)     /* the looks: the keys' picture
         snprintf(name, sizeof name, "90-full-%s", DRN_LOOK[i]);
         shot(name);
         web_step(900);
-        if (i != DL_RINGS && i != DL_GALAXY)
+        if (i != DL_RINGS)
             CHECK(h != lcd_sum(200, 240), "down to its foot");
     }
     turn(EMU_E_SELECT, 1);
@@ -654,8 +698,37 @@ static void drone_pictures(int from, int to)     /* the looks: the keys' picture
     }
     drone_out();
 }
-static void drone_looks_a(void) { drone_pictures(0, 3); }
-static void drone_looks_b(void) { drone_pictures(3, 9); }
+static void drone_looks_a(void) { drone_pictures(0, 2); }
+static void drone_looks_b(void) { drone_pictures(2, 9); }
+static void old_numbers(void)                    /* what custom11 kept: its LOOKs by number, the backdrops that are gone */
+{
+    static const uint8_t WANT[8] = {DL_RINGS, DL_TUNNEL, DL_KALEIDO, DL_RIDGES, DL_RIDGES, DL_RINGS, DL_TUNNEL, DL_AUTO};
+    uint32_t i;
+    dru.used = 1;
+    dru.live = 0;
+    for (i = 0; i < DRN_NLOOK; i++) {
+        dru.v[DV_LOOK] = (uint8_t)i;
+        drn_keep();
+        dru.v[DV_LOOK] = 0;
+        drn_recall();
+        CHECK(dru.v[DV_LOOK] == i, "today's: as it was");
+    }
+    for (i = 0; i < 8; i++) {
+        dru.v[DV_LOOK] = (uint8_t)i;
+        drn_keep();
+        drk.b[14] = 7;
+        drk.b[15] = drn_check(drk.a, drk.b);
+        drn_recall();
+        CHECK(dru.v[DV_LOOK] == WANT[i], "custom11's: the one it was, or one that is there");
+    }
+    for (i = 0; i < DRN_NSCENE; i++)
+        CHECK(DRN_SCENE[i].v[DV_LOOK] < DRN_NLOOK, "every scene has a picture");
+    for (i = 0; i < 256; i++)
+        CHECK(cf_bd(i) < FL_NBD && CF_BD_NAME[cf_bd(i)], "a backdrop that is there");
+    CHECK(cf_bd(FL_BD_GLOW) == FL_BD_SCENE && cf_bd(FL_BD_DRIFT) == FL_BD_SCENE && cf_bd(FL_BD_ROCKETS) == FL_BD_SCENE &&
+          cf_bd(FL_BD_COMET) == FL_BD_COMET, "the ones gone: the scene");
+    dru.v[DV_LOOK] = DL_RINGS;
+}
 static void drone_dice(void)                     /* REC: the dice */
 {
     int i, k, bad = 0;
@@ -2270,11 +2343,10 @@ static void algo_choices(void)                   /* ALGORITHM: nothing at first,
         for (c = 1; c < AC_N; c++) {
             int8_t h[CFX_H_N];
             uint32_t scr = cu.scr;
-            if (!algo_fits((uint32_t)c, pl))
-                continue;
             set = cs;
             memcpy(h, cfx_amt, sizeof h);
-            drk.rsv[pl] = (uint8_t)c;
+            drk.rsv[pl] = ALGO[c].was;
+            CHECK(algo_at(pl) == (uint32_t)c, "found by its number");
             algo_info((uint32_t)c, &a);
             turn(EMU_E_ALGO, 3);
             algo_info((uint32_t)c, &b);
@@ -2286,7 +2358,7 @@ static void algo_choices(void)                   /* ALGORITHM: nothing at first,
             if (!strcmp(a.val, b.val) && a.bar == b.bar)
                 printf("ALGO %d %s: %s\n", pl, ALGO[c].name, a.val);
             CHECK(strcmp(a.val, b.val) || a.bar != b.bar, "it turns");
-            if (c == AC_BACKDROP || c == AC_TEMPO) {
+            if (c == AC_KEY || c == AC_TEMPO) {
                 char name[24];
                 snprintf(name, sizeof name, "26-algo-%d", n++);
                 shot(name);
@@ -2306,8 +2378,23 @@ static void algo_choices(void)                   /* ALGORITHM: nothing at first,
     turn(EMU_E_K1, 1);
     turn(EMU_E_K2, 1);
     turn(EMU_E_K2, 1);
-    CHECK(drk.rsv[0] == AC_THEME && drk.rsv[1] == AC_COLOR && !drk.rsv[2], "one for each place");
+    CHECK(algo_at(0) == AC_TEMPO && algo_at(1) == AC_KEY && !drk.rsv[2], "one for each place");
+    CHECK(drk.rsv[0] == 4 && drk.rsv[1] == 6, "kept by custom11's numbers");
     shot("32-controls-algo");
+    for (c = n = 0; c < 40; c++) {               /* custom11's twenty-seven: twelve are here, the others none */
+        drk.rsv[2] = (uint8_t)c;
+        CHECK(algo_at(2) < AC_N && (!algo_at(2) || ALGO[algo_at(2)].was == c), "itself, or none");
+        n += algo_at(2) != AC_NONE;
+    }
+    CHECK(n == 12, "twelve");
+    drk.rsv[2] = 0;
+    turn(EMU_E_K3, 40);
+    for (c = 0; c < 20; c++)
+        turn(EMU_E_K3, 1);
+    CHECK(algo_at(2) == AC_VOLUME, "Volume all the way to the right");
+    for (c = 0; c < 20; c++)
+        turn(EMU_E_K3, -1);
+    CHECK(!algo_at(2), "None on the left");
     glo_to(GLO_MIX);
     button(EMU_B_GLO);
     memcpy(drk.rsv, own, sizeof own);
@@ -2391,38 +2478,26 @@ static void controls_page(void)
     web_step(300);
     shot("30-controls-top");
     turn(EMU_E_K1, 1);
-    CHECK(cs.chord.algo == CF_ALG_SIDE_LOCK, "LAYOUT right: Side, Lock kept");
-    turn(EMU_E_K1, 1);
-    CHECK(cs.chord.algo == CF_ALG_SIDE_LOCK, "and it stops there");
-    button(EMU_B_GLO);
-    cs.chord.algo = CF_ALG_SIDE;
-    cf_send_config();
-    button(EMU_B_GLO);
-    web_step(300);
+    CHECK(cs.chord.algo == CF_ALG_TOP_LOCK && !cs.chord.keys, "KNOB 1: nothing there");
+    held(EMU_B_HOME, 900);
+    CHECK(cu.scr == SCR_GLO && cs.chord.keys == 1, "HOME held: Keys, and still here");
+    web_step(2600);
     shot("31-controls-side");
+    held(EMU_B_HOME, 900);
+    CHECK(cu.scr == SCR_GLO && !cs.chord.keys, "and back");
     button(EMU_B_GLO);
-    web_keys(1u << 14 | 1u << 3);
-    web_step(1500);
-    shot("31-side-home");                        /* (the same flower, in the same landscape) */
-    CHECK(cf_sn.out.sounding && !cf_sn.out.single, "Side: a chord button on the left, a root on the right");
-    web_keys(0);
-    button(EMU_B_GLO);
-    CHECK(cu.page[SCR_GLO] == GLO_MORE, "the page it was left on");
-    turn(EMU_E_K1, -1);
-    CHECK(cs.chord.algo == CF_ALG_TOP, "back in Top");
-    cs.chord.algo = CF_ALG_TOP_LOCK;
-    cf_send_config();
-    glo_to(GLO_OTG);
-    CHECK(cf_usb_host_mode() == CF_USB_COMPUTER, "USB starts in Computer");
-    turn(EMU_E_K1, 1);
-    CHECK(cf_usb_host_mode() == CF_USB_AUTO && CF_USB_KEPT[cs.seq_hint >> 6] == CF_USB_AUTO, "Auto is kept");
-    turn(EMU_E_K1, 1);
-    CHECK(CF_USB_KEPT[cs.seq_hint >> 6] == CF_USB_KEYBOARD, "Keyboard is kept");
-    turn(EMU_E_K1, -1);
-    turn(EMU_E_K1, -1);
-    CHECK(cs.seq_hint >> 6 == 0, "Computer is kept");
-    glo_to(GLO_MIX);
-    button(EMU_B_GLO);
+    {                                            /* a record with LAYOUT Side in it: Keys */
+        cf_set_t was = cs;
+        cs.chord.algo = CF_ALG_SIDE_LOCK;
+        cs.chord.keys = 0;
+        cfs_sanitize(&cs);
+        CHECK(cs.chord.algo == CF_ALG_TOP_LOCK && cs.chord.keys == 1, "LAYOUT Side: Keys, and Lock for the chords");
+        cs.chord.keys = 1u | 2u << 1 | 7u << 3;
+        cfs_sanitize(&cs);
+        CHECK(cs.chord.keys == (1u | 2u << 1 | CF_KEYS_BARE), "a chord for every key: gone");
+        cs = was;
+        cf_send_config();
+    }
 }
 
 static void looks(void)
@@ -2434,16 +2509,20 @@ static void looks(void)
     glo_to(GLO_LOOK);
     cx.garden = 0;
     for (i = 0; i < CF_NTHEMES - 1; i++) {
-        CHECK(CF_THEME_OF(cs.accent) != CF_TH_GOLD, "no gold before its flower has been seen");
+        seen |= 1 << CF_THEME_OF(cs.accent);
         turn(EMU_E_K1, 1);
     }
-    CHECK(!CF_THEME_OF(cs.accent), "THEME: round, one short");
-    cx.garden = CG_SNOW | CG_ROCKETS | CG_GOLD;  /* (found: cf_night.c) */
-    for (i = 0; i < FL_NBD; i++) {               /* the knob goes through every backdrop and comes round */
+    CHECK(seen == (1 << (CF_NTHEMES - 1)) - 1 && CF_THEME_OF(cs.accent) == CF_TH_CONTRAST, "THEME: every one of them, Simple last");
+    turn(EMU_E_K1, 1);
+    CHECK(!CF_THEME_OF(cs.accent), "round");
+    cx.garden = CG_SNOW;                         /* (found: cf_night.c) */
+    for (i = seen = 0; i < CF_NBD; i++) {        /* the knob goes through every backdrop and comes round */
         seen |= 1 << cs.backdrop;
         turn(EMU_E_K3, 1);
     }
-    CHECK(seen == (1 << FL_NBD) - 1 && cs.backdrop == FL_BD_SCENE, "BACKDROP reaches all of them");
+    for (i = n = 0; i < CF_NBD; i++)
+        n |= 1 << CF_BD_ORDER[i];
+    CHECK(seen == n && cs.backdrop == FL_BD_SCENE, "BACKDROP reaches all of them");
     for (i = seen = 0; i < CF_NTHEMES * CF_NCOLORS; i++) {   /* every colour in every theme */
         turn(EMU_E_K2, 1);
         if (i % CF_NCOLORS == CF_NCOLORS - 1) {
@@ -2459,6 +2538,8 @@ static void looks(void)
     cf_palette_build();
     cf_send_config();
     for (i = 0; i < FL_NBD; i++) {
+        if (!CF_BD_NAME[i])
+            continue;
         cs.backdrop = (uint8_t)i;
         web_keys(1u << 11);
         web_step(2600);
@@ -2474,7 +2555,7 @@ static void looks(void)
     }
     for (n = 1; n < CF_NTHEMES; n++) {
         cs.accent = (uint8_t)(n << 4 | CF_COL_OWN);
-        cs.backdrop = (uint8_t)(n % 2 ? FL_BD_SCENE : FL_BD_GLOW);
+        cs.backdrop = (uint8_t)(n % 2 ? FL_BD_SCENE : FL_BD_RIPPLES);
         cf_palette_build();
         web_keys(1u << 11);
         web_step(2600);
@@ -2505,11 +2586,58 @@ static void looks(void)
     web_step(3000);                              /* (HOME's own card gone) */
     turn(EMU_E_K2, 2);
     web_step(200);
-    CHECK(fb[(Y_VIEW + 44) * FB_W + 120] == C_ACC(2) && cu.pop == POP_NONE, "Contrast: what turns is shown big");
-    shot("57-Contrast-knob");
+    CHECK(fb[(Y_VIEW + 44) * FB_W + 120] == C_ACC(2) && cu.pop == POP_NONE, "Simple: what turns is shown big");
+    shot("57-Simple-knob");
     turn(EMU_E_K2, -2);
     web_step(1600);
-    CHECK(CF_NTHEMES == 8 && fb_lut[C_WARN(1)] && fb_lut[C_KEYB] && fb_lut[C_TILE(CF_TH_CONTRAST - 1, 2)], "the panel's table has every colour");
+    {                                            /* BLOOM, EMBER, ECHO and TIDE: their own colours in every theme, on every screen */
+        uint16_t own[16], trk4[16], tile[CF_TH_CONTRAST * 3];
+        int bad = 0, moved = 0, k;
+        for (n = 0; n < CF_TH_CONTRAST; n++) {
+            cs.accent = (uint8_t)(n << 4 | CF_COL_OWN);
+            cf_palette_build();
+            web_step(200);
+            for (k = 0; k < 16; k++) {
+                if (!n)
+                    own[k] = fb_lut[C_OWN(0, k)];
+                bad += own[k] != fb_lut[C_OWN(0, k)];
+                trk4[k] = fb_lut[C_FOUR(0, k)];
+            }
+            button(EMU_B_GLO);
+            glo_to(GLO_LOOK);
+            web_step(200);
+            for (k = 0; k < 16; k++)
+                bad += own[k] != fb_lut[C_OWN(0, k)];
+            for (k = 0; k < CF_TH_CONTRAST * 3; k++) {
+                if (!n)
+                    tile[k] = fb_lut[C_TILE(0, k)];
+                moved += tile[k] != fb_lut[C_TILE(0, k)];
+            }
+            if (n == 4) {
+                button(EMU_B_FX);
+                web_step(300);
+                CHECK(four.on && cu.scr == SCR_GLO, "the four over GLO > Look");
+                shot("58-four-over-look");
+                button(EMU_B_FX);
+                web_step(100);
+            }
+            glo_to(GLO_MIX);
+            button(EMU_B_GLO);
+            web_step(200);
+            for (k = 0; k < 16; k++)
+                moved += trk4[k] != fb_lut[C_FOUR(0, k)];
+            button(EMU_B_FX);
+            web_step(300);
+            snprintf(name, sizeof name, "58-four-%d", n);
+            shot(name);
+            button(EMU_B_FX);
+            web_step(100);
+        }
+        CHECK(!bad, "the four keep their colours in every theme and on GLO > Look");
+        CHECK(!moved, "the themes' tiles are right there, and the tracks' colours are back after it");
+        CHECK(fb_lut[C_OWN(1, 1)] != fb_lut[C_FOUR(1, 1)], "EMBER is a fire, not the bass");
+    }
+    CHECK(CF_NTHEMES == 8 && fb_lut[C_WARN(1)] && fb_lut[C_SWATCH(9)] && fb_lut[C_FOUR(3, 3)], "the panel's table has every colour");
 }
 
 /* a report on 8.1 (its issue 19): the SEQUENCER stops answering while the drums' sound is changed again and again */
@@ -2670,7 +2798,7 @@ static void chord_names(void)                    /* several keys held are named 
     cu_spell_update();
     web_step(100);
 }
-static void arp_phrases(void)                    /* ARP > MODE: the nine, then the garden's sixteen phrases; Changes */
+static void arp_phrases(void)                    /* ARP > MODE: the nine, then the garden's eight phrases; Changes */
 {
     int i, n, at, steps, on = cu.arp_on, latch = cs.arp.latch, seen = 0;
     double top;
@@ -2682,7 +2810,10 @@ static void arp_phrases(void)                    /* ARP > MODE: the nine, then t
     while (cs.arp.mode != CF_ARP_UP)
         turn(EMU_E_K2, 1);
     turn(EMU_E_K2, -1);
-    CHECK(cs.arp.mode == CF_ARP_GARDEN && cx.arp_style == GARDEN_N - 1, "before Up: the last phrase");
+    CHECK(cs.arp.mode == CF_ARP_GARDEN && cx.arp_style == garden_lines[GARDEN_N - 1].id, "before Up: the last phrase");
+    for (i = 0; i < GARDEN_N; i++)               /* (the table that finds them) */
+        CHECK(garden_line(garden_lines[i].id) == &garden_lines[i], garden_lines[i].name);
+    CHECK(GARDEN_N == 8, "eight");
     turn(EMU_E_K2, 1);
     web_keys(1u << 7);
     web_step(300);
@@ -2693,7 +2824,7 @@ static void arp_phrases(void)                    /* ARP > MODE: the nine, then t
         n = ui_pages(&at);
         CHECK(n == (cs.arp.mode == CF_ARP_GARDEN && GARDEN_VARIES(cx.arp_style) ? 3 : 2), "Changes only where there are any");
         if (cs.arp.mode == CF_ARP_GARDEN) {
-            seen |= 1 << cx.arp_style;
+            seen |= 1 << (garden_line(cx.arp_style) - garden_lines);
             snprintf(name, sizeof name, "15-phrase-%02d-%s", cx.arp_style, ui_arp_name(1));
             shot(name);
         }
@@ -2737,7 +2868,7 @@ static void kept(void)                           /* this edition's own settings,
     CHECK(!cs.lights, "no key lights by itself until it is asked for");
     cs.lights = 1;
     cs.arp.mode = CF_ARP_GARDEN;
-    cx.arp_style = 11;
+    cx.arp_style = 13;
     cx.arp_change = 60;
     cx.arp_seed = 42;
     cx.glide = 90;
@@ -2756,6 +2887,17 @@ static void kept(void)                           /* this edition's own settings,
     CHECK(!memcmp(&a, &cx, sizeof a) && cs.arp.mode == CF_ARP_GARDEN && cs.lights == 1, "read back as it was");
     CHECK(cx.amt[CFX_H_TIDE] == -7 && cx.amt[CFX_H_ECHO] == 12 && cx.glide == 90 && cx.preset == 7, "ALGORITHM's, GLIDE, the preset");
     CHECK(cfs_snapshot() == h, "and nothing to write again");
+    for (i = 0; i < GARDEN_IDS; i++) {           /* a phrase of custom11's: itself, or the nearest that is left */
+        cs = was;
+        cs.arp.mode = CF_ARP_GARDEN;
+        cx = a;
+        cx.arp_style = (uint8_t)i;
+        cfs_own_put(&cs, &cx);
+        memset(&cx, 0, sizeof cx);
+        CHECK(cfs_own_get(&cs, &cx) && cs.arp.mode == CF_ARP_GARDEN && cx.arp_seed == 42, "an old phrase is read");
+        CHECK(cx.arp_style == garden_line(i)->id && garden_line(cx.arp_style)->id == cx.arp_style, "as one of the eight");
+    }
+    CHECK(garden_line(2)->id == 0 && garden_line(9)->id == GARDEN_SWAY && garden_line(15)->id == 13, "Seven: Tres, Waltz: Sway, Twin: Push");
     cs = rec;                                    /* custom6's: eight bytes of them, and something in the Side forms' spare ones */
     ((uint8_t *)&cs.chord.top[2])[1] = 0x81;
     cfs_own_get(&cs, &cx);
@@ -3129,9 +3271,9 @@ static void loop_tools(void)                     /* silent, cleared, undone, cop
     web_step(900);
     turn(EMU_E_ALGO, 3);
     CHECK(squ.trk == SQ_DRUMS, "the Drums");
-    turn(EMU_E_K4, -1);
+    hold_human(-1);
     CHECK(cx.flags & CX_TIDY, "HUMAN to its left end: every take");
-    turn(EMU_E_K4, 1);
+    hold_human(1);
     CHECK(!(cx.flags & CX_TIDY), "Off: no longer");
     turn(EMU_E_ALGO, -3);
     CHECK(squ.trk == SQ_CHORDS, "and back");
@@ -3165,23 +3307,19 @@ static void loop_tools(void)                     /* silent, cleared, undone, cop
     /* the letters: one that has something is queued */
     turn(EMU_E_SELECT, -2);
     CHECK(squ.pat == 0, "back on A");
-    /* a twist */
+    /* LFO is its page here too, and makes nothing */
     web_step(900);
     was = sq_st.pat[0];
     held(EMU_B_LFO, 900);
     web_step(200);
-    CHECK(squ.pat == 1 && sq_has(1) && memcmp(&sq_st.pat[1], &sq_st.pat[0], sizeof was), "LFO held: B, not quite A");
-    CHECK(!memcmp(&was, &sq_st.pat[0], sizeof was), "and A as it was");
-    shot("77-loop-variation");
-    was = sq_st.pat[1];
-    held(EMU_B_LFO, 900);
-    CHECK(squ.pat == 1, "again: another, in the same place");
+    CHECK(cu.scr == SCR_BASS && !sq_has(1) && !memcmp(&was, &sq_st.pat[0], sizeof was), "LFO: its page, the loop as it was");
+    button(EMU_B_SEQ);
+    CHECK(cu.scr == SCR_SEQ && squ.pat == 0, "SEQ: back on it");
     web_step(900);
     web_buttons(1u << EMU_B_REC);
     web_step(1200);
     web_buttons(0);
     web_step(200);
-    (void)was;
     /* opened, and back */
     turn(EMU_E_SELECT, squ.pat ? -(int)squ.pat : 0);
     open_track();
@@ -3302,29 +3440,29 @@ static void loop_layers(void)                    /* three layers, any of them wi
     for (i = 0; i < 12 && layer_low(SQ_LAYER) < low; i++)
         turn(EMU_E_K3, 1);
     CHECK(layer_low(SQ_LAYER) == low, "all the way back");
-    /* PLAYS: round, and nothing lost */
+    /* BARS: each layer its own, the others as they are, and nothing lost */
     turn(EMU_E_ALGO, -2);
     CHECK(squ.trk == SQ_CHORDS, "the first");
     kept = *p;
-    for (i = 1; i <= 4; i++) {
-        turn(EMU_E_K4, 1);
-        CHECK(lp_kind(LP_PLAYS) == i % 4, "PLAYS: the next way");
-        CHECK(sq_tbars(p, SQ_CHORDS) == (i == 2 ? 4u : i == 3 ? 1u : 2u), "half speed: twice as long, double: half");
-        if (i < 4)
-            CHECK(layer_sum(p, SQ_CHORDS) != layer_sum(&kept, SQ_CHORDS), "another loop");
-        if (i == 1)
-            shot("76-loop-backwards");
+    for (k = 0; k < 3; k++) {
+        turn(EMU_E_K4, -9);
+        CHECK(sq_tbars(p, (uint32_t)k) == 1u, "BARS: down to one");
+        for (i = 0; i < 3; i++)
+            CHECK(i == k || sq_tbars(p, (uint32_t)i) == sq_tbars(&kept, (uint32_t)i), "it alone");
         CHECK(level(2200, &top) > 1e-6 && top < 1.0 && lp_plays(LOOP_A), "it plays on");
-        CHECK(layer_sum(p, SQ_BASS) == layer_sum(&kept, SQ_BASS) && layer_sum(p, SQ_LAYER) == layer_sum(&kept, SQ_LAYER) &&
-              sq_count(p, SQ_BASS) == up && sq_count(p, SQ_LAYER) == 2, "the others as they are");
+        if (!k)
+            shot("76-loop-bars");
+        turn(EMU_E_K4, 20);
+        CHECK(sq_tbars(p, (uint32_t)k) == 8u, "up to eight");
+        turn(EMU_E_K4, (int)sq_tbars(&kept, (uint32_t)k) - 8);
+        CHECK(sq_tbars(p, (uint32_t)k) == sq_tbars(&kept, (uint32_t)k) && sq_count(p, (uint32_t)k) == sq_count(&kept, (uint32_t)k), "back: with all it had");
+        p->tb[k] = kept.tb[k];
+        CHECK(layer_sum(p, (uint32_t)k) == layer_sum(&kept, (uint32_t)k), "note for note");
+        if (k < 2)
+            turn(EMU_E_ALGO, 1);
     }
-    CHECK(layer_sum(p, SQ_CHORDS) == layer_sum(&kept, SQ_CHORDS), "round: note for note as played");
-    button(EMU_B_LFO);
-    CHECK(lp_kind(LP_PLAYS) == 1, "LFO: the same");
-    turn(EMU_E_K3, 1);
-    turn(EMU_E_K4, -1);
-    turn(EMU_E_K3, -1);
-    CHECK(layer_sum(p, SQ_CHORDS) == layer_sum(&kept, SQ_CHORDS), "an octave up in between: still the same loop");
+    turn(EMU_E_ALGO, -2);
+    /* each its own volume */
     /* each its own volume */
     a = level(4000, &top);
     turn(EMU_E_K1, -60);
@@ -3746,7 +3884,7 @@ static void loop_feel(void)                      /* accents louder, HUMAN uneven
             CHECK(hi - lo <= 3, "even");
     }
     CHECK(!memcmp(p, &was, sizeof was), "the loop itself is as it was");
-    turn(EMU_E_K4, -40);
+    hold_human(-40);
     CHECK(!cx.human, "HUMAN off");
     loops_out();
 }
@@ -4372,20 +4510,6 @@ static void night_falls(void)
 }
 static void golden(void)
 {
-    static const uint16_t AT[] = {1500, 2600, 3800, 4300, 5200, 6300, 7300, 8300, 9500, 11000, 12400, 13000, 13600, 15000, 19000, 26000, 36200};
-    uint32_t i, was = 1;
-    char nm[24];
-    ngt_gold_call();
-    for (i = 0; i < NELEM(AT); i++) {
-        web_step(AT[i] - was);
-        was = AT[i];
-        snprintf(nm, sizeof nm, "72-gold-%02u", (unsigned)i + 1u);
-        shot(nm);
-    }
-    web_step(1500);
-    CHECK(!ngt.gold && (cx.garden & CG_GOLD), "it is over, and it is ours");
-    shot("72-gold-99-after");
-    web_step(2500);
     /* HOME's own flower in gold, by day and by night */
     cx.garden |= CG_GOLDEN | CG_FROG;
     web_step(400);
@@ -4397,49 +4521,35 @@ static void golden(void)
     web_step(14500);
     shot("72-gold-night");
     CHECK(ngt_dark() && flo.bloom == FL_R_GOLD + 1u, "it shines at night too");
-    /* .. and once in a while the golden one comes by itself: silent, and nobody has to see it */
-    cx.garden = 0;
-    ngt.when = ngt_since(NGT_DUSK) + 500u;
-    web_step(700);
-    CHECK(ngt.gold && ngt.own && !cfb.on, "it comes by itself, without its bells");
-    web_step(GLD_OUT + GLD_MS);
-    CHECK(!ngt.gold && ngt_dark() && !(cx.garden & CG_GOLD), "it goes again, the night goes on, nobody saw it");
-    ngt.when = ngt_since(NGT_DUSK) + 200u;
-    web_step(9000);
-    CHECK(ngt.gold > GLD_OUT, "another night");
     press(14, 300);
-    CHECK(!ngt.gold && !ngt_dark() && (cx.garden & CG_GOLD), "somebody was there: it is found");
+    CHECK(!ngt_dark(), "a key: awake");
     web_step(2600);
     cx.garden = cx.night = 0;
     CHECK(!cf_dark, "day");
 }
-static void sill_full(void)                      /* every pot with its flower: the golden one opens */
+static void sill_full(void)                      /* every pot with its flower: bells */
 {
     int i;
     button(EMU_B_SAVE);
     for (i = 6; i < 16; i++) {
-        CHECK(!ngt.gold && !pre.ix[i].on, "not before the last");
+        CHECK(!(cx.garden & CG_GOLD) && !pre.ix[i].on, "not before the last");
         web_keys(1u << pot(i));
         web_step(1100);
         web_keys(0);
         web_step(250);
     }
-    CHECK(pre.ix[15].on && ngt.gold, "sixteen flowers");
-    web_step(200);
-    CHECK(cfb.on && cfb.b == CF_GOLD, "its bells");
-    web_step(14000);
-    CHECK(ngt.gold > 13000u, "letting go of the key does not end it");
+    CHECK(pre.ix[15].on && (cx.garden & CG_GOLD), "sixteen flowers");
+    CHECK(cfb.on, "its bells");
     shot("72-gold-sill");
     press(pot(15), 60);
-    CHECK(!ngt.gold && (cx.garden & CG_GOLD) && cx.preset == 16, "a touch does, and does what it always does");
-    web_step(400);
-    CHECK(!cf_dark && pre_page(), "and here we are, where we were");
-    web_step(2600);
+    CHECK(cx.preset == 16 && pre_page(), "the last one is taken as ever");
+    web_step(9000);
+    CHECK(!cfb.on, "they ring out");
     web_keys(1u << pot(15));                     /* (kept again: only once) */
     web_step(1100);
     web_keys(0);
     web_step(300);
-    CHECK(!ngt.gold, "over another flower nothing happens");
+    CHECK(!cfb.on, "over another flower nothing happens");
     for (i = 6; i < 16; i++) {
         pre.at = (uint8_t)i;
         pre.back = 0;
@@ -4453,7 +4563,7 @@ static void sill_full(void)                      /* every pot with its flower: t
 }
 static void skies(void)
 {
-    static const struct { uint8_t bd; const char *nm; } B[] = {{FL_BD_GLOW, "glow"}, {FL_BD_SNOW, "snow"}, {FL_BD_ROCKETS, "rockets"}};
+    static const struct { uint8_t bd; const char *nm; } B[] = {{FL_BD_SNOW, "snow"}};
     uint32_t i, k;
     char nm[32];
     cs.chord.algo = CF_ALG_TOP;
@@ -4474,27 +4584,30 @@ static void skies(void)
     web_step(1500);
     /* .. and how they are found: BACKDROP turned round and round */
     glo_to(GLO_LOOK);
-    for (i = 0; i < 7; i++)
+    for (i = 0; i < 20; i++)
         turn(EMU_E_K3, 1);
-    CHECK(cs.backdrop == FL_BD_SCENE && !cx.garden, "once round, seven of them: as before");
+    CHECK(cs.backdrop == FL_BD_SCENE && !cx.garden, "four times round, five of them: as before");
     web_step(3000);
-    for (i = 0; i < 13; i++)
+    for (i = 0; i < 24; i++)
         turn(EMU_E_K3, 1);
-    CHECK(!cx.garden, "not quite twice");
-    turn(EMU_E_K3, 1);
-    CHECK((cx.garden & CG_SNOW) && cs.backdrop == FL_BD_SNOW, "twice round without a rest: snow");
+    CHECK(!cx.garden, "after a rest: not quite five times");
+    turn(EMU_E_K3, -1);
+    for (i = 0; i < 20; i++)
+        turn(EMU_E_K3, -1);
+    CHECK(!cx.garden, "the other way: from the start again");
+    for (i = 0; i < 4; i++)
+        turn(EMU_E_K3, -1);
+    CHECK((cx.garden & CG_SNOW) && cs.backdrop == FL_BD_SNOW, "five times round without a rest: snow");
     web_step(300);
     shot("73-sky-x1-found");
     web_step(2600);
     shot("73-sky-x2-snow");
-    for (i = 0; i < 16; i++)
-        turn(EMU_E_K3, -1);
-    CHECK((cx.garden & CG_ROCKETS) && cs.backdrop == FL_BD_ROCKETS, "eight of them, the other way round: fireworks");
-    web_step(2600);
-    shot("73-sky-x3-fireworks");
-    for (i = 0; i < 30; i++)
+    for (i = 0; i < 40; i++)
         turn(EMU_E_K3, 1);
-    CHECK((cx.garden & ~(CG_SNOW | CG_ROCKETS)) == 0, "and that is all of them");
+    CHECK(cx.garden == CG_SNOW, "and that is all of them");
+    while (cs.backdrop != FL_BD_SCENE)
+        turn(EMU_E_K3, 1);
+    cx.garden = 0;
     while (cs.backdrop != FL_BD_SCENE)
         turn(EMU_E_K3, 1);
     cx.garden = 0;
@@ -4722,9 +4835,9 @@ static void new_sounds(void)
     cf_snd_load_index(CF_PART_BASS, bass);
     ui_snd_heard(CF_PART_BASS);
 }
-static void same_buttons(void)                   /* ENV, LFO and ARP: in a track what they are on the loop */
+static void same_buttons(void)                   /* ENV and ARP: in a track what they are on the loop */
 {
-    static const uint8_t B[5] = {EMU_B_ENV, EMU_B_LFO, EMU_B_ARP, EMU_B_ENV, EMU_B_REC};
+    static const uint8_t B[4] = {EMU_B_ENV, EMU_B_ARP, EMU_B_ENV, EMU_B_REC};
     sq_pat_t *p = &sq_st.pat[0], was;
     int i;
     loops_in();
@@ -4744,11 +4857,6 @@ static void same_buttons(void)                   /* ENV, LFO and ARP: in a track
     button(EMU_B_ENV);
     CHECK(p->ev[0].pos == was.ev[0].pos && p->ev[1].pos == was.ev[1].pos, "round: as played");
     web_step(900);
-    held(EMU_B_LFO, 900);
-    web_step(200);
-    CHECK(cu.scr == SCR_SEQ && squ.pat == 1 && sq_has(1) && memcmp(&sq_st.pat[1], p, sizeof *p), "LFO held: a variation in B");
-    shot("92-sequencer-variation");
-    turn(EMU_E_SELECT, -1);
     button(EMU_B_ARP);
     CHECK(!squ.pat && (p->arp & 1u << SQ_CHORDS), "ARP: the track's own");
     button(EMU_B_ARP);
@@ -4761,16 +4869,12 @@ static void same_buttons(void)                   /* ENV, LFO and ARP: in a track
     button(EMU_B_ARP);
     CHECK(p->arp & 1u << SQ_CHORDS, "ARP in it");
     button(EMU_B_ARP);
-    button(EMU_B_LFO);
-    CHECK(cu.scr == SCR_SQED && squ.pat == 2 && sq_has(2), "LFO in it: C, open");
     web_step(400);
-    shot("93-track-variation");
     button(EMU_B_REC);
     web_step(100);
-    was = sq_st.pat[2];
-    button(EMU_B_LFO);
+    was = sq_st.pat[0];
     button(EMU_B_ENV);
-    CHECK(squ.pat == 2 && !memcmp(&was, &sq_st.pat[2], sizeof was) && squ_rec_on(), "a take in it: they wait");
+    CHECK(squ.pat == 0 && !memcmp(&was, &sq_st.pat[0], sizeof was) && squ_rec_on(), "a take in it: it waits");
     button(EMU_B_REC);
     web_step(300);
     button(EMU_B_SAVE);
@@ -4778,7 +4882,7 @@ static void same_buttons(void)                   /* ENV, LFO and ARP: in a track
     for (i = 0; i < 12 && squ.pat != SQ_SONGPG; i++)
         turn(EMU_E_SELECT, 1);
     CHECK(squ.pat == SQ_SONGPG, "the song");
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < (int)sizeof B; i++) {
         cu.pop = POP_NONE;
         button(B[i]);
         CHECK(cu.scr == SCR_SQ && cu.pop == POP_MSG, "nothing for them there: they say where they are");
@@ -4902,13 +5006,12 @@ static void button_names(void)
 /* EDIT on a sound's last page, and PRESETS brings one that has fewer (found by simulated user 218; 8.1 had it too) */
 static void edit_pages(void)
 {
-    uint32_t s, i, fewer = 0, off = 0;
+    uint32_t s, i, n, fewer = 0, off = 0;
     button(EMU_B_EDIT);
     CHECK(cu.scr == SCR_EDIT, "EDIT");
     cu.edit_part = CF_PART_CHORD;
     for (s = 0; s < CFE_NSEC; s++)
         for (i = 0; i < 24u; i++) {
-            uint32_t n;
             cu.edit_sec = (uint8_t)s;
             web_step(40);
             n = cfe_npages(CF_PART_CHORD, cu.edit_sec);
@@ -4917,8 +5020,68 @@ static void edit_pages(void)
             fewer += cfe_npages(CF_PART_CHORD, cu.edit_sec) < n;
             off += cu.page[SCR_EDIT] >= cfe_npages(CF_PART_CHORD, cu.edit_sec);
         }
-    CHECK(fewer > 3u, "some sounds have fewer pages than others");
-    CHECK(!off, "EDIT is always on a page the sound has");
+    CHECK(!fewer && !off, "EDIT is always on a page the sound has");
+    {                                            /* WAVE, FILTER, MOVE: each knob does what it says, nothing else moves */
+        static uint8_t a[ENG_BLOB_MAX], b[ENG_BLOB_MAX];
+        const eng_deep_t *dp;
+        track_t *t = &trk[CF_PART_CHORD];
+        uint32_t snds = 0, moved, k, was[8], full = 0, idle = 0;
+        int16_t bar;
+        char nm[14], v0[16], v1[16];
+        for (i = 0; i < 80u; i++) {
+            cf_snd_load_index(CF_PART_CHORD, i);
+            web_step(30);
+            if (!cfe_va(CF_PART_CHORD) || !(dp = cfe_deep(CF_PART_CHORD)))
+                continue;
+            snds++;
+            n = cfe_slot(CF_PART_CHORD);
+            full += !n;
+            if (n && dp->get(t, n, 0) == VS_LFO1 && !(dp->get(t, n, 1) && dp->get(t, n, 2)))
+                for (k = 24; k < 32u; k++)       /* (an idle slot in front of the one that works?) */
+                    idle += dp->get(t, k, 0) == VS_LFO1 && dp->get(t, k, 1) && dp->get(t, k, 2);
+            for (s = 0; s < CFE_NSEC; s++)
+                for (k = 0; k < 4u; k++) {
+                    if (!cfe_info(CF_PART_CHORD, s, 0, k, nm, v0, &bar)) {
+                        CHECK(s == 2u && k > 1u, "a name and a value");
+                        continue;
+                    }
+                    for (n = 0; n < 8u; n++)
+                        was[n] = (uint32_t)dp->get(t, 24u + n, 0);
+                    dp->blob_get(t, a);
+                    cfe_turn(CF_PART_CHORD, s, 0, k, 1);
+                    cfe_info(CF_PART_CHORD, s, 0, k, nm, v1, &bar);
+                    if (!strcmp(v0, v1)) {
+                        cfe_turn(CF_PART_CHORD, s, 0, k, -1);
+                        cfe_info(CF_PART_CHORD, s, 0, k, nm, v1, &bar);
+                    }
+                    CHECK(strcmp(v0, v1), nm);
+                    dp->blob_get(t, b);
+                    for (n = moved = 0; n < dp->blob_size; n++)
+                        moved += a[n] != b[n];
+                    CHECK(moved >= 1u && moved <= (s == 2u && k > 1u ? 4u : 1u), "one thing in the sound, no other");
+                    for (n = 0; n < 8u; n++)
+                        CHECK(!was[n] || was[n] == (uint32_t)dp->get(t, 24u + n, 0), "no slot taken from another");
+                }
+        }
+        printf("EDIT: %u VA sounds turned, %u with no slot for MOVE, %u idle ones in front\n", (unsigned)snds,
+               (unsigned)full, (unsigned)idle);
+        CHECK(snds > 3u && !idle, "MOVE turns the slot that works");
+        for (i = 0; i < 80u; i++) {
+            cf_snd_load_index(CF_PART_CHORD, i);
+            if (cfe_va(CF_PART_CHORD))
+                break;
+        }
+        for (s = 0; s < CFE_NSEC; s++) {
+            static const char *const N[CFE_NSEC] = {"90-edit-wave", "90-edit-filter", "90-edit-move"};
+            cu.edit_sec = CFE_PLAIN;
+            for (k = 0; k < CF_NKEYS; k++)
+                if (cf_key_is_upper((int)k) && cf_key_place((int)k) == (int)s)
+                    press((int)k, 80);
+            CHECK(cu.edit_sec == s, "its key opens it");
+            web_step(300);
+            shot(N[s]);
+        }
+    }
     cu.edit_sec = CFE_PLAIN;
     cf_snd_load_index(CF_PART_CHORD, cs.snd[0]);
     button(EMU_B_HOME);
@@ -5190,33 +5353,6 @@ static void stumbled_on(void)                    /* what people with a goal fell
     cu.page[SCR_GLO] = GLO_MIX;
     memcpy(drk.rsv, own, sizeof own);
     drone_out();
-    /* Keys, a chord on every key: its name whole */
-    button(EMU_B_HOME);
-    web_step(900);
-    CHECK(cs.chord.keys, "Keys");
-    for (i = 0; i < CF_NKEYS && !cf_key_is_upper(i); i++)
-        ;
-    web_buttons(1u << EMU_B_SEL);
-    web_step(100);
-    web_keys(1u << i);
-    web_step(100);
-    web_keys(0);
-    web_buttons(0);
-    web_step(100);
-    kch_name(ch);
-    CHECK(!strcmp(ch, "M6"), "every key M6");
-    web_buttons(1u << EMU_B_SEL);
-    web_step(100);
-    web_keys(1u << i);
-    web_step(100);
-    web_keys(0);
-    web_buttons(0);
-    web_step(100);
-    kch_name(ch);
-    CHECK(!ch[0] && cu.scr == SCR_HOME, "again: single notes");
-    button(EMU_B_HOME);
-    web_step(900);
-    CHECK(!cs.chord.keys, "chords");
 }
 static void too_much(void)                       /* the sound needs the time: every other picture waits, the keys do not */
 {
@@ -5364,14 +5500,14 @@ static void live_hands(void)
     web_step(100);
     CHECK(lp_sum(p, SQ_CHORDS) == t && !lvu.up, "looked at, let go: nothing is tidied");
     turn(EMU_E_ALGO, 3);
-    turn(EMU_E_K4, -1);
+    hold_human(-1);
     CHECK(cx.flags & CX_TIDY && !cx.human, "HUMAN to the left of Off: every take is tidied");
     shot("99-human-tidy");
-    turn(EMU_E_K4, 1);
+    hold_human(1);
     CHECK(!(cx.flags & CX_TIDY) && !cx.human, "Off");
-    turn(EMU_E_K4, 1);
+    hold_human(1);
     CHECK(cx.human == 5, "5 %");
-    turn(EMU_E_K4, -1);
+    hold_human(-1);
     CHECK(!cx.human && !(cx.flags & CX_TIDY), "Off again");
     loops_out();
 }
@@ -5629,7 +5765,7 @@ static void mix_volume(void)                     /* GLO's first page, and ALGO's
     shot("101-mix");
     cs.level_chord = 100;
     cs.bass_level = 50;
-    drk.rsv[0] = drk.rsv[1] = AC_VOLUME;
+    drk.rsv[0] = drk.rsv[1] = ALGO[AC_VOLUME].was;
     button(EMU_B_GLO);
     turn(EMU_E_ALGO, -10);
     CHECK(cs.level_chord < 90 && abs(cs.level_chord - 2 * cs.bass_level) <= 4, "Volume: the bass goes with the chords");
@@ -6086,18 +6222,114 @@ static void on_to_the_next(void)                 /* ALGORITHM in a take: it goes
         CHECK(sq_tbars(p, i) == 1u, "all of them one bar");
     loops_out();
 }
-static void vary_held(void)                      /* LFO held: a variation in the next empty letter */
+static void own_bars(void)                       /* a layer's BARS, set by hand: what is recorded later keeps them */
 {
+    sq_pat_t *p = &sq_st.pat[LOOP_A];
     static sq_pat_t was;
+    uint32_t i, n;
     loops_in();
     two_bars();
     in_quiet();
-    was = sq_st.pat[LOOP_A];
-    held(EMU_B_LFO, 900);
+    turn(EMU_E_K4, 2);
+    CHECK(sq_tbars(p, SQ_CHORDS) == 4u && (p->tb[SQ_CHORDS] & SQ_HAND), "the chords: four bars");
+    turn(EMU_E_ALGO, 1);
+    turn(EMU_E_K4, -9);
+    CHECK(squ.trk == SQ_BASS && sq_tbars(p, SQ_BASS) == 1u, "the second layer: one, before anything is in it");
+    button(EMU_B_REC);
+    web_step(200);
+    at_bar();
+    press(root_key(1), 200);
+    at_bar();
+    at_bar();
+    press(root_key(3), 200);
+    at_bar();
+    button(EMU_B_REC);
     web_step(300);
-    CHECK(sq_has(1) && squ.pat == 1 && sq_lp(1), "LFO held: a variation, in B");
-    CHECK(!memcmp(&was, &sq_st.pat[LOOP_A], sizeof was), "A as it was");
+    n = sq_count(p, SQ_BASS);
+    CHECK(n && sq_tbars(p, SQ_BASS) == 1u && sq_tbars(p, SQ_CHORDS) == 4u, "a take over four bars: still its one, the chords their four");
+    for (i = 0; i < p->nev; i++)
+        CHECK(p->ev[i].trk != SQ_BASS || p->ev[i].bar == 0, "all of it in the bar that plays");
+    button(EMU_B_REC);
+    web_step(200);
+    at_bar();
+    web_step(700);
+    press(root_key(5), 200);
+    at_bar();
+    button(EMU_B_REC);
+    web_step(300);
+    CHECK(sq_tbars(p, SQ_BASS) == 1u && sq_count(p, SQ_BASS) >= n, "once more over it: the same");
+    /* the drums: BARS too, HUMAN while SEQ is held */
+    turn(EMU_E_ALGO, 1);
+    turn(EMU_E_ALGO, 1);
+    CHECK(squ.trk == SQ_DRUMS, "the drums");
+    turn(EMU_E_K2, 3);
+    web_step(300);
+    turn(EMU_E_K4, -9);
+    CHECK(sq_tbars(p, SQ_DRUMS) == 1u && !cx.human, "KNOB 4: their bars");
+    turn(EMU_E_K4, 1);
+    CHECK(sq_tbars(p, SQ_DRUMS) == 2u, "two");
+    shot("76-loop-bars-drums");
+    web_buttons(1u << EMU_B_SEQ);
+    web_step(500);
+    turn(EMU_E_K4, 4);
+    CHECK(cx.human == 20 && sq_tbars(p, SQ_DRUMS) == 2u, "SEQ held: HUMAN");
+    shot("76-loop-human");
+    turn(EMU_E_K4, -4);
+    web_buttons(0);
+    web_step(200);
+    CHECK(!cx.human && cu.scr == SCR_SEQ, "off, and still here");
+    button(EMU_B_PLAY);
+    for (i = 0; i < 30 && (sq_dirty || i < 4); i++)
+        web_step(1000);
+    was = *p;
+    power();
+    CHECK(!memcmp(was.tb, sq_st.pat[LOOP_A].tb, sizeof was.tb), "power on: each its own bars");
     loops_out();
+}
+static void home_held(void)                      /* HOME held on any screen: Keys or chords, and it stays; tapped: HOME */
+{
+    static const uint8_t B[7] = {EMU_B_SEL, EMU_B_ENV, EMU_B_LFO, EMU_B_EDIT, EMU_B_GLO, EMU_B_ARP, EMU_B_SEQ};
+    uint32_t i;
+    int scr;
+    CHECK(!cs.chord.keys, "chords first");
+    for (i = 0; i < sizeof B; i++) {
+        button(B[i]);
+        web_step(300);
+        scr = cu.scr;
+        web_buttons(1u << EMU_B_HOME);
+        web_step(400);
+        CHECK(cu.scr == scr && !cs.chord.keys, "down: nothing yet");
+        web_step(500);
+        CHECK(cu.scr == scr && cs.chord.keys && cu.pop == POP_ALGO, "held: Keys, the screen stays");
+        if (B[i] == EMU_B_ENV)
+            shot("98-home-held");
+        web_step(1500);
+        CHECK(cs.chord.keys, "held on: once only");
+        web_buttons(0);
+        web_step(200);
+        CHECK(cu.scr == scr, "let go: still there");
+        press(14, 150);
+        held(EMU_B_HOME, 900);
+        CHECK(cu.scr == scr && !cs.chord.keys && !cf_sn.out.sounding, "again: chords, nothing hangs");
+        button(EMU_B_HOME);
+        CHECK(cu.scr == SCR_HOME && !cs.chord.keys, "tapped: HOME, nothing switched");
+        web_step(900);
+    }
+    held(EMU_B_HOME, 900);
+    CHECK(cu.scr == SCR_DRONE, "on HOME: the drone");
+    held(EMU_B_HOME, 900);
+    CHECK(cu.scr == SCR_HOME && !cs.chord.keys, "there: HOME");
+    web_step(900);
+    /* the finder open, in both */
+    button(EMU_B_SEL);
+    turn(EMU_E_SELECT, 1);
+    CHECK(fnd.on, "the finder");
+    held(EMU_B_HOME, 900);
+    CHECK(cu.scr == SCR_SEL && !fnd.on && cs.chord.keys == 1, "HOME held in it: Keys, their chord keys to edit");
+    held(EMU_B_HOME, 900);
+    CHECK(cu.scr == SCR_SEL && !fnd.on && !cs.chord.keys, "and back");
+    button(EMU_B_HOME);
+    web_step(900);
 }
 static void loop_moves_in(void)                  /* custom10's own loop gets a letter; its patterns stay what they were */
 {
@@ -6158,6 +6390,74 @@ static void loop_moves_in(void)                  /* custom10's own loop gets a l
     (void)st_save(OBJ_CFFREE, &old, sizeof old);
     loops_out();
 }
+/* a bass that goes from note to note: no knock where one ends and the next begins (it sounded like a drum on every chord).
+ * What a pure low tone lets out over 500 Hz, the loudest in ms milliseconds; *lev: the tone itself */
+static double knock(int ms, double *lev)
+{
+    static double h[4];
+    double top = 0;
+    int k, i;
+    *lev = 0;
+    for (k = 0; k < ms; k++) {
+        web_step(1);
+        while (web_avail() >= 32) {
+            web_render(32);
+            for (i = 0; i < 32; i++) {
+                double v = (web_out_l()[i] + web_out_r()[i]) / 2, y = v;
+                int q;
+                for (q = 0; q < 4; q++) {
+                    h[q] += (y - h[q]) * 0.069;
+                    y -= h[q];
+                }
+                top = fabs(y) > top ? fabs(y) : top;
+                *lev = fabs(v) > *lev ? fabs(v) : *lev;
+            }
+        }
+    }
+    return top;
+}
+static void bass_soft(void)
+{
+    static const uint8_t ROOT[6] = {9, 12, 7, 12, 9, 7};
+    cf_set_t was = cs;
+    int8_t hands[CFX_H_N];
+    double lev, k, worst = 0, rest, least = 1;
+    int i;
+    memcpy(hands, cfx_amt, sizeof hands);
+    memset(cfx_amt, 0, sizeof cfx_amt);
+    button(EMU_B_HOME);
+    CHECK(cf_snd_find(CF_PART_BASS, ENGI_VA, "DEEP SUB"), "DEEP SUB");
+    ui_snd_heard(CF_PART_BASS);
+    cs.level_chord = 0;
+    cs.bass_on = 1;
+    cs.bass_level = 100;
+    cs.chord.keys = 0;
+    cs.fx.on = 0;
+    cf_fx_apply(&cs.fx);
+    cf_send_config();
+    web_step(1500);
+    web_keys(1u << 7 | 1u << 3);
+    knock(500, &lev);
+    rest = knock(300, &lev);
+    CHECK(lev > 0.05, "the bass by itself");
+    for (i = 0; i < 6; i++) {
+        web_keys(1u << ROOT[i] | 1u << 3);
+        k = knock(120, &lev);
+        worst = k > worst ? k : worst;
+        knock(200, &lev);
+        least = lev < least ? lev : least;
+    }
+    printf("BASS: held %.4f, from note to note %.4f, level %.2f\n", rest, worst, least);
+    CHECK(least > 0.05, "every note is there");
+    CHECK(worst < 0.008, "and none knocks");
+    web_keys(0);
+    web_step(1500);
+    memcpy(cfx_amt, hands, sizeof hands);
+    cs = was;
+    cf_fx_apply(&cs.fx);
+    cf_send_config();
+    web_step(600);
+}
 static void (*const PART[])(void) = {
     drone_calm, drone_garden, drone_wild, drone_sings_a, drone_sings_b, drone_sings_c, drone_looks_a, drone_looks_b,
     drone_garden_looks, drone_scenes, drone_knobs, drone_dice, drone_wanders, drone_first, drone_orbits, drone_beats,
@@ -6170,7 +6470,7 @@ static void (*const PART[])(void) = {
     same_buttons, envelopes, memory_words, live_sound, live_fades, stumbled_on, too_much, live_hands, drum_out, help_fits, midi_flood, edit_pages, button_names,
     drone_rosette, drone_sky, drone_blooms, home_blooms, patterns_stay, name_goes, loop_layers, dusty_rests,
     one_way_home, plain_knobs, mix_volume, heart_beats,
-    take_first_note, take_free, steps_on_keys, rubbed_out, volumes_held, on_to_the_next, vary_held, loop_moves_in};
+    take_first_note, take_free, steps_on_keys, rubbed_out, volumes_held, on_to_the_next, own_bars, loop_moves_in, old_numbers, home_held, bass_soft};
 #define NPART ((int)(sizeof PART / sizeof PART[0]))
 #ifndef CF_NO_MAIN
 int main(int argc, char **argv)
