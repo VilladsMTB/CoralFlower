@@ -560,7 +560,7 @@ static void drn_plan(void)
 }
 static void drn_trip(void)                       /* JOURNEY: all of them to another chord */
 {
-    uint32_t j = dru.v[DV_JOURNEY] % DRN_NJOURNEY;
+    uint32_t j = dru.v[DV_JOURNEY] % DRN_NJOURNEY, n;
     if (j == DJ_FOLLOW) {                        /* .. to the one the hands play, wherever */
         const cf_chord_out_t *o = &cf_sn.out;
         int low = drn_lowest();
@@ -597,7 +597,8 @@ static void drn_trip(void)                       /* JOURNEY: all of them to anot
             drn_kick();
         }
         dru.away = dru.plan[0].away;
-        memmove(&dru.plan[0], &dru.plan[1], sizeof dru.plan - sizeof dru.plan[0]);
+        for (n = 1; n < DRN_NPLAN; n++)
+            dru.plan[n - 1u] = dru.plan[n];
         dru.nplan--;
         dru.pkey = drn_pkey();
     }
