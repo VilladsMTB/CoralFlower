@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="#what-you-can-do-with-it"><b>Features</b></a> ·
-  <a href="#new-in-version-12"><b>New in 12</b></a> ·
+  <a href="#new-in-version-13"><b>New in 13</b></a> ·
   <a href="#what-the-custom-edition-adds"><b>What it adds</b></a> ·
   <a href="#the-whole-guide"><b>Guide</b></a> ·
   <a href="#install"><b>Install</b></a> ·
@@ -22,9 +22,9 @@ scenery.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/home.png" width="260" alt="HOME: the chord's name above its flower"><br><b>Chords</b><br>one key, a whole chord</td>
+    <td align="center"><img src="docs/images/home.png" width="260" alt="HOME: the chord's name and its notes on a staff beside the flower"><br><b>Chords</b><br>one key, a whole chord</td>
     <td align="center"><img src="docs/images/loop.png" width="260" alt="LOOP: three layers and the drums as four flower beds, one under the other"><br><b>Looper</b><br>three free layers and drums</td>
-    <td align="center"><img src="docs/images/drone.png" width="260" alt="The drone: rings that open like a flower round yours, and a garden behind them"><br><b>Drone</b><br>it keeps itself going</td>
+    <td align="center"><img src="docs/images/drone.png" width="260" alt="The drone: BLEND turned, halfway between two sounds, and rings that open like a flower"><br><b>Drone</b><br>it keeps itself going</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/four.png" width="260" alt="HOME with the four in the knobs' place: a flower, embers, echoes and waves"><br><b>Four living knobs</b><br>Bloom, Ember, Echo, Tide</td>
@@ -32,7 +32,7 @@ scenery.
     <td align="center"><img src="docs/images/presets.png" width="260" alt="Presets: sixteen pots on the window sill"><br><b>Presets</b><br>sixteen pots on a window sill</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/fm-voice.png" width="260" alt="EDIT: four plain knobs for every sound"><br><b>Plain sound editing</b><br>four knobs for every sound</td>
+    <td align="center"><img src="docs/images/fm-voice.png" width="260" alt="ENV: four plain knobs for every sound"><br><b>Plain sound editing</b><br>four knobs for every sound</td>
     <td align="center"><img src="docs/images/lake.png" width="260" alt="HOME: the flower on its island in the lake, a chord's ring on the water"><br><b>Landscapes</b><br>they answer your chords</td>
     <td align="center"><img src="docs/images/night.png" width="260" alt="Night in the garden: the light goes, the fireflies come"><br><b>Night</b><br>leave it alone, and fireflies come</td>
   </tr>
@@ -44,30 +44,44 @@ scenery.
 | --- | --- |
 | **Play** | Chords in 27 scales, or a plain chromatic keyboard that names the chords you press. Almost 70 sounds from two synth engines, a bass part, an arpeggiator with nine patterns and eight written phrases. |
 | **Loop** | Ten loops, each with three free layers and eleven drums. Record them, or put the steps in on the keys. Each layer has its own length, from one bar to eight. |
-| **Drift** | A drone with eleven scenes, its own drums and an AUTO that turns the knobs for you, or Manual, where you choose the chords. |
+| **Read** | What you play, as notes on a staff and as the chord's name. |
+| **Drift** | A drone with twelve dials, eleven moods, its own drums and an AUTO that turns the dials for you, or Manual, where you choose the chords. |
 | **Shape** | Bloom, Ember, Echo and Tide on every screen, sixteen live effects, and a chain of six effects behind them. |
 | **Write** | A song made of your loops, and a page for every track where each step can be set by hand. |
 | **Keep** | Sixteen presets that hold the sounds, key, effects, arpeggiator and drone together. |
 | **Connect** | USB audio, MIDI over USB and Bluetooth, clock in and out. |
 
-## New in version 12
+## New in version 13
 
-- **Keys with chords in the corner.** The keys are a piano, and the seven on the left are chord buttons: hold one and a key is a
-  chord, let go and it is a note. SEL puts them away, and the whole keyboard is a piano.
-- **Hold HOME on any screen** to change between Keys and chords, and stay where you are.
-- **Bars for every layer.** KNOB4 in the loop: two bars of bass go round under eight bars of chords.
-- **Four colours that belong together** for the loop's four layers, in every theme.
-- **Simple,** a theme with nothing but what you need: black, large letters, plain squares.
-- **EDIT in three pages,** WAVE, FILTER and MOVE, where there were thirty-two.
-- **A softer bass.** It no longer knocks when it goes from one note to the next.
-- Tidied: a shorter list for ALGORITHM and for the arpeggiator, and fewer pictures, the ones that were used.
+- **Notes on a staff.** What you play stands beside the flower as notes, spelled as its chord is. GLO > More > NOTES turns
+  them off.
+- **The drone has dials.** Three pages of four, Sound, Color and Life, and a small picture of what the one you turn does. AUTO
+  turns the same dials, a point on their rim says where to, and one you take hold of is yours.
+- **JOURNEY plans ahead:** you see the next three chords before they come.
+- **EDIT opens a layer's notes,** from anywhere: a bar as a piano roll with its chords' names, and LENGTH, MOVE, OCTAVE and BARS.
+- **One button, one thing.** ENV is the chords' sound, LFO the bass, four plain knobs each. The deep sound pages are gone; the
+  sounds are as they were.
+- **Sounds in families:** Keys, Pads, Bells & Pluck, Strings & Brass, Leads, and your own first. SELECT goes to the next one while
+  the list is up.
+- **Simple** has the chord's name large and the staves large.
+- **The arpeggiator shows what it plays,** Random too, and exactly as long as its pattern is.
+- A bolt on the battery while it is on a computer's USB, and a battery that hardly shows at night.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/notes.png" width="260" alt="EDIT in the looper: a bar of chords as a piano roll, with their names"><br><b>EDIT</b><br>a layer's chords, to change</td>
+    <td align="center"><img src="docs/images/journey.png" width="260" alt="The drone's JOURNEY: the chord it is on and the next three"><br><b>JOURNEY</b><br>the next three chords</td>
+    <td align="center"><img src="docs/images/simple.png" width="260" alt="Simple: the chord's name and its notes, large, on black"><br><b>Simple</b><br>the name and the notes</td>
+  </tr>
+</table>
 
 ## What the Custom Edition adds
 
 | | CoralFlower 8.1 | Custom Edition |
 | --- | --- | --- |
 | **Looping** | REC writes into a pattern | looper and sequencer on one screen: three free layers and drums, steps on the keys |
-| **Drone** | | eleven scenes, four looks, drums, AUTO and Manual |
+| **Drone** | | twelve dials, eleven moods, four looks, drums, AUTO and Manual |
+| **Notes** | | what you play on a treble and a bass staff |
 | **Effects** | a chain of six | the chain, four living knobs and sixteen live effects |
 | **Presets** | sounds | sounds, and sixteen presets of everything at once |
 | **Keyboard** | chords and scales | also a piano with chord buttons in the corner, and the names of the chords you play |
@@ -100,8 +114,8 @@ Open the part you need.
   On SEQ, turn SELECT to pick one or open SONG. Turn ALGORITHM to select a track or a block in the song.
 - **Six effects** in an order you choose: filter, drive, chorus, phaser, delay and reverb.
 - **Almost 70 sounds** from two synth engines, virtual analogue and FM: pads, keys, strings and basses. Many pads
-  change slowly on their own. Chords and basses have separate lists. Every sound has an editor, and you can save your
-  own.
+  change slowly on their own. Chords and basses have separate lists, in families. Every sound has four plain knobs, and you can
+  save your own.
 - **A plant that grows from your music.** Each note of the chord adds a part: a bloom, a bud, a cluster of berries. The plant's structure follows
   [PlantStudio](https://github.com/pdfernhout/PlantStudio), a program that models real plants.
 - **USB audio.** Record the FM-1’s stereo mix at 44.1 or 48 kHz over the same USB connection you use for MIDI.
@@ -137,8 +151,12 @@ Open the part you need.
   dots at the top say which one is up, and while SELECT turns they are names.
 - **Volume in one place:** GLO opens on *Mix*, the chords, the bass, the drone and the drums side by side. ALGORITHM can be
   the *Volume* on HOME.
-- **EDIT has four plain knobs** that work on every sound: BRIGHT, SOFT (how gently it begins), LONG (how long it rings) and WIDE.
-  An analogue sound has three pages more, on the upper keys: WAVE, FILTER and MOVE. SAVE from there keeps that one sound.
+- **ENV is the chords' sound,** four plain knobs that work on every one: BRIGHT, SOFT (how gently it begins), LONG (how long it
+  rings) and WIDE. **LFO is the bass:** its part, and on the second page its sound with the same four. SAVE from there keeps
+  that one sound.
+- **Notes on a staff:** what sounds stands on a treble and a bass staff on HOME, and fades with the chord's name. What lies too
+  high or too low is written an octave nearer, with 8va or 8vb. GLO > More > NOTES turns it off.
+- **Sounds in families:** PRESETS goes from sound to sound, and while the list is up SELECT goes to the next family.
 - **Up to 16 voices** for a chord with its tails (it was 12).
 - **Seven new sounds:** Felt Piano, Kalimba, Music Box, Harmonium, Singing Bowl, Bamboo and, among the basses, Boom Bass.
 - **Everything stays as you set it,** glide, sustain and the four included, after a power-off too.
@@ -167,7 +185,8 @@ SAVE lets all four rest at once, SELECT goes on to the whole chain of effects.
 
 It does nothing until you say what. Turn it, press GLO, and choose one of twelve: tempo, key, octave, release, the
 arpeggiator's speed, a filter, reverb, delay, Breath (the sound breathes, and the flower with it), the level of the bass or of
-the drone, and the volume. It can be another one with the chords, in Keys and in the drone, and no page opens when you turn it.
+the drone, and the volume. It can be another one with the chords and in Keys, and no page opens when you turn it. In the drone it
+is always AUTO.
 
 </details>
 
@@ -202,9 +221,13 @@ through ten loops, A to J, and after them the song; an empty letter is a new loo
   goes on in the next layer. REC on HOME takes into the next empty layer.
 - **Three ways to begin,** on KNOB4 of an empty loop: *Count in* (a bar), *1st note* (it starts when you do) and *Free*: play
   without a click, press REC on the "1", and the loop finds its tempo and is 1, 2, 4 or 8 bars long.
-- **Steps on the keys:** hold SEQ, and the lower keys are the layer's steps. Hold SEQ and press EDIT for the track's own page.
+- **EDIT opens the layer's notes,** from HOME too, and EDIT again goes back. A bar lies there as a piano roll with its chords'
+  names. SELECT moves the frame, and what is in it you hear. LENGTH, MOVE and OCTAVE are for that chord: MOVE takes nothing
+  else away, and turned back all is as it was. Play a chord and it takes the place of the one in the frame.
+- **Steps on the keys:** hold SEQ, and the lower keys are the layer's steps.
 - **Rub out while it plays:** hold EDIT and a key, and that note or drum goes.
-- **Quick mix:** hold GLO, and the four knobs are the four volumes.- **Any layer is anything:** each has its own sound (PRESETS) and its own volume, and holds chords, single notes or a melody. Go
+- **Quick mix:** hold GLO, and the four knobs are the four volumes.
+- **Any layer is anything:** each has its own sound (PRESETS) and its own volume, and holds chords, single notes or a melody. Go
   down with OCT- and it is your bass.
 - **OCTAVE** moves what a layer holds up or down. **BARS** (KNOB4) is the layer's own length: a short one goes round until the
   longest is over. Bars you take away are kept, and are there again when you turn it back. On the drums hold SEQ and KNOB4 is
@@ -213,10 +236,10 @@ through ten loops, A to J, and after them the song; an empty letter is a new loo
   a step to put it there or take it away, hold it for an accent. RHYTHM lays down one of 31 ready rhythms (turn it back and
   your own is there again), SWING moves it; hold OCT- or OCT+ with a drum and it rolls.
 - **A layer remembers its instrument.** The sound you recorded it with goes with it, and HOME can have another one meanwhile.
-- **ENV tidies** a take that was a little early or late, without making it stiff. **HUMAN**, on the Drums, goes the other way:
+- **ENV, held, tidies** a take that was a little early or late, without making it stiff. **HUMAN**, on the Drums, goes the other way:
   small, living differences in time and strength. Turned all the way left it says Tidy, and every take is tidied by itself.
-- **SEL** mutes the layer, held it clears it; held with a pad it clears that drum alone. ARP gives it its arpeggiator. EDIT
-  opens its sound, and EDIT again goes back.
+- **SEL** mutes the layer, held it clears it; held with a pad it clears that drum alone. ARP gives it its arpeggiator, ENV
+  opens its sound.
 - **The Click** is a metronome: its sound, tempo and time signature on the knobs, and EDIT taps the tempo.
 - The loops are kept over a power-off. The patterns you had before this version keep their letters, and the looper's own loop has
   moved into a free one. A letter with something in it is never emptied by itself.
@@ -227,20 +250,20 @@ through ten loops, A to J, and after them the song; an empty letter is a new loo
 <summary><b>The drone</b></summary>
 
 Hold HOME on the main screen for a player that keeps itself going. PLAY starts and stops it; a key adds a note or takes it
-away, up to four. PRESETS turns through eleven scenes, a sound and a picture together; REC rolls the dice; GLO shows the help.
-SELECT turns the knobs' pages:
+away, up to four. PRESETS turns through eleven moods, a sound, a chord and a picture together; REC rolls the dice; GLO shows the
+help. SELECT turns the pages:
 
-| Page | The four knobs |
+| Page | The four dials |
 | --- | --- |
-| Play | AUTO, CHORD, TONE, LEVEL |
-| Move | JOURNEY (it travels to other chords by itself; Follow goes along with what you play on HOME), BREATH (how deep it breathes), PACE (how fast), MOTION |
-| Sound | SOUND, WIDE, SUB, WIND (the weather, and the breath itself when it breathes) |
-| Notes | SPARKS (how many, how clear), MELODY (Sparks, Phrases or an Arp), PULSE (it glides into a beat, 1 bar to 1/32), SPACE (the reverb) |
+| Sound | FILTER (from dark to open), BLEND (glides through six sounds: Velvet, Choir and on to Bell), SPACE (the room, and how wide it lies in it), MOTION (from still to breathing deep and fast) |
+| Color | ECHO, WARMTH, SUB (a tone an octave under it), LEVEL |
+| Life | JOURNEY (it travels to other chords by itself, and shows the next three; Follow goes along with what you play on HOME), MELODY (nothing, single notes, phrases, runs: the further, the closer), PULSE (it glides into a beat, 1 bar to 1/32), LOOK (Rings, Tunnel, Kaleido, Ridges, or Auto) |
 | Drums | your own drums over it: the upper keys are drums, the lower ones the steps; RHYTHM, KIT (*Drone* has soft ones: heart, taiko, frame drum, rain, wood, bowl, wind), HITS (fewer or more of them, your own steps stay), TEMPO; REC clears them, and again brings them back |
-| Look | LOOK (Rings, Tunnel, Kaleido, Ridges, or Auto), COLOR (Mood goes from cool to hot with the music), GARDEN (how overgrown the picture may get), VIEW |
 
-- **AUTO** turns the knobs and the four for you: Calm, Free or Wild, always towards something that sounds good. Switch it off
-  and all of it goes back to where you had it. **Sleep** gets softer and slower and is silent after twenty minutes.
+- **AUTO,** on ALGORITHM, turns the dials for you, where you can see it: a point on a dial's rim says where it is going. *Calm*
+  stays near where you have it, *Free* goes from one mood towards the next, *Wild* goes far, with beats and chords. SPACE and LEVEL
+  it never touches, and a dial you turn is yours from then on. Switch it off and all of it goes back to where you had it.
+  **Sleep** gets softer and slower and is silent after twenty minutes.
 - **Manual**, to the left of Off: nothing moves by itself, and the keys are HOME's. A lower key is a chord of the scale that
   rings until the next one, an upper key its kind.
 - Its drums are its own: they start and stop with it, stay as you left them and have nothing to do with the loop.
@@ -252,7 +275,7 @@ SELECT turns the knobs' pages:
 - The garden stands in the dark behind them until the music gets to it. A quiet drone grows about half of it, in cool
   colours; strokes, melodies and what you play bring more flowers, wind and butterflies, and warmer colours.
 - Leave it alone for seven seconds and the picture grows over the screen, with the night sky all the way up; touch anything
-  and the keys are back (VIEW turns that off). Press HOME and it rings on, so you can play over it: the keys whose notes it holds have their letters in its
+  and the keys are back. Press HOME and it rings on, so you can play over it: the keys whose notes it holds have their letters in its
   flower's colour. OCT- and OCT+ move it by octaves; both together stop everything.
 
 </details>
@@ -271,8 +294,7 @@ sound of its own. The tempo and the loop stay out of it: over a loop that plays,
 <summary><b>How it looks</b></summary>
 
 - **Seven new themes** in GLO > Look that recolour the plants, the sky and the hills: Midnight, Vapor, Aurora, Sunset,
-  Sakura, Gold and Simple (black and plain, with no flower and no landscape: large letters, and the knob you turn shows its
-  value large). COLOR is its own knob: the theme's own
+  Sakura, Gold and Simple (black and plain, with no flower and no landscape: the chord's name and its notes, large). COLOR is its own knob: the theme's own
   colour, or any of the nine from 8.1.
 - **New landscapes behind the flower,** painted in the theme's own evening light: *Scene* (dusk over the hills), *Ripples* (a
   still lake that takes a ring from every chord), *Rain* and *Comet* (the Milky Way, and a shooting star for every chord).
@@ -300,19 +322,19 @@ sound of its own. The tempo and the loop stay out of it: over a loop that plays,
   no longer silences everything; a computer that lets go of many notes at once no longer leaves a key silent; a knob turned on
   HOME just before the looper opens is no longer lost.
 - Gone, to make room: the connection for a Playtronica Biotron, the rhythm machine's own screen (its rhythms are in LOOP),
-  the coral under water that the Side layout had, the operator pages of the FM sounds and most of the analogue ones' (what
-  they set stays in the sounds as it is), a layer played backwards or at another speed, and variations.
+  the coral under water that the Side layout had, the deep pages of the sounds (what they set stays in the sounds as it is), the
+  arpeggiator's LATCH (the HOLD key does it), a layer played backwards or at another speed, and variations.
 
 </details>
 
 ## Install
 
-This is a home-made edition: the versions before this one have been played on a single FM-1, and version 12 is new. Installing
+This is a home-made edition: the versions before this one have been played on a single FM-1, and version 13 is new. Installing
 firmware is at your own risk. **Save your sounds and patterns first.**
 
 1. Open the newest green run of the
    [custom workflow](https://github.com/VilladsMTB/CoralFlower/actions/workflows/custom.yml), and download the artifact named
-   `coralflower-8.1-custom12` (GitHub asks you to be signed in). The `.fwsc` file inside the zip is the firmware.
+   `coralflower-8.1-custom13` (GitHub asks you to be signed in). The `.fwsc` file inside the zip is the firmware.
 2. Connect the FM-1 straight to the computer with a cable that carries data, not through a hub. If it runs an earlier Custom
    Edition, set its USB to *Computer* first, so that the connection stays up.
 3. Open [CoralFlower's install page](https://ficusficusov.github.io/CoralFlower/) in **Chrome or Edge**, open *Another
