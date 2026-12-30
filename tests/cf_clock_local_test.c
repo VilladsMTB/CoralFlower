@@ -6,6 +6,7 @@
  * Usage: seed <flash>; repro|run <flash> <absolute preset 0|25|30> <wav>. */
 #include <math.h>
 #include "../tools/emu/web/emu_web.c"
+#include "cf_sound_turns.h"
 
 static unsigned checks, failures, clock_bpm, clock_origin, clock_pulse;
 static unsigned frames, drum_ons, melodic_ons;
@@ -131,7 +132,7 @@ int main(int argc,char **argv) {
     CHECK(!cfm.running&&!cfm.on,"boot does not start transport or metronome");
     CHECK((cft_target&3)==1,"HOME PLAY restores the last loop");
     unsigned preset=(unsigned)atoi(argv[3]);
-    turn(EMU_E_PRESETS,(int)preset-(int)cf_snd_pos(0));
+    turn(EMU_E_PRESETS,snd_turns(preset));
     CHECK(cf_snd_pos(0)==preset,"actual requested preset selected, independent of boot default");
     CHECK(cf_snd[0].engine==(preset?ENGI_VA:ENGI_FM6),"actual FM/VA engine selected");
     pump(2000);

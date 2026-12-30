@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "../tools/emu/web/emu_web.c"
+#include "cf_sound_turns.h"
 static unsigned checks,failed,clock_bpm,clock_origin,clock_pulse;
 static FILE *wav;
 static unsigned wav_frames,peak,ons,offs;
@@ -89,7 +90,7 @@ int main(int argc,char **argv) {
     if(argc!=3)return 2;
     unsigned preset=atoi(argv[1]);web_boot();pump(1800);
     unsigned base_sound=cf_snd_pos(0);
-    web_enc(EMU_E_PRESETS,preset);pump(300);
+    web_enc(EMU_E_PRESETS,snd_turns(base_sound+preset));pump(300);
     CHECK(cf_snd_pos(0)==base_sound+preset,"requested preset detents selected");
     CHECK(cf_snd[0].engine==(preset?ENGI_VA:ENGI_FM6),"requested FM/VA engine selected");
     web_buttons(1u << EMU_B_SEQ); web_step(40); web_buttons(1u << EMU_B_SEQ | 1u << EMU_B_EDIT); web_step(40); web_buttons(0); web_step(40);   /* the track's own page */

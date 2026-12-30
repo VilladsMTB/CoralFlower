@@ -4,6 +4,7 @@
  * GPT's rc25 test; here without its voice-pool internals (VOICE_BUDGET_AFTER_BLOCK is GPT's design only): the
  * chord's release tails must survive the drums' fifth lane, with core 1 on. */
 #include "../tools/emu/web/emu_web.c"
+#include "cf_sound_turns.h"
 #include <assert.h>
 
 static const uint8_t pitches[] = {54, 58, 61, 68};
@@ -33,7 +34,7 @@ int main(int argc, char **argv)
     web_boot();
     web_step(2200);
     uint32_t index = cf_snd_index(0, ENGI_VA, pool_pos_factory(ENGI_VA, 29));
-    web_enc(EMU_E_PRESETS, (int)index - (int)cf_snd_pos(0));
+    web_enc(EMU_E_PRESETS, snd_turns(index));
     web_step(300);
     assert(chord->engine == ENGI_VA && trk_vmode(chord) == V_POLY &&
            !strcmp(cf_snd[0].name, "DREAM BELLS"));

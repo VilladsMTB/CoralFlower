@@ -13,6 +13,7 @@ static unsigned checks, failed;
 #define FELUCCA_CDC 1
 #define FM1_TICKS_PER_US 1u
 #include "../tools/emu/web/emu_web.c"
+#include "cf_sound_turns.h"
 static void ua_service_paced(uint32_t t, int isr) { (void)t; (void)isr; ua_service(); }
 static FILE *wav;
 static unsigned frames, usb_on;
@@ -74,7 +75,7 @@ static void pages(const char *path) {
 int main(int argc,char **argv) {
     if(argc!=4)return 2;
     unsigned preset=atoi(argv[1]);
-    web_boot();pump(2200);web_enc(EMU_E_PRESETS,preset);pump(250);
+    web_boot();pump(2200);web_enc(EMU_E_PRESETS,snd_turns(cf_snd_pos(0)+preset));pump(250);
     tap(EMU_B_ARP);web_enc(EMU_E_K1,1);pump(40);
     CHECK(cu.scr==SCR_ARP&&cu.page[SCR_ARP]==0&&cu.arp_on,"actual ARP Pattern screen and on state");
     web_keys((1u<<7)|(1u<<11)|(1u<<14));pump(200);

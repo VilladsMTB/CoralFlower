@@ -30,6 +30,7 @@ static int test_flash_read(uint32_t off,void *dst,uint32_t n);
 static void test_flash_wait(void);
 #define ST_ASYNC_WAIT() test_flash_wait()
 #include "../tools/emu/web/emu_web.c"
+#include "cf_sound_turns.h"
 
 static int sim_on, sim_nor_only, sim_irq_off, sim_audio, pcm_started, source_invalid;
 static uint64_t next_sof,next_timer,next_audio,next_midi;
@@ -299,7 +300,7 @@ static void wav_header(unsigned n) {
 int main(int argc,char **argv) {
     if(argc<5||argc>6)return 2;
     unsigned preset=atoi(argv[1]),chip=atoi(argv[3]);rate=atoi(argv[2]);
-    web_boot();web_step(5000);web_enc(EMU_E_PRESETS,preset);web_step(1500);
+    web_boot();web_step(5000);web_enc(EMU_E_PRESETS,snd_turns(cf_snd_pos(0)+preset));web_step(1500);
     CHECK(cf_snd[0].engine==(preset?ENGI_VA:ENGI_FM6),"correct FM/VA code path selected");
     cs.fx.on=(1u<<CFX_N)-1;cf_fx_apply(&cs.fx);cs.clock_in=1;cs.bass_on=1;cs.arp.rate=6;
     cu.arp_on=1;cf_send_config();web_keys(1u<<7);web_step(600);

@@ -17,6 +17,7 @@ static unsigned checks, failed;
 #define FELUCCA_CDC 1
 #define FM1_TICKS_PER_US 1u
 #include "../tools/emu/web/emu_web.c"
+#include "cf_sound_turns.h"
 
 /* The host emulator has no TIMER5/USB bus. The test schedules its bus separately. */
 static void ua_service_paced(uint32_t t0, int isr) { (void)t0; (void)isr; ua_service(); }
@@ -59,7 +60,7 @@ int main(int argc,char **argv) {
     if(argc<4 || argc>5)return 2;
     unsigned preset=atoi(argv[1]),rate=atoi(argv[2]);
     web_boot();web_step(1800);
-    web_enc(EMU_E_PRESETS,preset);web_step(300);
+    web_enc(EMU_E_PRESETS,snd_turns(cf_snd_pos(0)+preset));web_step(300);
     if(argc==5) { cs.fx.on=(1u<<CFX_N)-1u;cf_fx_apply(&cs.fx); }
     /* A real panel chord, then release. A SEQ pattern supplies MIDI transport. */
     web_buttons(1u << EMU_B_SEQ); web_step(40); web_buttons(1u << EMU_B_SEQ | 1u << EMU_B_EDIT); web_step(40); web_buttons(0); web_step(40);   /* the track's own page */

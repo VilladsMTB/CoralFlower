@@ -34,6 +34,7 @@
 typedef struct { uint8_t used, ver, engine, np; } up_rec_t;
 static struct { up_rec_t r[UP_PER_BANK]; } up_bank[UP_SLOTS / UP_PER_BANK];
 static int16_t up_value(const up_rec_t *r, uint32_t i) { (void)r; (void)i; return 0; }
+static int8_t up_src = -1;                     /* (upreset.c's) */
 #include "../firmware/src/va_store.c"
 static const char *const N_VA_FTYPE[] = {"LP", "BP", "HP", "NOTCH"};
 /* version 2's morph position names (eng_va.c va_morph_name, before the 128-name list): the reference */

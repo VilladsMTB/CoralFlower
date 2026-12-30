@@ -6,6 +6,7 @@
  * Usage: <preset 0|25|30> <pattern|rhythm: the pattern with drums> <output.wav>. */
 #define CF_ARP_PAUSE_FIXTURE
 #include "cf_arp_pause_test.c"
+#include "cf_sound_turns.h"
 
 static const uint32_t chord_keys = (1u<<7)|(1u<<11)|(1u<<14);
 static unsigned cases;
@@ -98,7 +99,7 @@ int main(int argc,char **argv)
     int rhythm=!strcmp(argv[2],"rhythm");
     if((preset!=0&&preset!=25&&preset!=30)||(!rhythm&&strcmp(argv[2],"pattern")))return 2;
     web_boot();pump(2000);
-    web_enc(EMU_E_PRESETS,(int)preset-(int)cf_snd_pos(0));pump(250);
+    web_enc(EMU_E_PRESETS,snd_turns(preset));pump(250);
     CHECK(cf_snd_pos(0)==preset&&cf_snd[0].engine==(preset?ENGI_VA:ENGI_FM6),"actual requested FM/VA preset selected");
     web_buttons(1u << EMU_B_SEQ); web_step(40); web_buttons(1u << EMU_B_SEQ | 1u << EMU_B_EDIT); web_step(40); web_buttons(0); web_step(40);   /* the track's own page */
     web_keys(1u<<7);pump(40);web_keys(0);pump(100);

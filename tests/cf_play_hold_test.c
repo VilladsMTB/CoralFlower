@@ -4,6 +4,7 @@
  * Arguments: check|baseline|trace RETRIG GLIDE PRESET [ARP: 0 off, 1 clocked, 2 strum].
  * trace is also runnable against the pre-change player for byte-exact comparison. */
 #include "../tools/emu/web/emu_web.c"
+#include "cf_sound_turns.h"
 static unsigned checks, failed, ons[16], offs[16], midi_held[16][128];
 static uint32_t pcm_hash=2166136261u, midi_hash=2166136261u;
 static int tracing;
@@ -135,7 +136,7 @@ int main(int argc,char **argv)
     int baseline=!strcmp(argv[1],"baseline");
     tracing=!strcmp(argv[1],"trace");unsigned rt=atoi(argv[2]),g=atoi(argv[3]),preset=atoi(argv[4]);
     unsigned arp=argc>5?atoi(argv[5]):0;
-    web_boot();pump(1800);web_enc(EMU_E_PRESETS,preset);pump(300);
+    web_boot();pump(1800);web_enc(EMU_E_PRESETS,snd_turns(cf_snd_pos(0)+preset));pump(300);
     cs.chord.algo=CF_ALG_TOP_LOCK;cs.chord.quantize=CF_Q_OFF;
     cs.retrig=rt;cs.bass_on=1;cs.octaver=1;cs.midi_out=1;cs.ch_chord=0;cs.ch_bass=1;
     cu.arp_on=arp!=0;cs.arp.mode=arp==2?CF_ARP_STRUM_UP:CF_ARP_UP;

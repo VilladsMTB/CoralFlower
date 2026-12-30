@@ -287,19 +287,19 @@ static void check_loop_copy(unsigned target)
             CHECK(!memcmp(&before[i], &sq_st.pat[i], sizeof before[i]), "undo/redo preserves other patterns");
 }
 
-enum { CHANGE_BARS, CHANGE_POSITION, CHANGE_DRUM };
+enum { CHANGE_BARS, CHANGE_POSITION, CHANGE_DRUM };   /* (Custom Edition: BARS on KNOB 4, no POSITION knob) */
 static void check_clear_cue(unsigned change)
 {
     sq_pat_t before, cleared;
     open_rhythm_page();
     open_track();
     CHECK(cu.scr == SCR_SQED && squ.trk == SQ_DRUMS && squ.lane == 0, "Kick editor opened");
-    turn_knob(EMU_E_K3, 1);                        /* two active bars */
+    turn_knob(EMU_E_K4, 1);                        /* two active bars */
     hold_button(EMU_B_OCTUP, 1);
     turn_knob(EMU_E_SELECT, 1);                    /* copy the rhythm's bar into bar 2 */
     hold_button(EMU_B_OCTUP, 0);
     turn_knob(EMU_E_SELECT, -1);
-    turn_knob(EMU_E_K3, -1);                       /* bar 2 stays stored outside the one-bar window */
+    turn_knob(EMU_E_K4, -1);                       /* bar 2 stays stored outside the one-bar window */
     web_step(800);
     before = sq_st.pat[0];
     CHECK(before.hit[0][0] && before.hit[0][1] && before.hit[1][0] && before.hit[1][1],
@@ -312,11 +312,12 @@ static void check_clear_cue(unsigned change)
     unsigned lane = 0, first = 0, end = 1;
     const char *expected;
     if (change == CHANGE_BARS) {
-        turn_knob(EMU_E_K3, 1);
+        turn_knob(EMU_E_K4, 1);
         end = 2;
         expected = "let go: clear Kick, bars 1-2\nturn [SELECT]: erase";
     } else if (change == CHANGE_POSITION) {
-        turn_knob(EMU_E_K4, 1);
+        sq_touch();
+        sq_set_start(sq_cur(), SQ_DRUMS, 1);       /* (an older pattern's) */
         first = 1;
         end = 2;
         expected = "let go: clear Kick, bar 2\nturn [SELECT]: erase";
@@ -355,7 +356,7 @@ static void check_ten_patterns(void)
         CHECK(squ.pat == p && sq_empty(&sq_st.pat[p]), "new pattern starts empty");
         open_track();
         tap_key(7 + (p - 8) * 2);
-        turn_knob(EMU_E_K3, -3);
+        turn_knob(EMU_E_K4, -3);
         web_step(800);
         CHECK(sq_st.pat[p].nev == 1, "a chord is recorded in I/J");
         tap_button(EMU_B_SAVE);

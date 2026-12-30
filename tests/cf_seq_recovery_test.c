@@ -247,7 +247,7 @@ static void seq_sanitize_noop(void)
                     for (unsigned t = 0; t < SQ_NTRK; t++) {
                         sq_set_bars(v, t, 1u + p % SQ_BARS);
                         sq_set_start(v, t, SQ_BARS - (1u + p % SQ_BARS));
-                        for (unsigned b = 0; b < SQ_BARS; b++) sq_set_steps(v, t, b, SQ_KS[grid]);
+                        for (unsigned b = 0; b < SQ_BARS; b++) v->steps[t][b] = SQ_KS[grid];
                     }
                 }
                 before = sq_st; sq_sanitize();
