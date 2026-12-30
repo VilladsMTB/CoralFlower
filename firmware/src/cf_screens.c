@@ -8,6 +8,7 @@ static uint8_t cu_name_single;                   /* .. it is single notes (no ch
 static uint8_t cu_name_live;
 static uint32_t cu_name_ms;
 
+#include "cf_notesv.c"                          /* (the same as notes) */
 static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint32_t n, const uint8_t *note)
 {
     cf_spell_t sp = cu_spell;
@@ -32,6 +33,7 @@ static void name_set(uint32_t root, uint32_t mask, int bass_pc, int single, uint
         }
     }
     cu_name_single = (uint8_t)single;
+    ns_set(root, mask, !single, n, note, &sp);
     if (single) {
         char a[4];
         int k = 0;
@@ -81,14 +83,6 @@ static void name_update(void)
     cu_name_ms = cu_name_live ? cu.now : cu_name_ms;
 }
 
-/* a sound's number in its row, "007" */
-static void snd_num(uint32_t idx, char *b)
-{
-    b[0] = (char)('0' + (idx + 1u) / 100u % 10u);
-    b[1] = (char)('0' + (idx + 1u) / 10u % 10u);
-    b[2] = (char)('0' + (idx + 1u) % 10u);
-    b[3] = 0;
-}
 static void draw_top_sound(uint32_t part, int xmax)   /* its name, as far as there is room before what plays */
 {
     char nm[13];
@@ -107,6 +101,7 @@ static void draw_top_sound(uint32_t part, int xmax)   /* its name, as far as the
 #include "cf_presetv.c"                         /* (the presets') */
 #include "cf_livev.c"                            /* (the live effects') */
 #include "cf_fourv.c"                            /* (.. the four on FX) */
+#include "cf_dialv.c"                            /* (.. the drone's dials) */
 static void draw_title(const char *t, const char *note);
 /* ------------------------------------------------------------------- FX --- */
 /* the selected effect's own little picture, x0..x0+w along, its foot on yb, at most h tall */
@@ -216,6 +211,7 @@ static void draw_fx(void)
 static void draw_home(void)
 {
     char key[16], k2[8];
+    int xr = 234;                                /* the corner's right edge */
     if (dru.show)                                /* (to the DRONE, HOME held, and back from it: cf_drone.c) */
         drn_picture(Y_VIEW, H_VIEW);
     else {
@@ -230,8 +226,11 @@ static void draw_home(void)
         return;
     {                                            /* (let go it is gone within half a second, in three steps) */
         uint32_t ago = cu.now - cu_name_ms;
-        if (cu_name[0] && ago < 500u && !cf_bare)
-            draw_chord_name(6, Y_VIEW + 7, cu_name, cu_name_sub, cu_name_single, ago < 260u ? 0 : 1 + (int)(ago - 260u) / 80);
+        int pale = ago < 260u ? 0 : 1 + (int)(ago - 260u) / 80;
+        if (cu_name[0] && ago < 500u && !cf_bare) {
+            ns_home(pale);
+            draw_chord_name(6, Y_VIEW + 7, cu_name, cu_name_sub, cu_name_single, pale);
+        }
     }                                            /* (C MAJ's caps are at + 7) */
     /* the key in the corner */
     if (ui_quantize() != CF_Q_OFF) {
@@ -244,11 +243,16 @@ static void draw_home(void)
     }
     if (cf_bare) {
         int on = cu_name[0] && cu.now - cu_name_ms < 500u;
-        draw_big(on ? cu_name : key, on ? FL_INK : FL_BG3);
+        sp_single = cu_name_single ? cu_name : 0;
+        if (ns_on())
+            ns_big(on ? cu_name : key, nsv.note, on ? nsv.n : 0, &nsv.sp);
+        else
+            draw_big(on ? cu_name : key, on ? FL_INK : FL_BG3);
+        xr = ns_on() ? 126 : xr;                 /* (the staves have the right side) */
         if (!on)
             key[0] = 0;
     }
-    fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, key, 1), Y_VIEW + 4, key, FL_INK2, FL_BG, 1);
+    fb_text_halo(&CF_FONT_UI, cf_bare && ns_on() ? 8 : 234 - fb_text_w(&CF_FONT_UI, key, 1), Y_VIEW + 4, key, FL_INK2, FL_BG, 1);
     if (cs.chord.octave) {
         char b[8];
         b[0] = 'O';
@@ -258,13 +262,13 @@ static void draw_home(void)
         b[4] = cs.chord.octave > 0 ? '+' : '-';
         b[5] = (char)('0' + (cs.chord.octave > 0 ? cs.chord.octave : -cs.chord.octave));
         b[6] = 0;
-        fb_text_halo(&CF_FONT_UI, 234 - fb_text_w(&CF_FONT_UI, b, 1), Y_VIEW + 18, b, C_ACC(1), FL_BG, 1);
+        fb_text_halo(&CF_FONT_UI, xr - fb_text_w(&CF_FONT_UI, b, 1), Y_VIEW + (xr < 234 ? 4 : 18), b, C_ACC(1), FL_BG, 1);
     }
     if (cf_sn.running) {                       /* the beat */
         int i;
         for (i = 0; i < cs.beats; i++) {
             int on = i == (cf_sn.beat + cs.beats - 1) % cs.beats;
-            fb_rect(234 - (cs.beats - i) * 6, Y_VIEW + H_VIEW - 8, 4, 4, on ? C_ACC(0) : FL_BG3);
+            fb_rect(xr - (cs.beats - i) * 6, Y_VIEW + H_VIEW - 8, 4, 4, on ? C_ACC(0) : FL_BG3);
         }
     }
 }
@@ -310,49 +314,12 @@ static void draw_sel(void)
     draw_sel_pointer();
 }
 
-/* ENV: the envelope's shape, drawn over the plant */
-static void draw_env(void)
+/* ENV, and LFO's second page: a sound and its four knobs */
+static void draw_sound(void)
 {
-    static const char *const TGT[4] = {"Chord + bass", "Chord", "Bass", "Layer"};
-    int a = cf_env_get(env_part(), 0), d = cf_env_get(env_part(), 1), sl = cf_env_get(env_part(), 2);
-    int r = cf_env_get(env_part(), 3), x0 = 16, yb = Y_VIEW + H_VIEW - 14, yt = VIEW_Y;
-    int xa = x0 + 8 + a * 44 / 99, xd = xa + 8 + d * 44 / 99, xs = xd + 40, xr = xs + 8 + r * 50 / 99;
-    int ys = yb - (yb - yt) * sl / 99;
     draw_land();
-    draw_head(TGT[cu.env_tgt % 4u]);
-
-    fb_hline(x0, yb, 210, FL_BG3);
-    fb_line(x0, yb, xa, yt, C_ACC(1));
-    fb_line(xa, yt, xd, ys, C_ACC(1));
-    fb_line(xd, ys, xs, ys, C_ACC(1));
-    fb_line(xs, ys, xr, yb, C_ACC(1));
-    fb_rect(xa - 1, yt - 1, 3, 3, C_ACC(0));
-    fb_rect(xd - 1, ys - 1, 3, 3, C_ACC(0));
-    fb_rect(xs - 1, ys - 1, 3, 3, C_ACC(0));
-}
-
-/* EDIT: the sound and its four plain knobs; a VA sound's sections */
-static void draw_edit(void)
-{
-    static const char *const PART[3] = {"the chords", "the bass", "the layer"};
-    static const char *const H[2] = {"KEYS", "more"};
-    uint32_t part = cu.edit_part, sec = cu.edit_sec, pg = cu.page[SCR_EDIT], n;
-    char t[24];
-    draw_land();
-    str_cpy(t, cfe_page_title(part, sec, pg), sizeof t);
-    n = str_len(t);
-    if (n && t[n - 1] == '+')
-        t[n - 1] = 0;
-    draw_head(t);
-    if (cfe_plain(part, sec))
-        draw_head_note(PART[part % 3u]);
-#if FELUCCA_VA
-    draw_view(cfe_glide_pg(part, sec, pg) ? view_glide : cfe_plain(part, sec) ? view_plain : view_va);
-#else
-    draw_view(cfe_glide_pg(part, sec, pg) ? view_glide : view_plain);
-#endif
-    if (cfe_va(part))
-        draw_hints(H, 1);
+    draw_head(cf_snd[ui_snd_part() % 3u].name);
+    draw_view(view_plain);
 }
 
 static void draw_generic(void)
@@ -373,6 +340,10 @@ static void draw_generic(void)
     case SCR_BASS: {
         char b[16], a[4];
         int i;
+        if (cu.page[SCR_BASS]) {
+            draw_sound();
+            break;
+        }
         b[0] = 0;
         for (i = 0; i < cf_sn.nb && i < 2; i++) {   /* the bass's notes now, "C2  C3" */
             cf_pc_name(cf_sn.bass[i] % 12u, &cu_spell, a);
@@ -409,39 +380,38 @@ static void draw_generic(void)
 }
 
 /* ---------------------------------------------------------------- popups --- */
-static void draw_pop_sound(uint32_t part)
+static void draw_pop_sound(void)                 /* a family, five of its sounds; under them what SELECT brings, or what a bass is for */
 {
-    int x = 16, y = Y_VIEW + 26, w = 208, h = 94, i;
-    uint32_t n = cf_snd_count(part), pos = cf_snd_pos(part);
-    char a[4], b[4], t[12];
-    draw_panel(x, y, w, h);
-    fb_text(&CF_FONT_UI, x + 8, y + 5, part == 2u ? "LAYER SOUND" : part ? "BASS SOUND" : "CHORD SOUND", C_ACC(0), 1);
-    if (sqp.on && cfk_own[part]) {               /* (the loop's own, that plays: this one turns) */
-        char l[8] = "LOOP A";
-        l[5] = (char)('A' + cfk_own[part] - 1u);
-        fb_text(&CF_FONT_UI, x + 92, y + 5, l, FL_INK2, 1);
-    }
-    snd_num(pos, a);
-    snd_num(n ? n - 1u : 0u, b);
-    str_cpy(t, a, sizeof t);
-    str_cpy(t + 3, " / ", 4);
-    str_cpy(t + 6, b, 4);
+    uint32_t l = snl.list, f = cf_row_fam(l, snl.row), a = cf_lst.fam[l][f], n = cf_lst.fam[l][f + 1u] - a, e, pos;
+    int x = 16, y = Y_VIEW + 18, w = 208, i, at = (int)(snl.row - a), top = clampi(at - 2, 0, n > 5u ? (int)n - 5 : 0);
+    char t[32];
+    draw_panel(x, y, w, 112);
+    fb_text(&CF_FONT_UI, x + 8, y + 5, CF_FAM[f], C_ACC(0), 1);
+    kint(t, at + 1, " / ");
+    kint(t + str_len(t), (int)n, 0);
     fb_text_r(&CF_FONT_UI, x + w - 8, y + 5, t, FL_INK2, 1);
-    for (i = -2; i <= 2; i++) {
-        uint32_t idx = n ? (pos + n * 2u + (uint32_t)(i + 2) - 2u) % n : 0u, e, pp;
-        char nm[13], num[4];
-        int yy = y + 22 + (i + 2) * 14;
-        cf_snd_at(part, idx, &e, &pp);
-        pool_name(e, pp, nm);
-        snd_num(idx, num);
-        if (!i)
+    for (i = 0; i < 5 && top + i < (int)n; i++) {
+        int on = top + i == at, yy = y + 22 + i * 14;
+        if (on) {
             fb_rect(x + 4, yy - 1, w - 8, 14, FL_BG2);
-        if (i && idx == 0u)                      /* the row starts again here */
-            fb_hline(x + 8, yy - 2, w - 16, C_ACC(3));
-        fb_text(&CF_FONT_UI, x + 8, yy, num, i ? FL_INK3 : FL_INK2, 1);
-        fb_text(&CF_FONT_UI, x + 38, yy, cf_engine_name(e), i ? FL_INK3 : C_SEC(0), 1);
-        fb_text(&CF_FONT_UI, x + 64, yy, nm, i ? FL_INK2 : FL_INK, 1);
+            fb_rect(x + 4, yy - 1, 3, 14, C_ACC(0));
+        }
+        cf_row_at(l, a + (uint32_t)(top + i), &e, &pos);
+        pool_name(e, pos, t);
+        if (f == CF_F_INIT)
+            str_cpy(t, e == ENGI_FM6 ? "INIT FM" : "INIT VA", sizeof t);
+        fb_text(&CF_FONT_UI, x + 14, yy, t, on ? FL_INK : FL_INK2, 1);
     }
+    fb_hline(x + 8, y + 94, w - 16, FL_BG3);
+    if (f == CF_F_BASS) {
+        str_cpy(t, CF_BASS_IS[at % 12], sizeof t);
+    } else {
+        str_cpy(t, "SELECT: ", sizeof t);
+        str_cpy(t + 8, CF_FAM[cf_row_fam(l, cf_row_jump(l, snl.row, 1))], sizeof t - 8u);
+        if (snl.sel)
+            t[0] = 0;
+    }
+    fb_text(&CF_FONT_UI, x + 8, y + 97, t, FL_INK2, 1);
 }
 
 static void draw_pop_algo(void)
@@ -469,9 +439,7 @@ static void draw_pop_algo(void)
 static void draw_popup(void)
 {
     switch (cu.pop) {
-    case POP_SOUND_CHORD: draw_pop_sound(CF_PART_CHORD); break;
-    case POP_SOUND_BASS: draw_pop_sound(CF_PART_BASS); break;
-    case POP_SOUND_LAYER: draw_pop_sound(CF_PART_LAYER); break;
+    case POP_SOUND: draw_pop_sound(); break;
     case POP_ALGO: draw_pop_algo(); break;
     case POP_KNOB: draw_algo_pill(); break;
     case POP_OCTAVE: {
@@ -502,7 +470,8 @@ static void draw_popup(void)
         break;
     }
     default:                                     /* Contrast: the knob that turns, in big letters */
-        if (CF_THEME_OF(cs.accent) == CF_TH_CONTRAST && cu.knob_ms[cu.knob_last & 3u] &&
+        if (!(cu.scr == SCR_SQED && squ.trk != SQ_DRUMS) && !(cu.scr == SCR_DRONE && !drn_pads()) &&   /* (not over the notes it moves; a dial says it itself) */
+            CF_THEME_OF(cs.accent) == CF_TH_CONTRAST && cu.knob_ms[cu.knob_last & 3u] &&
             cu.now - cu.knob_ms[cu.knob_last & 3u] < 1200u) {
             cf_knob_t o;
             memset(&o, 0, sizeof o);
@@ -523,7 +492,7 @@ static const char *scr_name(void) { return pre_page() ? "PRESETS" : SCR_NAME[cu.
 static void cf_ui_draw(void)
 {
     static uint16_t was;                         /* (what is up: its captions begin as it comes) */
-    static const uint8_t PIC_Y[SCR_N] = {[SCR_SEL] = 74, [SCR_ENV] = 62, [SCR_EDIT] = 66, [SCR_ARP] = 72};
+    static const uint8_t PIC_Y[SCR_N] = {[SCR_SEL] = 74, [SCR_ENV] = 66, [SCR_ARP] = 72};
     static const uint8_t GLO_Y[GLO_NPAGE] = {[GLO_LOOK] = 60, [GLO_PLAY] = 60, [GLO_ALGO] = 66, [GLO_CHANNELS] = 64};
     uint16_t up = (uint16_t)(cu.scr | (ui_page() ? *ui_page() : 0) << 4 | fnd.on << 8 | (sq_page(cu.scr) ? (uint32_t)squ.trk + 4u * lpu.click : 0u) << 9 | (uint32_t)lvu.up << 12);
     CFU_MARK(CFU_DRAW);
@@ -610,9 +579,9 @@ static void cf_ui_draw(void)
         draw_topbar(cu.scr == SCR_SQED ? sq_trk_name(squ.trk) : scr_name());
         if (cu.scr == SCR_DRONE && !tabs_up())   /* (its picture is all there is: its page is named up here) */
             fb_text(&CF_FONT_UI, 11 + fb_text_w(&CF_FONT_UI, SCR_NAME[SCR_DRONE], 1), Y_TOP + 1, DRN_PAGE[dru.page], FL_INK, 1);
-        if (cu.scr == SCR_EDIT && !tabs_up())    /* the sound edited, after SOUND */
-            fb_text(&CF_FONT_UI, 4 + fb_text_w(&CF_FONT_UI, SCR_NAME[cu.scr], 1) + 7, Y_TOP + 1,
-                    cf_snd[cu.edit_part].name, FL_INK3, 1);
+        if (cu.scr == SCR_ENV)                   /* whose it is, after SOUND */
+            fb_text(&CF_FONT_UI, 11 + fb_text_w(&CF_FONT_UI, SCR_NAME[SCR_ENV], 1), Y_TOP + 1,
+                    SQ_TRK_NAME[cu.edit_part + (sq_lp1(cfk_own[cu.edit_part % 3u]) ? 4u : 0u)], FL_INK3, 1);
     }
     cu_hints = 0;                                /* (the screen names its hints while it draws: draw_hints) */
     fb_clip(0, Y_VIEW, FB_W, Y_VIEW + H_VIEW);
@@ -623,9 +592,7 @@ static void cf_ui_draw(void)
     else if (cu.scr == SCR_SEL)
         draw_sel();
     else if (cu.scr == SCR_ENV)
-        draw_env();
-    else if (cu.scr == SCR_EDIT)
-        draw_edit();
+        draw_sound();
     else if (cu.scr == SCR_FX)
         draw_fx();
     else if (sq_screen(cu.scr))
@@ -650,8 +617,7 @@ static void cf_ui_draw(void)
         if (!lp_plaque_top())                    /* (a take: the plaque instead, cf_loopv.c) */
             draw_top_hints(x + fb_text_w(&CF_FONT_UI, sn, 1));
     } else if (cu.scr != SCR_HOME && !lp_plaque_top())   /* (the plaque in the PLAY hint's place) */
-        draw_top_hints(4 + fb_text_w(&CF_FONT_UI, scr_name(), 1) +
-                       (cu.scr == SCR_EDIT ? 7 + fb_text_w(&CF_FONT_UI, cf_snd[cu.edit_part].name, 1) : 0));
+        draw_top_hints(4 + fb_text_w(&CF_FONT_UI, scr_name(), 1));
     if (cu.upd_left) {                           /* the update gesture: a countdown over everything */
         char b[2];
         b[0] = (char)('0' + cu.upd_left % 10u);

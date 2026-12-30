@@ -8,12 +8,10 @@
  *   ALGORITHM   the layer: 1, 2, 3, Drums, the Click
  *   PRESETS     the layer's sound, the drums' kit, the click's sound
  *   knobs       VOLUME, SOUND, OCTAVE, BARS; Drums VOLUME, RHYTHM, SWING, BARS (SEQ held HUMAN); Click LEVEL, SOUND, TEMPO, TIME SIG
- *   ENV         Tidy (HUMAN's left end: every take is tidied by itself); FX held, the live effects (cf_liveui.c)
-
- *   SEQ held    the lower keys are the layer's steps (cf_sequi.c sq_stp_down); EDIT then opens the track's own page
- *   EDIT held   a key takes out what it plays (sq_erase_poll); GLO held the knobs are the four volumes
- *   SEL         the layer silent, held it clears; ARP its arpeggiator; EDIT its sound, again back; on the Click EDIT taps
- *               the tempo
+ *   ENV         the layer's sound, again back; held Tidy (HUMAN's left end: every take is tidied by itself)
+ *   EDIT        the layer's notes, again back; held a key takes out what it plays (sq_erase_poll); on the Click the tempo
+ *   SEQ held    the lower keys are the layer's steps (cf_sequi.c sq_stp_down); GLO held the knobs are the four volumes
+ *   SEL         the layer silent, held it clears; ARP its arpeggiator; FX held, the live effects (cf_liveui.c)
  *   OCT         held with a pad (the Drums): it rolls (cf_sequi.c sq_roll)
  * In a track open ENV and ARP do the same with the track there. */
 
@@ -147,9 +145,8 @@ static void lp_octave(int d)                     /* the layer's notes an octave 
         lpu.sum = lp_sum(p, squ.trk);
     }
 }
-static void lp_octave_info(cf_knob_t *o)
+static void lp_oct_say(cf_knob_t *o, uint32_t n) /* n: the lowest note, 0xFF none yet */
 {
-    uint32_t n = lp_low();
     kfmt(o->name, 12, "OCTAVE");
     kint(o->val, n == 0xFFu ? cs.chord.octave : (int)n / 12 - 1, 0);
     if (n != 0xFFu) {                            /* (its lowest note) */
@@ -158,6 +155,67 @@ static void lp_octave_info(cf_knob_t *o)
         str_cpy(b + str_len(b), o->val, 3);
         kfmt(o->val, 14, b);
     }
+}
+static void lp_octave_info(cf_knob_t *o) { lp_oct_say(o, lp_low()); }
+
+/* .. and in the track's notes: what is in the frame alone. MOVE: a step earlier or later, never through its neighbours, and
+ * nothing is lost: chords that touch go on touching, the one gets as much longer as the other gets shorter */
+static uint32_t lp_low_ev(const sq_ev_t *e)
+{
+    uint32_t j, n = 0xFF;
+    for (j = 0; j < e->n; j++)
+        n = e->note[j] < n ? e->note[j] : n;
+    return n;
+}
+static void lp_ev_octave(sq_ev_t *e, int d, int keyed)
+{
+    int j, o = (e->algo_oct >> 2) + d;
+    for (j = 0; j < e->n; j++)
+        if (e->note[j] + 12 * d < 12 || e->note[j] + 12 * d > 120)
+            break;
+    if (j < e->n || (keyed && (o < 0 || o > 6))) {
+        cf_message(d < 0 ? "That is as low as it goes" : "That is as high as it goes");
+        return;
+    }
+    fm1_irq_off();
+    for (j = 0; j < e->n; j++)
+        e->note[j] = (uint8_t)(e->note[j] + 12 * d);
+    if (o >= 0 && o <= 6)                        /* (an older pattern's keys, that follow HOME's) */
+        e->algo_oct = (uint8_t)((e->algo_oct & 3u) | (uint32_t)o << 2);
+    fm1_irq_on();
+}
+static void lp_ev_move(sq_pat_t *p, uint32_t at, int d)
+{
+    sq_ev_t *e = &p->ev[at], *pre = 0;
+    int su = (int)(SQ_U / sq_steps(p, e->trk, e->bar)), s = (int)sq_ev_start(p, e), z = s + e->len, to, ps = 0;
+    int in = sq_trk_plays(p, e->trk, e->bar), lo = in ? (int)(sq_ts(p, e->trk) * SQ_U) : 0;
+    int hi = in ? lo + (int)(sq_tbars(p, e->trk) * SQ_U) : (int)(SQ_BARS * SQ_U);
+    uint32_t j;
+    for (j = 0; j < p->nev; j++) {
+        int os = (int)sq_ev_start(p, &p->ev[j]);
+        if (j == at || p->ev[j].trk != e->trk || !sq_ev_on(&p->ev[j]))
+            continue;
+        if (os < s && (!pre || os > ps))
+            pre = &p->ev[j], ps = os;
+        if (os > s && os < hi)
+            hi = os;
+    }
+    if (pre && ps + su > lo)
+        lo = ps + su;
+    to = s + d * su;
+    to = d > 0 ? (to > hi - su ? hi - su : to) : to < lo ? lo : to;
+    if (d > 0 ? to <= s : to >= s)
+        return;
+    z = z >= hi || to + e->len > hi ? hi : to + e->len;
+    fm1_irq_off();
+    if (pre && (ps + pre->len == s || ps + pre->len > to))
+        pre->len = (uint16_t)(to - ps);
+    e->bar = (uint8_t)((uint32_t)to / SQ_U);
+    e->pos = (uint8_t)((uint32_t)to % SQ_U);
+    e->len = (uint16_t)(z - to);
+    fm1_irq_on();
+    squ.bar = e->bar;                            /* (the frame with it) */
+    squ.step = (uint8_t)(e->pos / SQ_SU(p));
 }
 
 /* ---------------------------------------------------------------- RHYTHM --- */
@@ -355,7 +413,7 @@ static int lp_tidy_to(uint32_t pat, uint32_t trk, uint32_t lv)   /* 1: it is not
     return moved;
 }
 static const char *const LP_TIDIED[3] = {"As you played it", "Tidy: to the nearest 1/8", "Tidy: to the nearest 1/4"};
-static void lp_tidy(void)                        /* ENV tapped */
+static void lp_tidy(void)                        /* ENV held */
 {
     uint32_t lv = 1;
     if (lp_click() || !sq_track_has(sq_cur(), squ.trk)) {
@@ -386,7 +444,7 @@ static void lp_open(uint32_t was)
         squ.pat = sqk.pat;
     if (cu.scr == SCR_SQ || cu.scr == SCR_SEQ)
         cu.scr = squ.pat == SQ_SONGPG ? SCR_SQ : SCR_SEQ;
-    lpu.ed = (was == SCR_SEQ || lpu.ed) && (cu.scr == SCR_EDIT || cu.scr == SCR_ENV || cu.scr == SCR_SAVE);
+    lpu.ed = (uint8_t)(cu.scr != SCR_ENV && cu.scr != SCR_SAVE ? 0 : was == SCR_SEQ || was == SCR_SQED ? was : lpu.ed);
     if (cu.scr != SCR_SEQ)
         return;
     if (sqk.on)
@@ -432,6 +490,31 @@ static void lp_tap(void)
     kint(b, cs.bpm, 0);
     ui_say("Tempo: ", b);
 }
+/* EDIT, wherever it is pressed: the notes. The loop that plays, or was up last, on the song's page the frame's; its track
+ * in the frame, or the first that has any. An empty one too: its frame says "play a chord" */
+static void lp_notes(void)
+{
+    int here = sq_page(cu.scr), song = squ.pat >= SQ_NPAT;
+    uint32_t t;
+    if (sqk.on) {
+        cf_message("First [REC]: end the take");
+        return;
+    }
+    if (!here && cf_sn.sq_on)
+        squ.pat = cf_sn.sq_pat;
+    else if (song)
+        (void)sq_open();                         /* (the pattern in the song's frame) */
+    if (squ.pat >= SQ_NPAT || (!here && !sq_has(squ.pat) && sqk.last < SQ_NPAT))
+        squ.pat = (uint8_t)(sqk.last < SQ_NPAT ? sqk.last : 0);
+    if (!here || song) {
+        lpu.click = 0;
+        for (t = 0; !sq_track_has(sq_cur(), squ.trk) && t < SQ_NTRK; t++)
+            if (sq_track_has(sq_cur(), t))
+                squ.trk = (uint8_t)t;
+    }
+    lpu.home = (uint8_t)!here;
+    sq_edit();
+}
 /* the buttons that are the loop's, on its page and in a track (the others: cf_ui.c). 1: done here */
 static int lp_button(uint32_t b)
 {
@@ -450,17 +533,17 @@ static int lp_button(uint32_t b)
         return 1;
     }
     if (lp && b == B_EDIT && !click) {
-        if (squ.seq_down) {                      /* (SEQ held: the track's own page, step by step) */
+        if (squ.seq_down) {                      /* (SEQ held: at once) */
             squ.seq_down = squ.stp = 0;
-            sq_edit();
+            lp_notes();
         } else {
-            squ.ed_down = cu.now | 1u;           /* (let go: the layer's sound; a key meanwhile: sq_erase_poll) */
+            squ.ed_down = cu.now | 1u;           /* (let go: the track's notes; a key meanwhile: sq_erase_poll) */
             squ.er = 0;
         }
         return 1;
     }
     if (b == B_ENV) {
-        lp_tidy();
+        lpu.env = cu.now | 1u;                   /* (let go, or held on: lp_poll) */
     } else if (b == B_EDIT && click) {
         lp_tap();
     } else if (b == B_ARP) {
@@ -486,20 +569,31 @@ static void lp_poll(void)                        /* every frame */
     }
     if (lpu.ran && !cf_sn.sq_on && cu.now - lpu.ran > 300u)
         lpu.ran = 0;
+    if (lpu.env && (!sq_page(cu.scr) || sq_busy())) {
+        lpu.env = 0;
+    } else if (lpu.env && !(fm1_in.buttons >> panel.btn[B_ENV] & 1u)) {
+        lpu.env = 0;
+        if (lp_click() || squ.trk == SQ_DRUMS)
+            cf_message(lp_click() ? "[PRESETS] turns the click" : "[PRESETS] turns the kit");
+        else
+            ui_open(SCR_ENV);
+    } else if (lpu.env && cu.now - lpu.env >= 500u) {
+        lpu.env = 0;
+        lp_tidy();
+    }
 }
 static void cf_led(uint8_t *m, uint32_t id, int on);
 static void lp_leds(uint8_t *lit, uint8_t *mid, uint8_t *dim)   /* what its buttons do now (cf_ui.c cf_leds) */
 {
     const sq_pat_t *p = sq_cur();
-    int click = lp_click(), has = !click && sq_track_has(p, squ.trk), tidy = cx.flags & CX_TIDY;
+    int click = lp_click(), has = !click && sq_track_has(p, squ.trk);
     if (sqk.on || squ.pat >= SQ_NPAT)            /* (a take: REC alone) */
         return;
     if (cu.scr == SCR_SEQ) {
         cf_led((click && fm1_ms - lpu.tap < 120u) || squ.ed_down ? lit : mid, panel.btn[B_EDIT], 1);
         cf_led((click ? !cf_click_level() : (p->mute >> squ.trk) & 1) ? mid : dim, panel.btn[B_SCL], click || has);
     }
-    cf_led(tidy ? lit : dim, panel.btn[B_ENV], 1);
-
+    cf_led(dim, panel.btn[B_ENV], !click && squ.trk != SQ_DRUMS);
     cf_led(sq_keys_arp() ? lit : dim, panel.btn[B_ARP], !click && squ.trk != SQ_DRUMS && (squ.trk != SQ_BASS || sq_lp(squ.pat)));
 }
 

@@ -31,31 +31,35 @@ static const struct { const char *name; uint8_t iv[DRN_N]; } DRN_MOOD[DRN_NMOOD]
     {"Fifth", {0, 7, 12, 0}}, {"Minor", {0, 7, 15, 22}}, {"Major", {0, 7, 16, 23}}, {"Open", {0, 7, 14, 17}},
     {"Dream", {0, 7, 14, 16}}, {"Dark", {0, 7, 13, 15}}, {"Octaves", {0, 12, 24, 0}}, {"Single", {0, 0, 0, 0}},
 };
-/* the knobs, in the order they are kept (drn_keep), and where they are: page by page (SELECT), K1 .. K4 each */
+/* what there is to set, in the order it is kept (drn_keep) */
 enum { DV_TONE, DV_MOTION, DV_WANDER, DV_LEVEL, DV_CHORD, DV_SOUND, DV_JOURNEY, DV_PULSE,
-       DV_WIDE, DV_SUB, DV_WIND, DV_SPARKS, DV_LOOK, DV_COLOR, DV_SPEED, DV_VIEW, DV_TEMPO, DV_SPACE, DV_MELODY, DV_GARDEN,
+       DV_WIDE, DV_SUB, DV_WIND, DV_SPARKS, DV_LOOK, DV_COLOR, DV_BLEND, DV_VIEW, DV_TEMPO, DV_SPACE, DV_MELODY, DV_GARDEN,
        DV_BREATH, DV_PACE, DV_AIR, DV_AUTO, DV_N };
-/* (TEMPO and SPACE, the reverb, are everybody's: cf_four.c drn_else has them, their places in dru.v are 0) */
+/* (TEMPO and SPACE, the reverb, are everybody's: their places in dru.v are 0) */
 #define DRN_KIT_KEPT 16                          /* so many are kept in drk.a, the rest in drk.b (drn_keep) */
-/* WANDER, SPEED and AIR are places only, 0 since custom10: SPARKS says how often too, the picture keeps MOTION's pace, and
- * WIND is the breath as well as the weather, the deeper BREATH the more of a breath */
-#define DRN_PADS 4                               /* the page whose keys are drums, to play over it */
-#define DRN_NPAGE 6
-static const char *const DRN_PAGE[DRN_NPAGE] = {"Play", "Move", "Sound", "Notes", "Drums", "Look"};
-static const uint8_t DRN_AT[DRN_NPAGE * 4] = {DV_AUTO, DV_CHORD, DV_TONE, DV_LEVEL, DV_JOURNEY, DV_BREATH, DV_PACE, DV_MOTION,
-                                              DV_SOUND, DV_WIDE, DV_SUB, DV_WIND, DV_SPARKS, DV_MELODY, DV_PULSE, DV_SPACE,
-                                              DV_N, DV_N, DV_N, DV_TEMPO, DV_LOOK, DV_COLOR, DV_GARDEN, DV_VIEW};
-static const char *const DRN_KNOB[DV_N] = {"TONE", "MOTION", "WANDER", "LEVEL", "CHORD", "SOUND", "JOURNEY", "PULSE",
-                                           "WIDE", "SUB", "WIND", "SPARKS", "LOOK", "COLOR", "SPEED", "VIEW",
-                                           "TEMPO", "SPACE", "MELODY", "GARDEN", "BREATH", "PACE", "AIR", "AUTO"};
+/* WANDER, AIR and VIEW are places only, 0. BLEND, how far SOUND is on its way to the next one in twentieths, has the place
+ * SPEED had until custom9: 0 there since then */
+/* the dials: three pages of four (SELECT), and the page whose keys are drums. One dial may set two or three things that
+ * belong together; AUTO turns the very same ones, so what moves is what is seen */
+#define DRN_PADS 3
+#define DRN_NPAGE 4
+static const char *const DRN_PAGE[DRN_NPAGE] = {"Sound", "Color", "Life", "Drums"};
+enum { DK_FILTER, DK_BLEND, DK_SPACE, DK_MOTION, DK_ECHO, DK_WARMTH, DK_SUB, DK_LEVEL, DK_JOURNEY, DK_MELODY, DK_PULSE, DK_LOOK, DK_N };
+static const char *const DK_NAME[DK_N] = {"FILTER", "BLEND", "SPACE", "MOTION", "ECHO", "WARMTH", "SUB", "LEVEL",
+                                          "JOURNEY", "MELODY", "PULSE", "LOOK"};
+static const uint8_t DK_DV[DK_N][3] = {          /* what each of them sets (ECHO and WARMTH: the four's, SPACE the reverb too) */
+    {DV_TONE, DV_N, DV_N}, {DV_SOUND, DV_BLEND, DV_N}, {DV_WIDE, DV_N, DV_N}, {DV_MOTION, DV_BREATH, DV_PACE},
+    {DV_N, DV_N, DV_N}, {DV_N, DV_N, DV_N}, {DV_SUB, DV_N, DV_N}, {DV_LEVEL, DV_N, DV_N},
+    {DV_JOURNEY, DV_N, DV_N}, {DV_MELODY, DV_SPARKS, DV_N}, {DV_PULSE, DV_N, DV_N}, {DV_LOOK, DV_N, DV_N}};
+#define DRN_BLEND 20                             /* from one sound to the next */
 enum { DJ_STAY, DJ_SLOW, DJ_MEDIUM, DJ_FAST, DJ_FOLLOW, DRN_NJOURNEY };
 static const char *const DRN_JOURNEY[DRN_NJOURNEY] = {"Stay", "Slow", "Medium", "Fast", "Follow"};
-static void drn_else(int i, int d, cf_knob_t *o);
+static void drn_tempo(int d, cf_knob_t *o);
 enum { DM_SPARKS, DM_PHRASES, DM_ARP, DRN_NMELODY };
-static const char *const DRN_MELODY[DRN_NMELODY] = {"Sparks", "Phrases", "Arp"};
+static const char *const DRN_MELODY[DRN_NMELODY] = {"Notes", "Phrases", "Runs"};
 #define DRN_NPULSE 7
 static const char *const DRN_PULSE[DRN_NPULSE] = {"Off", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32"};
-enum { DA_OFF, DA_CALM, DA_FREE, DA_WILD, DA_SLEEP, DA_MANUAL, DRN_NAUTO };   /* (as kept; the knob has Manual first) */
+enum { DA_OFF, DA_CALM, DA_FREE, DA_WILD, DA_SLEEP, DA_MANUAL, DRN_NAUTO };   /* (as kept; ALGORITHM has Manual first) */
 static const char *const DRN_AUTO[DRN_NAUTO] = {"Off", "Calm", "Free", "Wild", "Sleep", "Manual"};
 #define DRN_SLEEP_MS 1200000u                    /* Sleep: silent after so long; .. */
 #define DRN_HUSH_MS 780000u                      /* .. and so much of it getting softer */
@@ -76,7 +80,7 @@ static const uint8_t DRN_BAND[DRN_MOODY][8] = {   /* the bands a picture goes ro
     {DR(ORCHID, 2), DR(ROSE, 1), DR(FIRE, 1), DR(FIRE, 0), DR(LIME, 1), DR(JADE, 1), DR(SEA, 0), DR(SEA, 1)},
 };
 #undef DR
-/* the scenes (PRESETS): every knob but LEVEL, VIEW and AUTO, which stay as they are (drn_stays) */
+/* the moods (PRESETS): all but LEVEL and AUTO, which stay as they are (drn_stays) */
 #define DRN_NSCENE 11
 static const struct { const char *name; uint8_t v[DV_N]; } DRN_SCENE[DRN_NSCENE] = {
     /*             tone mot  - lvl chord sound     jou pul  wid sub wnd spk  look       col  - view  -  -  mel gard  brt pace - */
@@ -92,7 +96,8 @@ static const struct { const char *name; uint8_t v[DV_N]; } DRN_SCENE[DRN_NSCENE]
     {"Dream",      {40, 65, 0, 0,  4, DT_CHOIR,    2, 1,  80, 40, 30, 75, DL_AUTO,    6, 0, 0,  0, 0, 1, 100,  60, 40, 0}},
     {"Breath",     {30, 20, 0, 0,  3, DT_CHOIR,    0, 0,  60, 45, 60, 30, DL_RINGS,   0, 0, 0,  0, 0, 1, 80,   92, 36, 0}},
 };
-static int drn_stays(int i) { return i == DV_LEVEL || i == DV_VIEW || i == DV_AUTO; }
+static int drn_stays(int i) { return i == DV_LEVEL || i == DV_AUTO; }
+#define DRN_NPLAN 3                              /* JOURNEY knows so many chords ahead */
 #define DRN_NWAVE 10                             /* rings on their way out */
 #define DRN_MOTIF 6
 #define DRN_NGO 4                                /* AUTO: so many knobs at a time */
@@ -105,6 +110,10 @@ static struct {
     int8_t off[DRN_N];                           /* where WANDER has moved it */
     int8_t jo[DRN_N];                            /* .. and where JOURNEY has led it */
     uint8_t at, away, fser;                      /* JOURNEY's chord: its root over home, chords since; the last followed */
+    struct { uint8_t at, away; int8_t jo[DRN_N]; } plan[DRN_NPLAN];   /* .. and the next ones, as they will sound */
+    uint8_t nplan;
+    uint16_t yours;                              /* AUTO: the dials turned by hand meanwhile, which it leaves alone */
+    uint32_t pkey, soft;                         /* what the plan was made for; AUTO: the mood's next small step */
     uint8_t lvl[DRN_N];                          /* how loud it is now, for the picture */
     uint8_t last;                                /* the voice given last: the next one in a full harmony takes over */
     uint8_t nsp, serial;                         /* sparks so far; the harmony's changes (the plant follows) */
@@ -213,12 +222,15 @@ static int32_t drn_raw(const uint8_t *a, uint32_t p)
 }
 static void drn_waves(void)
 {
-    const drn_type_t *t = &DRN_TYPE[dru.v[DV_SOUND] % DRN_NTYPE];
+    const uint32_t s = dru.v[DV_SOUND] % DRN_NTYPE, f = dru.v[DV_BLEND];
+    const drn_type_t *t = &DRN_TYPE[s], *next = &DRN_TYPE[s + 1u < DRN_NTYPE ? s + 1u : s];
+    uint8_t a[DRN_NHARM];
     uint32_t w, i;
     if (!dru.morph)
         return;
     for (w = 0; w < 2u; w++) {
-        const uint8_t *a = w ? t->bright : t->dark;
+        for (i = 0; i < DRN_NHARM; i++)
+            a[i] = (uint8_t)(((w ? t->bright : t->dark)[i] * (DRN_BLEND - f) + (w ? next->bright : next->dark)[i] * f) / DRN_BLEND);
         int16_t *to = w ? drn.bright : drn.dark;
         uint32_t n = w ? 128u : 64u, sh = w ? 25u : 26u;
         int32_t top = 1;
@@ -405,13 +417,16 @@ static int drn_apart(int a, int b)               /* what two voices so far from 
  * note both chords have stays, the others go a step or two, none doubled or rubbing, no thirds down in the mud. The
  * bass takes the root, or stays at home under a chord that has it: a pedal point, what a drone was from the start. The
  * chord has what the harmony has: fifths stay open, a third gets one, a colour a ninth and a seventh */
-static void drn_lead(int at, int third)
+static void drn_voices(int at, int third, const int8_t *from, int8_t *jo)   /* from, jo: how far each is from its own note */
 {
     uint32_t sc = drn_scale(), had = 0, set = 1u << at, col = 0;
     int low = drn_lowest(), home, bass, k, x, n = 0, best = 1 << 20, a, b, c;
     int8_t cand[DRN_N - 1][20], num[DRN_N - 1] = {0}, vo[DRN_N - 1] = {0}, pick[DRN_N - 1] = {0};
     int16_t cost[DRN_N - 1][20];
-    if (low < 0)
+    int8_t was[DRN_N];
+    memcpy(was, from, sizeof was);
+    memset(jo, 0, DRN_N);
+    if (low < 0 || !at)
         return;
     home = dru.note[low];
     for (k = 0; k < DRN_N; k++)
@@ -430,11 +445,11 @@ static void drn_lead(int at, int third)
         set |= (sc >> (at + 10) % 12) & 1u ? 1u << (at + 10) % 12 : sc & 1u << (at + 11) % 12;
     }
     bass = home + ((set & 1u) && drn_rand(100) < 40u ? 0 : at > 5 && home + at - 12 >= 24 ? at - 12 : at);
-    for (k = 0; at && k < DRN_N; k++) {          /* where each voice could go, and what that costs it by itself */
-        int now = drn_note(k), from = dru.note[k] - 12;
+    for (k = 0; k < DRN_N; k++) {                /* where each voice could go, and what that costs it by itself */
+        int now = dru.note[k] + was[k], x0 = dru.note[k] - 12;
         if (!dru.note[k] || k == low)
             continue;
-        for (x = from > bass + 3 ? from : bass + 3; x <= dru.note[k] + 19 && x < 116 && num[n] < 20; x++) {
+        for (x = x0 > bass + 3 ? x0 : bass + 3; x <= dru.note[k] + 19 && x < 116 && num[n] < 20; x++) {
             int d = x > now ? x - now : now - x, far = x - dru.note[k], on = (x + 120 - home - at) % 12;
             if (!((set >> ((x + 120 - home) % 12)) & 1u))
                 continue;
@@ -457,36 +472,47 @@ static void drn_lead(int at, int third)
                 if (s < best)
                     best = s, pick[0] = (int8_t)a, pick[1] = (int8_t)b, pick[2] = (int8_t)c;
             }
-    for (k = 0; k < DRN_N; k++)
-        dru.off[k] = dru.jo[k] = 0;
+    jo[low] = (int8_t)(bass - home);
+    for (k = 0; k < n; k++)
+        if (num[k])
+            jo[vo[k]] = (int8_t)(cand[k][pick[k]] - dru.note[vo[k]]);
+}
+static void drn_go(int at, const int8_t *jo)     /* .. and there they are */
+{
+    memcpy(dru.jo, jo, DRN_N);
+    memset(dru.off, 0, DRN_N);
     dru.at = (uint8_t)at;
     dru.serial++;
     drn_act(140);
     dru.hue0 = dru.hue++;                        /* (the garden's colours go one on, from the ground up) */
     dru.hat = cu.now;
-    if (!at)
-        return;
-    dru.jo[low] = (int8_t)(bass - home);
-    for (k = 0; k < n; k++)
-        if (num[k])
-            dru.jo[vo[k]] = (int8_t)(cand[k][pick[k]] - dru.note[vo[k]]);
+}
+static void drn_lead(int at, int third)          /* from where they are */
+{
+    int8_t from[DRN_N], jo[DRN_N];
+    int k;
+    for (k = 0; k < DRN_N; k++)
+        from[k] = (int8_t)(dru.off[k] + dru.jo[k]);
+    drn_voices(at, third, from, jo);
+    if (drn_lowest() >= 0)
+        drn_go(at, jo);
 }
 /* where JOURNEY goes next, in semitones over home: only to roots with their own perfect fifth in the scale, the fourth,
  * the relative third and sixth, the fifth and the flat seventh before the rest; rather a third away from where it is
  * (two notes in common) or a fourth; from the fifth mostly home, and after three chords home in any case */
-static int drn_where(void)
+static int drn_where(int at, int away)           /* (from the chord there, so many since home) */
 {
     static const uint8_t LIKE[12] = {0, 2, 2, 4, 3, 6, 0, 3, 5, 4, 4, 0};
     uint32_t sc = drn_scale(), sum = 0, w[12], r;
     int t;
-    if (dru.at && (dru.away >= 3u || drn_rand(100) < (dru.at == 7u ? 65u : dru.away * 25u)))
+    if (at && (away >= 3 || drn_rand(100) < (at == 7 ? 65u : (uint32_t)away * 25u)))
         return 0;
     for (t = 0; t < 12; t++) {
-        int d = (t - dru.at + 12) % 12;
-        w[t] = t && t != dru.at && (sc >> t) & (sc >> (t + 7) % 12) & 1u ? LIKE[t] * 2u : 0u;
-        if (dru.at && (d == 3 || d == 4 || d == 8 || d == 9))
+        int d = (t - at + 12) % 12;
+        w[t] = t && t != at && (sc >> t) & (sc >> (t + 7) % 12) & 1u ? LIKE[t] * 2u : 0u;
+        if (at && (d == 3 || d == 4 || d == 8 || d == 9))
             w[t] *= 2u;
-        else if (dru.at && (d == 5 || d == 7))
+        else if (at && (d == 5 || d == 7))
             w[t] += w[t] / 2u;
         sum += w[t];
     }
@@ -497,9 +523,43 @@ static int drn_where(void)
         r -= w[t];
     return t;
 }
+static const uint8_t DRN_SEC[DRN_NJOURNEY] = {0, 24, 12, 6, 0};   /* JOURNEY: so long a chord */
+static uint32_t drn_pkey(void)                   /* what the plan hangs on: the notes, the scale, where it is */
+{
+    uint32_t h = drn_scale() * 31u + dru.at, k;
+    for (k = 0; k < DRN_N; k++)
+        h = h * 131u + dru.note[k];
+    return h;
+}
+/* the next chords, one worked out a frame: LIFE shows them, and to them it goes */
+static void drn_plan(void)
+{
+    uint32_t j = dru.v[DV_JOURNEY] % DRN_NJOURNEY, n, key;
+    int8_t from[DRN_N];
+    int at = dru.at, away = dru.away, to, k;
+    if (!dru.on || !DRN_SEC[j]) {
+        dru.nplan = 0;
+        return;
+    }
+    key = drn_pkey();
+    if (key != dru.pkey)
+        dru.nplan = 0;
+    dru.pkey = key;
+    n = dru.nplan;
+    if (n >= DRN_NPLAN)
+        return;
+    for (k = 0; k < DRN_N; k++)
+        from[k] = n ? dru.plan[n - 1u].jo[k] : (int8_t)(dru.off[k] + dru.jo[k]);
+    if (n)
+        at = dru.plan[n - 1u].at, away = dru.plan[n - 1u].away;
+    to = drn_where(at, away);
+    dru.plan[n].at = (uint8_t)to;
+    dru.plan[n].away = (uint8_t)(to ? away + 1 : 0);
+    drn_voices(to, 0, from, dru.plan[n].jo);
+    dru.nplan++;
+}
 static void drn_trip(void)                       /* JOURNEY: all of them to another chord */
 {
-    static const uint8_t SEC[DRN_NJOURNEY] = {0, 24, 12, 6, 0};
     uint32_t j = dru.v[DV_JOURNEY] % DRN_NJOURNEY;
     if (j == DJ_FOLLOW) {                        /* .. to the one the hands play, wherever */
         const cf_chord_out_t *o = &cf_sn.out;
@@ -523,22 +583,25 @@ static void drn_trip(void)                       /* JOURNEY: all of them to anot
         return;
     }
     if (dru.trip && (int32_t)(cu.now - dru.trip) < 0) {
-        if (dru.trip - cu.now > SEC[j] * 1000u)
-            dru.trip = cu.now + SEC[j] * 1000u;
+        if (dru.trip - cu.now > DRN_SEC[j] * 1000u)
+            dru.trip = cu.now + DRN_SEC[j] * 1000u;
         return;
     }
     if (dru.trip) {
-        int to;
         if (drb.grid && cu.now - dru.trip < 6000u && drb.pos % (24u * (cs.beats ? cs.beats : 4u)) > 12u)
             return;                              /* (over a loop: as the bar begins) */
-        to = drn_where();
-        dru.away = (uint8_t)(to ? dru.away + 1 : 0);
-        if (to != dru.at) {
-            drn_lead(to, 0);
+        if (!dru.nplan || drn_pkey() != dru.pkey)   /* (worked out this very frame) */
+            return;
+        if (dru.plan[0].at != dru.at) {
+            drn_go(dru.plan[0].at, dru.plan[0].jo);
             drn_kick();
         }
+        dru.away = dru.plan[0].away;
+        memmove(&dru.plan[0], &dru.plan[1], sizeof dru.plan - sizeof dru.plan[0]);
+        dru.nplan--;
+        dru.pkey = drn_pkey();
     }
-    dru.trip = cu.now + SEC[j] * 1000u;
+    dru.trip = cu.now + DRN_SEC[j] * 1000u;
 }
 /* PULSE: how fast (cf_fx.c drn_level glides to it), in time with the tempo, and with the beat while something runs. A bar
  * is so many beats of 24 ticks; a block of the audio 32 samples, 1378 of them a second */
@@ -709,7 +772,9 @@ static void drn_recall(void)                     /* power-on: as it was left, si
         dru.v[DV_SPARKS] = (uint8_t)(dru.v[DV_WANDER] ? (dru.v[DV_SPARKS] + dru.v[DV_WANDER]) / 2 : 0);
         dru.v[DV_WIND] = dru.v[DV_AIR] > dru.v[DV_WIND] ? dru.v[DV_AIR] : dru.v[DV_WIND];
     }
-    dru.v[DV_WANDER] = dru.v[DV_SPEED] = dru.v[DV_AIR] = 0;
+    dru.v[DV_WANDER] = dru.v[DV_AIR] = dru.v[DV_VIEW] = 0;
+    if (b[14] < 7u || dru.v[DV_BLEND] >= DRN_BLEND || dru.v[DV_SOUND] >= DRN_NTYPE - 1)
+        dru.v[DV_BLEND] = 0;
     for (k = 0; k < DRN_N; k++)
         dru.note[k] = b[k] < 90u ? b[k] : 0u;
     dru.oct = (int8_t)(b[4] - 1);
@@ -848,6 +913,7 @@ static void drn_tick(void)                       /* once a frame, on every scree
     lungs = dru.v[DV_BREATH];
     if (dru.on)
         drn_trip();
+    drn_plan();
     drb.bpm = (uint16_t)(cs.bpm ? cs.bpm : 120);
     drn_beat();
     ds_tune = (int8_t)(((dru.on && low >= 0 ? drn_note(low) : cs.chord.tonic) + 129) % 12 - 6);   /* (its kit of drums is on the
@@ -1109,7 +1175,7 @@ static int drn_named(int i, const char **name)
     case DV_PULSE: *name = DRN_PULSE[v % DRN_NPULSE]; return DRN_NPULSE;
     case DV_LOOK: *name = DRN_LOOK[v % DRN_NLOOK]; return DRN_NLOOK;
     case DV_COLOR: *name = DRN_COLOR[v % DRN_NCOLOR]; return DRN_NCOLOR;
-    case DV_VIEW: *name = v ? "Keys" : "Full"; return 2;
+
     case DV_AUTO: *name = DRN_AUTO[v % DRN_NAUTO]; return DRN_NAUTO;
     default: return 0;
     }
@@ -1137,46 +1203,155 @@ static int drn_any(int i)                        /* a value for it, by chance, w
     case DV_PULSE: return drn_rand(2) ? (int)drn_rand(DRN_NPULSE) : 0;
     case DV_LOOK: return (dru.v[i] + 1 + (int)drn_rand(DL_AUTO - 1u)) % DL_AUTO;
     case DV_WIND: return drn_rand(2) ? (int)drn_rand(70) : 0;
+    case DV_BLEND: return drn_rand(2) ? (int)drn_rand(DRN_BLEND) : 0;
     case DV_WANDER:
-    case DV_SPEED:
+    case DV_VIEW:
     case DV_AIR:
     case DV_TEMPO:
     case DV_SPACE: return 0;
     default: return n ? (int)drn_rand((uint32_t)n) : 20 + (int)drn_rand(76);
     }
 }
-/* ---- AUTO turns the knobs by itself, a few at a time and slowly. Calm: TONE, MOTION, WIDE and SPARKS, near where the
- * player has them, nothing that is louder, blows or crackles. Free and Wild are on their way to one scene after the other,
- * so what comes together belongs together: Free not further than so far from the player's own, with ALGORITHM's four but
- * Ember, now and then another sound or look; Wild all the way, soon, its beats and chords too. None goes where it sounds
- * bad (GOOD). The player's own are kept (dru.mine), what is turned by hand with them, and then it keeps its hands off for a
- * while. When it is switched off, or the drone stops, all of it glides back. Manual (above) only puts away what moves
- * the notes, till it is left.
+/* ---- the dials: where each is, 0 .. 100, for the settings v and the four as h has them */
+static const uint8_t DK_TUNE[DRN_NMELODY][3] = {{8, 70, 33}, {30, 85, 33}, {45, 100, 31}};   /* MELODY: each kind's SPARKS from, to; its places */
+static int dk_places(int i) { return i == DK_JOURNEY ? DRN_NJOURNEY : i == DK_PULSE ? DRN_NPULSE : i == DK_LOOK ? DRN_NLOOK : 0; }
+static int dk_fx(int i) { return i == DK_ECHO ? CFX_H_ECHO : i == DK_WARMTH ? CFX_H_EMBER : -1; }   /* (the right half of the four's) */
+static int dk_of(const uint8_t *v, const int8_t *h, int i)
+{
+    int n = dk_places(i), x = DK_DV[i][0] < DV_N ? v[DK_DV[i][0]] : 0;
+    const uint8_t *t;
+    if (n)
+        return x * 100 / (n - 1);
+    switch (i) {
+    case DK_BLEND: return clampi(x * DRN_BLEND + v[DV_BLEND], 0, (DRN_NTYPE - 1) * DRN_BLEND);
+    case DK_SPACE: return (cs.fx.on >> CFX_REVERB) & 1u ? cs.fx.v[CFX_REVERB][2] : 0;
+    case DK_ECHO:
+    case DK_WARMTH: x = h[dk_fx(i)]; return x > 0 ? x * 100 / CFX_BLOOM_MAX : 0;
+    case DK_MELODY:                              /* nothing, single notes, phrases, runs: the more, the closer */
+        if (!v[DV_SPARKS])
+            return 0;
+        t = DK_TUNE[x % DRN_NMELODY];
+        return 1 + 34 * (x % DRN_NMELODY) + clampi(((v[DV_SPARKS] - t[0]) * t[2] + (t[1] - t[0]) / 2) / (t[1] - t[0]), 0, t[2]);
+    default: return x;
+    }
+}
+static int dk_at(int i) { return dk_of(dru.v, cfx_amt, i); }
+/* what goes with a dial goes as far of its own way as the dial of its: at 0 it is at 0, at 100 at top. From where both
+ * were before the dial was touched, so turned there and back all of it is as it was */
+static int dk_share(int v, int was, int to, int top)
+{
+    top = v > top ? v : top;
+    if (!to || !was)                             /* (nothing is nothing, whatever it was) */
+        return to * top / 100;
+    return to > was ? v + ((top - v) * (to - was) + (100 - was) / 2) / (100 - was) : to < was ? (v * to + was / 2) / was : v;
+}
+static void dk_set(int i, int to)                /* a dial that slides */
+{
+    static uint8_t from[3], left[3], wide[2], leftw[2];
+    uint8_t *v = dru.v;
+    int was = dk_at(i), k;
+    to = clampi(to, 0, 100);
+    switch (i) {
+    case DK_BLEND:
+        v[DV_SOUND] = (uint8_t)(to / DRN_BLEND);
+        v[DV_BLEND] = (uint8_t)(to % DRN_BLEND);
+        dru.morph = to == was || dru.morph > 8 ? dru.morph : 8;
+        break;
+    case DK_MOTION: {                            /* (the voices, the breath's depth and its pace) */
+        uint8_t now[3] = {v[DV_MOTION], v[DV_BREATH], v[DV_PACE]};
+        if (memcmp(now, left, 3))
+            memcpy(from, now, 3);
+        v[DV_MOTION] = (uint8_t)to;
+        v[DV_BREATH] = (uint8_t)dk_share(from[1], from[0], to, 80);
+        v[DV_PACE] = (uint8_t)dk_share(from[2], from[0], to, 70);
+        for (k = 0; k < 3; k++)
+            left[k] = v[DK_DV[i][k]];
+        break;
+    }
+    case DK_SPACE: {                             /* (the reverb, everybody's, and how wide the drone lies in it) */
+        uint8_t now[2] = {(uint8_t)was, v[DV_WIDE]};
+        if (memcmp(now, leftw, 2))
+            memcpy(wide, now, 2);
+        cs.fx.v[CFX_REVERB][2] = (uint8_t)to;
+        cs.fx.on = (uint8_t)((cs.fx.on & ~(1u << CFX_REVERB)) | (uint32_t)(to > 0) << CFX_REVERB);
+        cf_fx_apply(&cs.fx);
+        v[DV_WIDE] = (uint8_t)dk_share(wide[1], wide[0], to, 95);
+        leftw[0] = (uint8_t)to;
+        leftw[1] = v[DV_WIDE];
+        break;
+    }
+    case DK_MELODY: {
+        uint32_t z = to ? (uint32_t)(to - 1) / 34u : v[DV_MELODY] % DRN_NMELODY;
+        const uint8_t *t = DK_TUNE[z];
+        if (z != v[DV_MELODY])
+            dru.mleft = 0;
+        if (z != v[DV_MELODY] || !was)           /* (heard at once) */
+            dru.next = cu.now + 400u;
+        v[DV_MELODY] = (uint8_t)z;
+        v[DV_SPARKS] = (uint8_t)(to ? t[0] + ((to - 1) % 34 * (t[1] - t[0]) + t[2] / 2) / t[2] : 0);
+        break;
+    }
+    default: v[DK_DV[i][0]] = (uint8_t)to; break;
+    }
+}
+/* ---- AUTO turns the dials by itself, a few at a time and slowly: the same that are on the pages, so it is seen what it
+ * does and where it is going. Calm: FILTER, BLEND, MOTION and MELODY, near where the player has them. Free and Wild are
+ * on their way to one mood after the other, so what comes together belongs together: Free not further than so far from the
+ * player's own, now and then another picture; Wild all the way, soon, its beats and chords too. None goes where it sounds
+ * bad (GOOD). SPACE and LEVEL are never touched, nor any dial that is turned by hand meanwhile (dru.yours). The player's
+ * own are kept (dru.mine): when it is switched off, or the drone stops, all of it glides back. Manual (above) only puts
+ * away what moves the notes, till it is left.
  * Sleep is for falling asleep to: a knob at a time slower, darker and calmer, the breath deep, then softer and softer, and
  * after twenty minutes silent and off. The night (cf_night.c) comes over it meanwhile */
-static void drn_by_hand(int i)                   /* a knob the player has turned; -1: a whole scene; -2 - h: ALGORITHM's h */
+static void dk_mine(int i)                       /* a dial the player has turned: it is the player's */
+{
+    int k;
+    if (!dru.live)
+        return;
+    dru.yours |= (uint16_t)(1u << i);
+    for (k = 0; k < 3; k++)
+        if (DK_DV[i][k] < DV_N)
+            dru.mine[DK_DV[i][k]] = dru.v[DK_DV[i][k]];
+    if (dk_fx(i) >= 0)
+        dru.mhand[dk_fx(i)] = cfx_amt[dk_fx(i)];
+    for (k = 0; k < DRN_NGO; k++)
+        if (dru.go[k].i == i + 1) {
+            dru.go[k].i = 0;
+            dru.go[k].t = cu.now + 1500u;
+        }
+}
+static void drn_by_hand(int i)                   /* set elsewhere: a setting; -1: a whole mood; -2 - h: one of the four */
 {
     int k;
     if (dru.live && i >= 0)
         dru.mine[i] = dru.v[i];
-    else if (dru.live && i == -1)
-        memcpy(dru.mine, dru.v, DV_N), dru.mode = DA_OFF;   /* (Manual: once more) */
-    else if (dru.live)
+    else if (dru.live && i == -1) {
+        memcpy(dru.mine, dru.v, DV_N);
+        dru.mode = DA_OFF;                       /* (Manual: once more) */
+        dru.yours = 0;
+    } else if (dru.live) {
         dru.mhand[-2 - i] = cfx_amt[-2 - i];
+        if (i == -2 - CFX_H_ECHO || i == -2 - CFX_H_EMBER)
+            dk_mine(i == -2 - CFX_H_ECHO ? DK_ECHO : DK_WARMTH);
+    }
     if (i == DV_CHORD || i == -1)
         memcpy(drk.b, dru.note, DRN_N);
-    for (k = 0; k < DRN_NGO; k++) {
+    for (k = 0; k < DRN_NGO && i == -1; k++) {
         dru.go[k].i = 0;
         dru.go[k].t = cu.now + 5000u + (uint32_t)k * 1700u;
     }
 }
 static int drn_home(void)                        /* a step of the way back; 0: there */
 {
-    int i, left = 0;
+    int i, left = 0, b = dk_of(dru.mine, cfx_amt, DK_BLEND) - dk_at(DK_BLEND);
     const char *s;
+    if (b) {
+        dk_set(DK_BLEND, dk_at(DK_BLEND) + b / 12 + (b > 0 ? 1 : -1));
+        left = 1;
+    }
     for (i = 0; i < DV_AUTO; i++) {
         int d = dru.mine[i] - dru.v[i];
-        if (!d)
+        if (!d || i == DV_SOUND || i == DV_BLEND)
             continue;
         if (i == DV_CHORD && dru.own)            /* (the player has built another since) */
             dru.v[i] = dru.mine[i];
@@ -1195,16 +1370,33 @@ static int drn_home(void)                        /* a step of the way back; 0: t
 }
 static uint32_t drn_awake(void) { return (int32_t)(dru.turn - cu.now) > 0 ? dru.turn - cu.now : 0u; }   /* Sleep: ms left */
 static int drn_sleeps(void) { return dru.on && dru.live == 1 && dru.v[DV_AUTO] == DA_SLEEP; }
+static const uint8_t DRN_DREAM[][2] = {{DV_TONE, 14}, {DV_MOTION, 30}, {DV_WIDE, 60}, {DV_SPARKS, 0}, {DV_GARDEN, 80}, {DV_PACE, 24},
+                                       {DV_BREATH, 85}, {DV_SUB, 40}, {DV_WIND, 25}};   /* where Sleep leads */
+static int dk_auto(int i)                        /* AUTO has this dial */
+{
+    return dru.on && dru.live == 1 && dru.v[DV_AUTO] != DA_MANUAL && i != DK_SPACE && i != DK_LEVEL && !((dru.yours >> i) & 1u);
+}
+static int dk_goal(int i)                        /* .. and turns it to there, -1: nowhere just now */
+{
+    uint32_t k;
+    if (!dk_auto(i))
+        return -1;
+    for (k = 0; k < sizeof DRN_DREAM / 2u && drn_sleeps(); k++)
+        if (DRN_DREAM[k][0] == DK_DV[i][0] || (i == DK_MELODY && DRN_DREAM[k][0] == DV_SPARKS))
+            return DRN_DREAM[k][1];
+    for (k = 0; k < DRN_NGO && !drn_sleeps(); k++)
+        if (dru.go[k].i == i + 1)
+            return dru.go[k].to;
+    return -1;
+}
 static void drn_auto(void)
 {
-    static const uint8_t SLIDE[] = {DV_TONE, DV_MOTION, DV_WIDE, DV_SPARKS, DV_GARDEN, DV_PACE, DV_BREATH, DV_SUB, DV_WIND};
-    static const uint8_t GOOD[sizeof SLIDE][2] = {{12, 84}, {10, 90}, {10, 90}, {0, 90}, {40, 100}, {15, 75}, {0, 55}, {0, 60}, {0, 40}};
-    static const uint8_t DREAM[sizeof SLIDE] = {14, 30, 60, 0, 80, 24, 85, 40, 25};   /* where Sleep leads */
-    static const uint8_t PICK[] = {DV_COLOR, DV_MELODY, DV_LOOK, DV_SOUND, DV_JOURNEY, DV_PULSE, DV_CHORD};
-    static const uint8_t HAND[] = {CFX_H_BLOOM, CFX_H_ECHO, CFX_H_TIDE};
-    static const struct { uint16_t rest, turn; uint8_t far, hand, step, picks, some; } A[4] = {
-        {0, 0, 0, 0, 0, 0, 0}, {5000, 45000, 18, 0, 240, 2, 4}, {2500, 24000, 45, 6, 130, 5, sizeof SLIDE + sizeof HAND},
-        {700, 10000, 100, 9, 45, 7, sizeof SLIDE + sizeof HAND}};
+    static const uint8_t SLIDE[] = {DK_FILTER, DK_BLEND, DK_MOTION, DK_MELODY, DK_SUB, DK_ECHO, DK_WARMTH};
+    static const uint8_t GOOD[sizeof SLIDE][2] = {{12, 84}, {0, 100}, {10, 85}, {0, 90}, {0, 60}, {0, 67}, {0, 34}};
+    static const uint8_t SOFT[] = {DV_WIDE, DV_WIND, DV_GARDEN};   /* (what has no dial goes with the mood) */
+    static const uint8_t PICK[] = {DV_COLOR, DV_LOOK, DV_JOURNEY, DV_PULSE, DV_CHORD};
+    static const struct { uint16_t rest, turn; uint8_t far, step, picks, some; } A[4] = {
+        {0, 0, 0, 0, 0, 0}, {5000, 45000, 18, 240, 1, 4}, {2500, 24000, 45, 130, 3, sizeof SLIDE}, {700, 10000, 100, 45, 5, sizeof SLIDE}};
     const uint32_t a = dru.on ? dru.v[DV_AUTO] % DRN_NAUTO : 0u;
     int k, j;
     if (a != dru.mode && dru.mode == DA_MANUAL && dru.live == 1)
@@ -1222,6 +1414,7 @@ static void drn_auto(void)
             memcpy(dru.mhand, cfx_amt, CFX_H_N);
         }
         dru.live = 1;
+        dru.yours = 0;
         dru.turn = cu.now + (a == DA_SLEEP ? DRN_SLEEP_MS : a == DA_MANUAL ? 0u : A[a].turn / 2u);
         dru.goal = dru.scene;
         for (j = 0; j < DRN_NGO; j++) {
@@ -1240,8 +1433,10 @@ static void drn_auto(void)
         dru.hush = (uint16_t)(left < DRN_HUSH_MS ? 256u - left / (DRN_HUSH_MS / 256u + 1u) : 0u);
         if ((int32_t)(cu.now - dru.go[0].t) >= 0) {   /* (a step every eight seconds: eleven minutes for the longest way) */
             dru.go[0].t = cu.now + 8000u;
-            for (k = 0; k < (int)sizeof SLIDE; k++)
-                dru.v[SLIDE[k]] = (uint8_t)(dru.v[SLIDE[k]] + (dru.v[SLIDE[k]] < DREAM[k]) - (dru.v[SLIDE[k]] > DREAM[k]));
+            for (k = 0; k < (int)(sizeof DRN_DREAM / 2u); k++) {
+                uint8_t *v = &dru.v[DRN_DREAM[k][0]], to = DRN_DREAM[k][1];
+                *v = (uint8_t)(*v + (*v < to) - (*v > to));
+            }
             for (k = 0; k < CFX_H_N; k++)
                 cfx_amt[k] = (int8_t)(cfx_amt[k] - (cfx_amt[k] > 0) + (cfx_amt[k] < 0));
             if (left < DRN_HUSH_MS) {
@@ -1254,45 +1449,55 @@ static void drn_auto(void)
         return;
     }
     for (k = 0; k < DRN_NGO; k++) {
-        int i = dru.go[k].i - 1, h, at;
+        int i = dru.go[k].i - 1, s, own, far = A[a].far, lo, hi;
         if ((int32_t)(cu.now - dru.go[k].t) < 0)
             continue;
         if (i < 0) {                             /* (another one, not one that is on its way already) */
-            i = (int)drn_rand(A[a].some);
+            s = (int)drn_rand(A[a].some);
+            i = SLIDE[s];
             for (j = 0; j < DRN_NGO; j++)
                 if (dru.go[j].i == i + 1)
                     return;
-            dru.go[k].i = (uint8_t)(i + 1);
-            if (i < (int)sizeof SLIDE) {
-                int own = dru.mine[SLIDE[i]], far = A[a].far, lo = GOOD[i][0], hi = GOOD[i][1];
-                j = a == DA_CALM ? own - far + (int)drn_rand(2u * (uint32_t)far + 1u) :
-                    clampi(DRN_SCENE[dru.goal].v[SLIDE[i]] - 8 + (int)drn_rand(17), own - far, own + far);
-                j = clampi(j, lo < own ? lo : own, hi > own ? hi : own);
-            } else {
-                h = HAND[i - (int)sizeof SLIDE];
-                j = clampi(dru.mhand[h] - A[a].hand + (int)drn_rand(2u * A[a].hand + 1u), -CFX_BLOOM_MAX, CFX_BLOOM_MAX);
-                if (h != CFX_H_ECHO)             /* (BLOOM far open and TIDE at either end take the loudness away) */
-                    j = clampi(j, h == CFX_H_TIDE ? -4 : -CFX_BLOOM_MAX, h == CFX_H_TIDE ? 4 : 3);
+            if (!dk_auto(i) || (dk_fx(i) >= 0 && cfx_amt[dk_fx(i)] < 0)) {   /* (the player's; or turned to its other side) */
+                dru.go[k].t = cu.now + A[a].rest;
+                continue;
             }
+            own = dk_of(dru.mine, dru.mhand, i), lo = GOOD[s][0], hi = GOOD[s][1];
+            if (dk_fx(i) >= 0)
+                j = (int)drn_rand((uint32_t)hi + 1u);
+            else if (a == DA_CALM)               /* (no tune where there was none) */
+                j = !own && i == DK_MELODY ? 0 : own - far + (int)drn_rand(2u * (uint32_t)far + 1u);
+            else
+                j = dk_of(DRN_SCENE[dru.goal].v, dru.mhand, i) - 8 + (int)drn_rand(17);
+            j = clampi(clampi(j, own - far, own + far), lo < own ? lo : own, hi > own ? hi : own);
+            dru.go[k].i = (uint8_t)(i + 1);
             dru.go[k].to = (int8_t)j;
         }
-        h = i < (int)sizeof SLIDE ? -1 : HAND[i - (int)sizeof SLIDE];
-        at = h < 0 ? dru.v[SLIDE[i]] : cfx_amt[h];
-        at += (dru.go[k].to > at) - (dru.go[k].to < at);
-        if (h < 0)
-            dru.v[SLIDE[i]] = (uint8_t)at;
-        else
-            cfx_amt[h] = (int8_t)at;
-        dru.go[k].t = cu.now + (uint32_t)A[a].step * (h < 0 ? 1u : 10u);
-        if (at == dru.go[k].to) {
+        s = dru.go[k].to > dk_at(i) ? 1 : dru.go[k].to < dk_at(i) ? -1 : 0;
+        if (dk_fx(i) >= 0)
+            cfx_amt[dk_fx(i)] = (int8_t)(cfx_amt[dk_fx(i)] + s);
+        else if (s)
+            dk_set(i, dk_at(i) + s);
+        dru.go[k].t = cu.now + (uint32_t)A[a].step * (dk_fx(i) >= 0 ? 8u : 1u);
+        if (!s || (s > 0 ? dk_at(i) >= dru.go[k].to : dk_at(i) <= dru.go[k].to)) {
             dru.go[k].i = 0;
             dru.go[k].t = cu.now + A[a].rest + drn_rand(A[a].rest);
+        }
+    }
+    if (a != DA_CALM && (int32_t)(cu.now - dru.soft) >= 0) {
+        dru.soft = cu.now + A[a].step * 6u;
+        for (k = 0; k < (int)sizeof SOFT; k++) {
+            int own = dru.mine[SOFT[k]], to = clampi(DRN_SCENE[dru.goal].v[SOFT[k]], own - A[a].far, own + A[a].far), at = dru.v[SOFT[k]];
+            to = SOFT[k] == DV_WIND && to > 40 && to > own ? own > 40 ? own : 40 : to;   /* (no storm by itself) */
+            if (SOFT[k] != DV_WIDE || !((dru.yours >> DK_SPACE) & 1u))
+                dru.v[SOFT[k]] = (uint8_t)(at + (to > at) - (to < at));
         }
     }
     if ((int32_t)(cu.now - dru.turn) >= 0) {     /* (one of the named, now and then the player's own again) */
         k = PICK[drn_rand(A[a].picks)];
         dru.goal = (uint8_t)drn_rand(DRN_NSCENE);
-        if (k != DV_CHORD || !dru.own)
+        for (j = DK_JOURNEY; j < DK_N && DK_DV[j][0] != k; j++) {}
+        if ((k != DV_CHORD || !dru.own) && !(j < DK_N && !dk_auto(j)))
             drn_set(k, drn_rand(3) ? DRN_SCENE[dru.goal].v[k] : dru.mine[k]);
         dru.turn = cu.now + A[a].turn / 2u + drn_rand(A[a].turn);
     }
@@ -1316,7 +1521,7 @@ static void drn_presets(int d)                   /* a whole scene; it starts to 
         if (!drn_stays(k))
             dru.v[k] = DRN_SCENE[dru.scene].v[k];
     drn_scened();
-    ui_say("Scene: ", DRN_SCENE[dru.scene].name);
+    ui_say("Mood: ", DRN_SCENE[dru.scene].name);
 }
 static void drn_dice(void)                       /* REC: everything at once, somewhere new */
 {
@@ -1340,7 +1545,7 @@ static void drn_pads_turn(int k, int d)
     else if (k == 2)
         sqd.amt = (int8_t)clampi(sqd.amt + d, -SQD_MAX, SQD_MAX);
     else
-        drn_else(DV_TEMPO, d, 0);
+        drn_tempo(d, 0);
     sqd.used = 1;
 }
 static void drn_pads_info(int k, cf_knob_t *o)
@@ -1351,8 +1556,8 @@ static void drn_pads_info(int k, cf_knob_t *o)
         kfmt(o->name, 12, "KIT");
         kfmt(o->val, 14, sq_kit_name(sq_cur()));
     } else if (k == 3) {
-        drn_else(DV_TEMPO, 0, o);
-        kfmt(o->name, 12, DRN_KNOB[DV_TEMPO]);
+        drn_tempo(0, o);
+        kfmt(o->name, 12, "TEMPO");
     } else {
         kfmt(o->name, 12, "HITS");
         kfmt(o->val, 14, sqd.amt ? sqd.amt < 0 ? "Fewer" : "More" : "As set");
@@ -1419,75 +1624,78 @@ static void drd_recall(void)                     /* power-on */
         p->dkit[l] = p->kit;
     sqd.used = (uint8_t)ours;
 }
+static struct { uint32_t ms; uint8_t i; } dkt;   /* the dial turned last, and when: what it does is shown over the picture */
 static void drn_knob_turn(int k, int d)
 {
-    int i, n, was, s = d > 0 ? 1 : -1;
-    const char *name;
+    int i, n;
     dru.help = 0;
     if (dru.page == DRN_PADS) {
         drn_pads_turn(k, d);
         return;
     }
-    i = DRN_AT[dru.page * 4 + k];
-    if (i == DV_SPACE) {
-        drn_else(i, d, 0);
+    i = dru.page * 4 + k;
+    n = dk_places(i);
+    dru.used = 1;
+    dkt.i = (uint8_t)i;
+    dkt.ms = cu.now | 1u;
+    if (dk_fx(i) >= 0) {                                            /* (its left half, reverse or dusty, is FX's: from there only back) */
+        int h = cfx_amt[dk_fx(i)];
+        cfx_turn(dk_fx(i), d > 0 || h + d >= 0 ? d : h > 0 ? -h : 0);
+    } else if (n)                                  /* (a place a click, an end at both sides) */
+        drn_set(DK_DV[i][0], clampi(dru.v[DK_DV[i][0]] + (d > 0 ? 1 : -1), 0, n - 1));
+    else
+        dk_set(i, dk_at(i) + d * 4);
+    dk_mine(i);
+}
+static void dk_word(int i, char *to)             /* where it is, in a word or a number */
+{
+    const char *s;
+    int v = dk_at(i), h = dk_fx(i);
+    if (h >= 0 && cfx_amt[h] < 0)
+        s = i == DK_ECHO ? "reverse" : "dusty";
+    else if (h == CFX_H_ECHO && cfx_amt[h])
+        s = cfx_echo_name();
+    else if (i == DK_LOOK && cf_bare)
+        s = "no picture";
+    else if (dk_places(i))
+        (void)drn_named(DK_DV[i][0], &s);
+    else if (i == DK_BLEND)
+        s = DRN_TYPE[(v + DRN_BLEND / 2) / DRN_BLEND].name;
+    else if (i == DK_MELODY && v)
+        s = DRN_MELODY[dru.v[DV_MELODY] % DRN_NMELODY];
+    else if (!v && i != DK_FILTER)
+        s = i == DK_MOTION ? "Still" : "Off";
+    else {
+        kint(to, v, 0);
         return;
     }
-    was = dru.v[i];
-    dru.used = 1;
-    n = drn_named(i, &name);
-    if (!n)
-        dru.v[i] = (uint8_t)clampi(was + d * 4, 0, 100);
-    else if (i == DV_AUTO)                       /* (Manual, Off, Calm ..) */
-        dru.v[i] = (uint8_t)((clampi((was + 1) % n + s, 0, n - 1) + n - 1) % n);
-    else                                         /* (what goes up and down has its ends, the rest goes round) */
-        drn_set(i, i == DV_JOURNEY || i == DV_PULSE || i == DV_VIEW ? clampi(was + s, 0, n - 1) : wrapi(was + s, n));
-    if (i != DV_AUTO)
-        drn_by_hand(i);
-    else if (dru.v[i] != was)
-        dru.turn = cu.now + (dru.v[i] == DA_SLEEP ? DRN_SLEEP_MS : 5000u);
-    if (i == DV_CHORD)
-        drn_start();
-    else if (i == DV_MELODY)                     /* (heard at once) */
-        dru.next = cu.now + 400u;
-    else if (i == DV_SPARKS && dru.next - cu.now > 4000u)   /* (.. soon) */
-        dru.next = cu.now + 1500u;
-    else if (i == DV_AUTO && dru.v[i] == DA_SLEEP)
-        cf_message("Sleep: softer and slower,\nsilent in 20 minutes");
-    else if (i == DV_AUTO && dru.v[i] == DA_MANUAL && was != DA_MANUAL)
-        cf_message("Manual: the chords are yours\nlower keys pick, upper change");
-    else if (i == DV_AUTO && !was != !dru.v[i])
-        cf_message(was == DA_MANUAL ? "Manual off: it moves\nby itself again" : was ? "Auto off: all of it\nback to your own" :
-                   "Auto: it turns the\nknobs by itself");
+    kfmt(to, 14, s);
 }
 static void drn_knob_info(int k, cf_knob_t *o)
 {
-    int i, v;
-    const char *s = 0;
+    int i = dru.page * 4 + k;
     if (dru.page == DRN_PADS) {
         drn_pads_info(k, o);
         return;
     }
-    i = DRN_AT[dru.page * 4 + k];
-    v = dru.v[i];
-    if (i == DV_SPACE)
-        drn_else(i, 0, o);
-    kfmt(o->name, 12, DRN_KNOB[i]);
-    if (i == DV_SPACE)
-        return;
-    if (drn_named(i, &s)) {
-        kfmt(o->val, 14, s);
-        return;
-    }
-    o->bar = (int16_t)(v * 255 / 100);
-    if (i == DV_PACE) {                          /* (a breath's length: "9.0 s") */
-        uint32_t ms = drn_pace() + 50u;
-        kint(o->val, (int)(ms / 1000u), ".");
-        kint(o->val + str_len(o->val), (int)(ms / 100u % 10u), " s");
-    } else if (v || i == DV_TONE)
-        kint(o->val, v, 0);
-    else
-        kfmt(o->val, 14, "Off");
+    kfmt(o->name, 12, DK_NAME[i]);
+    dk_word(i, o->val);
+    o->bar = (int16_t)(dk_at(i) * 255 / 100);
+    o->dis = i == DK_LOOK && cf_bare;
+}
+static void drn_auto_turn(int d)                 /* ALGORITHM here: Manual, Off, Calm .. Sleep */
+{
+    static const char *const SAY[DRN_NAUTO] = {
+        "AUTO off: all of it\nback to your own", "AUTO Calm: slowly,\nnear where you have it", "AUTO Free: from one mood\nto the next",
+        "AUTO Wild: fast and far,\nbeats and chords too", "AUTO Sleep: softer, slower,\nsilent in 20 minutes",
+        "Manual: the chords are yours\nlower keys pick, upper change"};
+    int was = dru.v[DV_AUTO], v = (clampi((was + 1) % DRN_NAUTO + (d > 0 ? 1 : -1), 0, DRN_NAUTO - 1) + DRN_NAUTO - 1) % DRN_NAUTO;
+    dru.used = 1;
+    dru.help = 0;
+    if (v != was)
+        dru.turn = cu.now + (v == DA_SLEEP ? DRN_SLEEP_MS : 5000u);
+    dru.v[DV_AUTO] = (uint8_t)v;
+    cf_message(!v && was == DA_MANUAL ? "Manual off: it moves\nby itself again" : SAY[v]);
 }
 static int drn_has(int key)                      /* it sounds there (where WANDER and JOURNEY have taken it) */
 {
@@ -1528,10 +1736,10 @@ static uint8_t drn_glow(int n)                   /* .. a key's, for its cap (cf_
 static void drn_picture(int y0, int h);           /* (cf_dronev.c: h lines of it, from y0) */
 static int ngt_frog(void);                        /* (cf_night.c) */
 static void ngt_guest(int foot);                  /* (cf_nightv.c) */
-/* playing and left alone: the whole screen (VIEW Full); the first touch brings the keys and the knobs back */
+/* playing and left alone: the whole screen; the first touch brings the keys and the knobs back */
 static int drn_full(void)
 {
-    return cu.scr == SCR_DRONE && dru.on && !dru.v[DV_VIEW] && !drn_pads() && !dru.help && (!cu.pop || cu.pop == POP_KNOB || four.on) && !cu.upd_left &&
+    return cu.scr == SCR_DRONE && dru.on && !drn_pads() && !dru.help && (!cu.pop || cu.pop == POP_KNOB || four.on) && !cu.upd_left &&
            cu.idle_ms > DRN_FULL_MS;
 }
 static int drn_foot(void)                       /* where the whole picture ends: at the four's panel, while that is up */
@@ -1560,16 +1768,16 @@ static void drn_spell(cf_spell_t *sp)            /* in HOME's key its way; else 
 static void draw_help(const char *const *l);     /* (cf_seqv.c) */
 static void drn_help(void)                       /* GLO, as on the SEQUENCER */
 {
-    static const char *const L[] = {"[PLAY] start, stop", "keys: a note in or out", "[PRESETS] scenes",
-                                    "[SELECT] more knobs, drums", "[FX] Bloom, Ember, Echo, Tide", "[REC] surprise  hold [FX]: live",
+    static const char *const L[] = {"[PLAY] start, stop", "keys: a note in or out", "[PRESETS] another mood",
+                                    "[SELECT] more dials, drums", "[ALGO] AUTO turns the dials", "[FX] effects  [REC] surprise",
                                     "[HOME] play over it", "[OCT-] with [OCT+]: all stops", "[GLO] close", 0};
-    static const char *const LM[] = {"lower keys: a chord", "upper keys: its kind", "it rings till the next one", "[PRESETS] scenes",
-                                     "[SELECT] more knobs, drums", "[KNOB1] AUTO right: Manual off",
+    static const char *const LM[] = {"lower keys: a chord", "upper keys: its kind", "it rings till the next one", "[PRESETS] another mood",
+                                     "[SELECT] more dials, drums", "[ALGO] right: Manual off",
                                      "[HOME] play over it", "[OCT-] with [OCT+]: all stops", "[GLO] close", 0};
     static const char *const LP[] = {"upper: a drum  lower: steps", "hold a step: accent", "[KNOB1] a ready rhythm",
                                      "[KNOB3] fewer hits, or more", "[REC] clears, again: back",
                                      "a drum with [OCT-] [OCT+] rolls", "[PLAY] drone and drums",
-                                     "[SELECT] back to its knobs", "[GLO] close", 0};
+                                     "[SELECT] back to its dials", "[GLO] close", 0};
     draw_help(drn_pads() ? LP : drn_manual() ? LM : L);
 }
 static void drn_label(int x, int y, const char *t, uint8_t c, const char *more)    /* on a dark tag of 14 rows from y,
@@ -1580,31 +1788,37 @@ static void drn_label(int x, int y, const char *t, uint8_t c, const char *more) 
     if (more)
         fb_text(&CF_FONT_UI, x + 6, y, more, FL_INK2, 1);
 }
-static int drn_names(char *name, char *notes)    /* 20 each: its notes, low to high, and the chord they make; 0: none */
+static int drn_notes(const int8_t *jo, uint8_t *nt)   /* the notes, low to high, with JOURNEY's steps jo; 0: as they are now */
+{
+    int i, j, n = 0;
+    for (i = 0; i < DRN_N; i++)
+        if (dru.note[i]) {
+            int m = jo ? dru.note[i] + jo[i] : drn_note(i);
+            for (j = n++; j && nt[j - 1] > m; j--)
+                nt[j] = nt[j - 1];
+            nt[j] = (uint8_t)m;
+        }
+    return n;
+}
+static int drn_called(const uint8_t *nt, int n, char *name, char *notes)   /* 20 each: their names, and the chord they make; 0: none */
 {
     cf_spell_t sp;
     fnd_t c;
     uint32_t pcs = 0;
-    int k, i, j, low = drn_lowest();
+    int k;
     drn_spell(&sp);
     notes[0] = 0;
-    for (k = 0; k < DRN_N; k++)
-        for (i = 0; i < DRN_N; i++) {
-            int under = 0;
-            for (j = 0; j < DRN_N; j++)
-                under += dru.note[j] && (dru.note[j] < dru.note[i] || (dru.note[j] == dru.note[i] && j < i));
-            if (dru.note[i] && under == k) {
-                char at[4];
-                cf_pc_name(drn_note(i) % 12, &sp, at);
-                if (notes[0])
-                    str_cpy(notes + str_len(notes), " ", 2);
-                str_cpy(notes + str_len(notes), at, 4);
-                pcs |= 1u << drn_note(i) % 12;
-            }
-        }
-    if (low < 0)
+    for (k = 0; k < n; k++) {
+        char at[4];
+        cf_pc_name(nt[k] % 12, &sp, at);
+        if (k)
+            str_cpy(notes + str_len(notes), " ", 2);
+        str_cpy(notes + str_len(notes), at, 4);
+        pcs |= 1u << nt[k] % 12;
+    }
+    if (!n)
         return 0;
-    fnd_read(pcs, drn_note(low) % 12, &c);
+    fnd_read(pcs, nt[0] % 12, &c);
     if (!fnd_chord(&c))
         return 0;
     {
@@ -1613,6 +1827,12 @@ static int drn_names(char *name, char *notes)    /* 20 each: its notes, low to h
         fb_signs(b, name, 20);
     }
     return 1;
+}
+static int drn_names(char *name, char *notes)
+{
+    uint8_t nt[DRN_N];
+    int n = drn_notes(0, nt);
+    return drn_called(nt, n, name, notes);
 }
 static const char *drn_chip(char *nm, char *b)   /* HOME's top line while it rings: its chord (a long one without its bass);
                                                   * notes that are none: its name. 20 each */
@@ -1625,9 +1845,12 @@ static const char *drn_chip(char *nm, char *b)   /* HOME's top line while it rin
             nm[i] = 0;
     return i ? nm : "DRONE";
 }
+static int ns_on(void);                          /* (cf_notesv.c: the notes are shown) */
+static void ns_big(const char *name, const uint8_t *note, int n, const cf_spell_t *sp);
+static int drn_panel(void);                      /* (cf_dialv.c: what the dial that turns does; 0: none does) */
 static void drn_corner(int row, const char *t, uint8_t c)   /* a tag at the right, one under the other */
 {
-    drn_label(234 - fb_text_w(&CF_FONT_UI, t, 1), Y_VIEW + 2 + row * 15, t, c, 0);
+    drn_label((cf_bare && ns_on() ? 126 : 234) - fb_text_w(&CF_FONT_UI, t, 1), Y_VIEW + 2 + row * 15, t, c, 0);
 }
 static void drn_caption(const char *t)           /* at the bottom, on a dark tag too */
 {
@@ -1643,7 +1866,13 @@ static void draw_drone(void)
     if (dru.veil >= 120)                         /* (just come in: the names after the picture) */
         return;
     named = drn_names(nm, b);
-    if (b[0] && cf_bare)
+    if (b[0] && cf_bare && ns_on()) {
+        uint8_t nt[DRN_N];
+        cf_spell_t sp;
+        int n = drn_notes(0, nt);
+        drn_spell(&sp);
+        ns_big(named ? nm : "", nt, n, &sp);
+    } else if (b[0] && cf_bare)
         draw_big(named ? nm : b, FL_INK);
     else if (b[0])                               /* (the chord; notes that are none by their names) */
         drn_label(6, Y_VIEW + 2, named ? nm : b, FL_INK, 0);
@@ -1657,8 +1886,14 @@ static void draw_drone(void)
         str_cpy(b, "SLEEP ", 8);
         kint(b + 6, (int)(drn_awake() / 60000u) + 1, 0);
     }
+    else {
+        str_cpy(b, "AUTO ", 8);
+        str_cpy(b + 5, DRN_AUTO[dru.v[DV_AUTO] % DRN_NAUTO], 8);
+    }
     if (dru.v[DV_AUTO])
-        drn_corner(row, drn_sleeps() ? b : drn_manual() ? "MANUAL" : "AUTO", C_ACC(dru.on && brt.lung > 120 ? 0 : 1));
+        drn_corner(row, drn_manual() ? "MANUAL" : b, C_ACC(dru.on && brt.lung > 120 ? 0 : 1));
+    if (!dru.help && drn_panel())
+        return;
     if (!dru.on)
         drn_caption(drn_pads() ? "[PLAY] the drone and its drums" : "[PLAY] or a key starts it");
     else if (drn_pads() && sq_roll_says())

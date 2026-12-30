@@ -1167,7 +1167,7 @@ static const preset_t FM6_PRESETS[] = {
     FM6_PR("DX TINE", 8, 0, FX(0, 50, 25, 35)),
     FM6_PR("BRASS SECT", 9, 0, FX(0, 20, 20, 40)),
     FM6_PR("SOLID BASS", 10, 1, FX(0, 0, 10, 10)),
-    FM6_PR("BELLS", 11, 0, FX(0, 0, 30, 70)),
+    FM6_PR("FM BELLS", 11, 0, FX(0, 0, 30, 70)),
     FM6_PR("DX MARIMBA", 12, 0, FX(0, 0, 25, 40)),
     FM6_PR("CLAVINET", 13, 0, FX(10, 20, 30, 20)),
     FM6_PR("DRAWBARS", 14, 0, FX(10, 40, 0, 30)),

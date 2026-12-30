@@ -86,25 +86,34 @@ static const char *lpv_says(const sq_pat_t *p, uint32_t r)   /* a bed with nothi
 }
 static void lpv_bed(const sq_pat_t *p, uint32_t r, int y)
 {
-    int sel = !lpu.click && squ.trk == r, g = y + 25, st = (int)sq_dsteps(), w = 226 / st, all = st * w, i, pass;
+    int sel = !lpu.click && squ.trk == r, g = y + 25, st = (int)sq_dsteps(), lx = cf_bare ? 56 : 7, w = (233 - lx) / st,
+        all = st * w, i, pass;                   /* (Simple: the name beside the steps, not over them) */
     int has = sq_track_has(p, r), mute = (p->mute >> r) & 1, rec = sqk.on && sqk.trk == r && sqk.pat == squ.pat;
     uint32_t bar = 0, at = lpv.on ? lpv.at % SQ_U : 0xFFFFu, b0, e, n = sq_empty(p) ? 1u : sq_tbars(p, r);
     int now = lpv.on ? (int)(at * (uint32_t)st / SQ_U) : -1;
     sq_ink_t k = lpv_ink(r);
-#define LPV_X(u) (7 + (int)((u) * (uint32_t)all / SQ_U))
+#define LPV_X(u) (lx + (int)((u) * (uint32_t)all / SQ_U))
     if (!sq_empty(p))
         bar = lpv.on ? sq_trk_bar(p, r, lpv.first + lpv.at / SQ_U) : sq_trk_plays(p, r, squ.bar) ? squ.bar : sq_ts(p, r);
     b0 = bar * SQ_U;
-    fb_rect(0, y, FB_W, 27, sel ? C_BED(r) : FL_BG);
-    for (i = 0; i < (int)cs.beats; i += 2)       /* (every other beat a shade up: one counts without counting) */
-        fb_rect(7 + i * all / (int)cs.beats, y, all / (int)cs.beats, 25, sel ? FL_C(LPV_R[r], 3) : FL_BG1);
-    fb_rect(0, y, 4, 27, FL_C(LPV_R[r], sel ? 1 : 2));
+    /* the theme's own shades, the track's colour on the stripe and on what is played (its darkest shade under the picked one
+     * was olive, brown or grey, whatever the theme: the owner). Every other beat a shade up: one counts without counting */
+    fb_rect(0, y, FB_W, 27, sel && !cf_bare ? cf_panel(1) : cf_bare ? FL_BG : cf_panel(0));
+    for (i = 0; i < (int)cs.beats; i += 2)
+        fb_rect(lx + i * all / (int)cs.beats, y, all / (int)cs.beats, 25, sel ? cf_panel(2) : cf_bare ? FL_BG1 : cf_panel(1));
+    fb_rect(0, y, sel ? 6 : 4, 27, FL_C(LPV_R[r], sel ? 1 : 2));
     if (sel && r == SQ_DRUMS && sq_roll_says())
         draw_chip_text(9, y - 2, sq_roll_says(), FL_INK);
-    else
-        fb_text(&CF_FONT_UI, 9, y - 2, lpv_name(p, r), mute ? FL_INK3 : sel ? FL_INK : FL_INK2, 1);
+    else {
+        char nm[14];
+        str_cpy(nm, lpv_name(p, r), sizeof nm);
+        while (cf_bare && fb_text_w(&CF_FONT_UI, nm, 1) > 46)
+            nm[str_len(nm) - 1u] = 0;
+        fb_text(&CF_FONT_UI, 9, cf_bare ? y + 6 : y - 2, nm, mute ? FL_INK3 : sel ? FL_INK : FL_INK2, 1);
+    }
     for (i = 0; i < st; i++)                     /* the soil, lighter where a beat begins */
-        fb_rect(7 + i * w, g, w - 1, 2, i == now ? FL_INK : FL_C(FL_R_COPPER, i * cs.beats % st ? 3 : 2));
+        fb_rect(lx + i * w, g, w - 1, 2, i == now ? FL_INK : cf_bare ? (i * cs.beats % st ? FL_BG2 : FL_BG3) :
+                FL_C(FL_R_COPPER, i * cs.beats % st ? 3 : 2));
     sq_dim = (uint8_t)mute;
     for (pass = 0; pass < 2 && (has || rec) && (r != SQ_DRUMS || lpv.grow); pass++)   /* what lasts, then the flowers over
                                                   * it (a free take's drums too) */
@@ -135,7 +144,7 @@ static void lpv_bed(const sq_pat_t *p, uint32_t r, int y)
             }
         }
     for (i = 0; has && r == SQ_DRUMS && i < st; i++) {   /* the drums: what carries the beat tall, the rest low */
-        int big = 0, any = 0, x = 7 + i * w + 6 + (i & 1 ? p->swing * w / 200 : 0);
+        int big = 0, any = 0, x = lx + i * w + 6 + (i & 1 ? p->swing * w / 200 : 0);
         for (e = 0; e < SQ_NLANE; e++)
             if (p->hit[e][bar] & SQ_HIT(i)) {
                 any = 1;
@@ -190,7 +199,7 @@ static void lpv_steps(const sq_pat_t *p)
     kint(b + str_len(b), sq_empty(p) ? 1 : (int)(squ.bar - sq_ts(p, r)) + 1, 0);
     fb_text_r(&CF_FONT_UI, 230, Y_VIEW + 28, b, FL_C(LPV_R[r], 1), 1);
     fb_rect(0, Y_VIEW + 45, FB_W, 95, FL_BG);
-    draw_chip_text_c(Y_VIEW + 46, "[SELECT] bar  [ALGO] track  [EDIT] more", FL_INK3);
+    draw_chip_text_c(Y_VIEW + 46, "[SELECT] bar  [ALGO] track", FL_INK3);
     for (i = 0; i < st; i++) {
         int x = i * w, cx = x + w / 2, h;
         if (i * cs.beats % st == 0) {
@@ -218,9 +227,150 @@ static void lpv_steps(const sq_pat_t *p)
             fb_rect(x + 1, g + 4, w - 2, 2, FL_INK);
     }
 }
+/* EDIT: a track's notes, one of its bars at a time. The higher a note, the higher it lies, as long as it lasts, the beats
+ * under them; what is in the frame large at the top with its notes. (Eight rows of one bar each showed where a chord began,
+ * not what it was) */
+#define LTV_X(u) (8 + (int)((u) * 224u / SQ_U))
+static void lpv_track(void)
+{
+    sq_pat_t *p = sq_cur();
+    uint32_t r = squ.trk, n = sq_tbars(p, r), t0 = sq_ts(p, r), bar = squ.bar, b0, e, i, st = sq_steps(p, r, bar);
+    int lo = 127, hi = 0, yt = Y_VIEW + 40, h = 82, cur = -1, rh, x, tw = n > 4u ? 10 : 14, take, now;
+    uint8_t c1 = FL_C(LPV_R[r], 1), c2 = FL_C(LPV_R[r], 2);
+    int m0 = 0, m1 = 0;
+    char b[24], c[24];
+    lpv_clock(p);
+    sqv_update(p);
+    take = cf_sn.sq_on && cf_sn.sq_rec == r && cf_sn.sq_pat == squ.pat;
+    now = lpv.on ? (int)sq_trk_bar(p, r, lpv.first + lpv.at / SQ_U) : -1;
+    if (squ.nofr && now >= 0)                    /* (no frame, in a take and after it: the bar that plays) */
+        bar = (uint32_t)now;
+    b0 = bar * SQ_U;
+    if (!squ.nofr)
+        cur = sq_at(p, r, squ.bar, squ.step);
+    fb_rect(0, Y_VIEW, FB_W, H_VIEW, FL_BG);
+#define LTV_N(e, i) (p->ev[e].note[i] + sqv.note0[e] - p->ev[e].note[0])   /* (as it plays in HOME's key now) */
+    for (e = 0; e < p->nev; e++)
+        for (i = 0; p->ev[e].trk == r && sq_ev_on(&p->ev[e]) && i < p->ev[e].n; i++) {
+            int k = LTV_N(e, i);
+            lo = k < lo ? k : lo;
+            hi = k > hi ? k : hi;
+        }
+    if (hi < lo)
+        lo = hi = 60;
+    if (hi - lo < 14) {                          /* (a few notes: no bigger steps than they are) */
+        hi = (lo + hi) / 2 + 7;
+        lo = hi - 14;
+    }
+    rh = clampi(h / (hi - lo + 1), 2, 5);
+    for (i = 0; i < cs.beats; i++) {
+        x = LTV_X(i * SQ_UB);
+        fb_rect(x, yt - 1, LTV_X((i + 1u) * SQ_UB) - x - 1, h + 3, i & 1u ? cf_bare ? FL_BG : cf_panel(0) : cf_panel(cf_bare ? 2 : 1));
+        kint(c, (int)i + 1, 0);
+        fb_text(&CF_FONT_UI, x, yt + h + 6, c, FL_INK3, 1);
+    }
+    /* the top: what goes on, or what is in the frame and its notes; at the right the bars */
+    x = 8;
+    b[0] = 0;
+    if (take) {
+        str_cpy(b, cf_sn.sq_cin ? "count-in" : "REC bar ", sizeof b);
+        if (!cf_sn.sq_cin)
+            kint(b + 8, (int)sq_trk_bar(p, r, cf_sn.sq_n) + 1, sqk.on ? " of 8" : 0);
+    } else if (squ.mv || squ.cpy) {              /* (EDIT held, SELECT turned; SEL held, SELECT turned) */
+        str_cpy(b, squ.mv ? "Moving" : "Erasing", sizeof b);
+    } else if (squ.ocpy) {                       /* (OCT+ held, SELECT turned) */
+        str_cpy(b, "Copy bar ", sizeof b);
+        kint(b + str_len(b), squ.ofrom + 1, " to ");
+        kint(b + str_len(b), squ.bar + 1, 0);
+    } else if (cur < 0) {
+        str_cpy(b, squ.nofr ? "[SELECT] the frame" : "play: it lands here", sizeof b);
+    }
+    if (b[0]) {
+        draw_chip_text(8, Y_VIEW + 5, b, take ? C_WARN(1) : cur < 0 && !squ.ocpy && !squ.cpy ? FL_INK2 : C_ACC(0));
+        x = 232;
+    } else {
+        int z;
+        sq_ev_name(p, (uint32_t)cur, b);
+        fb_signs(b, c, sizeof c);
+        z = fb_text_w(&CF_FONT_UI, c, 2) < 214 - tw * (int)n ? 2 : 1;
+        x += 6 + fb_text(&CF_FONT_UI, 8, z > 1 ? Y_VIEW - 1 : Y_VIEW + 5, c, FL_INK, z);
+        for (i = 0; i < p->ev[cur].n && p->ev[cur].n > 1u && x < 214 - tw * (int)n; i++) {
+            cf_pc_name((uint32_t)LTV_N(cur, i) % 12u, &cu_spell, c);
+            x += 6 + fb_text(&CF_FONT_UI, x, Y_VIEW + 5, c, c1, 1);
+        }
+    }
+    if ((p->arp >> r) & 1u && x < 190 - tw * (int)n)   /* (its arpeggiator is on) */
+        draw_chip(x + 4, Y_VIEW + 5, "ARP");
+    for (i = 0; i < n; i++) {
+        int on = t0 + i == bar;
+        x = 232 - tw * (int)(n - i);
+        kint(c, (int)(t0 + i) + 1, 0);
+        fb_rect(x, Y_VIEW + 4, tw - 2, 14, on ? c1 : cf_panel(2));
+        fb_text_c(&CF_FONT_UI, x + tw / 2 - 1, Y_VIEW + 5, c, on ? FL_BG : FL_INK2, 1);
+        if ((int)(t0 + i) == now)
+            fb_rect(x, Y_VIEW + 20, tw - 2, 2, FL_INK);
+    }
+    /* the notes; the picked one's name first, the others where there is room beside it */
+    if (cur >= 0 && (int)sq_ev_start(p, &p->ev[cur]) >= (int)b0) {
+        sq_ev_name(p, (uint32_t)cur, b);
+        fb_signs(b, c, sizeof c);
+        x = fb_text_w(&CF_FONT_UI, c, 1);
+        m0 = LTV_X(sq_ev_start(p, &p->ev[cur]) - b0);
+        m0 = m0 + x > 234 ? 234 - x : m0;
+        m1 = m0 + x + 3;
+    }
+    for (e = 0; e < p->nev; e++) {
+        const sq_ev_t *v = &p->ev[e];
+        uint32_t s = sq_ev_start(p, v), z = sq_ev_end(p, v);
+        int me = (int)e == cur, xa, xb, lit;
+        if (v->trk != r || !sq_ev_on(v) || z <= b0 || s >= b0 + SQ_U)
+            continue;
+        if (squ.ropen && squ.rtrk == r && squ.rpat == squ.pat && v->bar == squ.rbar && v->pos == squ.rpos && now == (int)bar)
+            z = b0 + lpv.at % SQ_U + 1u > z ? b0 + lpv.at % SQ_U + 1u : z;   /* (held in the take: it grows) */
+        lit = me || (now == (int)bar && b0 + lpv.at % SQ_U >= s && b0 + lpv.at % SQ_U < z);
+        xa = LTV_X(s > b0 ? s - b0 : 0u);
+        xb = LTV_X((z < b0 + SQ_U ? z : b0 + SQ_U) - b0) - 1;
+        for (i = 0; i < v->n; i++) {
+            int y = yt + h - (LTV_N(e, i) - lo + 1) * h / (hi - lo + 1);
+            fb_rect(xa, y, xb - xa > 2 ? xb - xa : 2, rh, lit ? c1 : c2);
+            if (s >= b0)
+                fb_rect(xa, y, 3, rh, lit ? FL_INK : c1);
+        }
+        if (s < b0)
+            continue;
+        sq_ev_name(p, e, b);
+        fb_signs(b, c, sizeof c);
+        x = fb_text_w(&CF_FONT_UI, c, 1);
+        xb = LTV_X(s - b0 + sq_room(p, v));
+        if (xa + x > 234)
+            xa = 234 - x;
+        if (me || (xa + x + 3 < xb && (xa >= m1 || xa + x + 3 < m0)))
+            fb_text(&CF_FONT_UI, xa, Y_VIEW + 25, c, me ? FL_INK : FL_INK2, 1);
+    }
+#undef LTV_N
+    for (i = 0; i < st; i++) {                   /* the steps, white where the time is */
+        x = LTV_X(i * SQ_U / st);
+        fb_rect(x, yt + h + 5, LTV_X((i + 1u) * SQ_U / st) - x - 1, 2,
+                now == (int)bar && lpv.at % SQ_U * st / SQ_U == i ? FL_INK : i * cs.beats % st ? FL_BG3 : FL_INK3);
+    }
+    if (!squ.nofr) {
+        x = LTV_X(squ.step * SQ_U / st);
+        fb_rframe(x - 1, yt - 3, LTV_X((squ.step + 1u) * SQ_U / st) - x + 1, h + 7, C_ACC(0));
+    }
+    if (cf_sn.sq_rec != 0xFFu && cf_sn.sq_cin) { /* the count-in: its beats left, big */
+        c[0] = (char)('0' + (cf_sn.sq_cin + 95u) / 96u % 10u);
+        c[1] = 0;
+        fb_text_halo(&CF_FONT_UI, 120 - fb_text_w(&CF_FONT_UI, c, 4) / 2, yt + 8, c, C_WARN(1), FL_BG, 4);
+    }
+    {
+        static const char *const H[3][2] = {{"GLO", "help"}, {"SEL", "clear"}, {"REC", "stop"}};
+        draw_hints(H[cf_sn.sq_rec != 0xFFu ? 2 : cur >= 0], 1);
+    }
+}
+
 static void draw_loop(void)
 {
-    static const char *const H[2] = {"GLO", "help"};
+    static const char *const H[2][2] = {{"EDIT", "notes"}, {"GLO", "help"}};
     const sq_pat_t *p = sq_cur();
     char t[8];
     uint32_t r;
@@ -241,7 +391,7 @@ static void draw_loop(void)
             lpv_bed(p, r, Y_VIEW + 27 + (int)r * 28);
     }
     draw_sq_clearing(p);
-    draw_hints(H, 1);
+    draw_hints(H[lpu.click], 1);
     if (squ.help || squ.help_hold)
         draw_sq_help();
 }

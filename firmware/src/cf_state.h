@@ -6,23 +6,22 @@
 enum {
     SCR_HOME = 0,  /* HOME: play mode */
     SCR_SEL,       /* SEL: the chord editor */
-    SCR_ENV,       /* ENV: the envelope */
-    SCR_BASS,      /* LFO: the bass editor */
-    SCR_EDIT,      /* EDIT: the sound editor */
+    SCR_ENV,       /* ENV: the sound the keys play, its four knobs (Custom Edition; the envelope to custom12) */
+    SCR_BASS,      /* LFO: the bass, and its sound */
     SCR_GLO,       /* GLO: global settings */
     SCR_FX,        /* FX: effects */
     SCR_ARP,       /* ARP: the arpeggiator */
     SCR_SEQ,       /* SEQ: LOOP, the looper with the metronome in it (Custom Edition, cf_loopui.c) */
     SCR_SAVE,      /* SAVE */
     SCR_SQ,        /* SEQ again: the sequencer, a pattern's tracks or the song (cf_sequi.c) */
-    SCR_SQED,      /* .. a track open: its steps */
+    SCR_SQED,      /* EDIT: a track open, its notes */
     SCR_DRONE,     /* HOME held on HOME: the drone (Custom Edition, cf_drone.c) */
     SCR_N
 };
 /* GLOBAL's pages in their order: what is used most first */
 enum { GLO_MIX, GLO_LOOK, GLO_PLAY, GLO_ALGO, GLO_MIDI, GLO_CHANNELS, GLO_OTG, GLO_MORE, GLO_NPAGE };
 static const char *const GLO_PAGE[GLO_NPAGE] = {"Mix", "Look", "Play", "Algo", "MIDI", "Channels", "USB", "More"};
-static const char *const SCR_NAME[SCR_N] = {"HOME", "CHORD", "ENVELOPE", "BASS", "SOUND", "GLOBAL", "EFFECTS",
+static const char *const SCR_NAME[SCR_N] = {"HOME", "CHORD", "SOUND", "BASS", "GLOBAL", "EFFECTS",
                                              "ARPEGGIO", "LOOP", "SAVE", "SONG",
                                              "PATTERN", "DRONE"};
 
@@ -168,6 +167,7 @@ typedef struct {
                                   * (cf_sequi.c SQH_*) */
 #define CX_SUS 0x30u             /* SUSTAIN while the keys play chords (in Keys: cs.chord.keys); .. CF_KEYS_BARE, in cx.how */
 #define CX_AUTO 0x40u            /* every chord button's inversion Auto, over its own (SEL > INV) */
+#define CX_NONOTES 0x10u         /* (in cx.how) GLO > More > NOTES Off: no staves on HOME */
 #define CX_REC1 0x80u            /* a take from a stop begins with the first note (cf_sequi.c sq_rec_mode; garden's top bit: a
                                   * loop's first is free, its tempo found after it) */
 #define CF_OWN_DEFAULT {0, 35, 1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0}, 0, 0}
@@ -230,9 +230,7 @@ typedef struct {
     uint8_t scr;                 /* the screen */
     uint8_t page[SCR_N];         /* each screen's page (SELECT / PRESETS) */
     uint8_t sel_btn;             /* SEL: the chord button being edited */
-    uint8_t edit_sec;            /* EDIT: the section (OP1..OP6, PIT, GLO) */
-    uint8_t edit_part;           /* EDIT: the sound edited, 0 chord 1 bass */
-    uint8_t env_tgt;             /* ENV: 0 chord + bass, 1 chord, 2 bass, 3 the sequencer's LAYER */
+    uint8_t edit_part;           /* ENV: whose sound: 0 the chords', 1 the bass's (or a layer's), 2 the LAYER's */
     uint8_t fx_pos;              /* FX: the selected place in the chain */
     uint8_t arp_on;              /* the arpeggiator plays (K1 on the ARP page; since 0.5 as it was at the power-off:
                                   * cs.arp_keep) */
@@ -262,7 +260,7 @@ typedef struct {
     uint8_t upd_left, upd_stub;  /* the update gesture's countdown (cf_shim.c cr_update_poll) */
     uint8_t edited[3];           /* a part's sound changed since it was loaded (SAVE keeps it): chord, bass, layer */
 } cf_ui_t;
-enum { POP_NONE, POP_SOUND_CHORD, POP_SOUND_BASS, POP_ALGO, POP_OCTAVE, POP_MSG, POP_SOUND_LAYER, POP_KNOB };
+enum { POP_NONE, POP_SOUND, POP_ALGO, POP_OCTAVE, POP_MSG, POP_KNOB };
 static cf_ui_t cu;
 
 /* the plant */
@@ -277,7 +275,6 @@ static flc_t fl_cv = {fl_px, FLW, FLH};
  * apart, they share the one colour) */
 #define C_ACC(s) ((uint8_t)(48 + (s)))
 #define C_SEC(s) C_ACC(s)
-#define C_BED(r) ((uint8_t)(52 + (r)))           /* .. the loop's four beds, picked */
 #define C_WARN(s) ((uint8_t)(64 + (s)))          /* .. warnings and REC: red in every theme (a look recolours FIRE) */
 #define C_SWATCH(i) ((uint8_t)(68 + (i)))        /* .. each colour's own, for GLO > Display's row */
 #define C_LOW ((uint8_t)103)                     /* the battery's last bar, as good as empty: purple */
@@ -418,8 +415,6 @@ static void cf_palette_build(void)
     cf_pal[C_LOW] = 0xB45CFFu;
     for (i = 0; i < 16u; i++)
         cf_pal[C_FOUR(0, i)] = cf_mix(FOUR[t % CF_TH_CONTRAST][i >> 2], i & 3u ? 0u : 0xFFFFFFu, SHADE[i & 3u]);
-    for (i = 0; i < 4u; i++)
-        cf_pal[C_BED(i)] = cf_mix(cf_pal[C_FOUR(i, 3)], 0u, 116u);
     cf_bare = t == CF_TH_CONTRAST;
     if (cf_bare) {
         for (i = 0; i < 7u; i++)

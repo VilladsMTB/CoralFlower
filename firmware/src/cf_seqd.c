@@ -414,9 +414,6 @@ static uint32_t sq_len_steps(const sq_pat_t *p, const sq_ev_t *e)
     return n ? n : 1u;
 }
 
-/* a track's steps a beat in a bar (K2): its grid there. What is written stays where it is in time (the frame and the
- * steps written next go by the new grid; a step off it stands between its marks) */
-static void sq_set_steps(sq_pat_t *p, uint32_t trk, uint32_t b, uint32_t k) { p->steps[trk][b] = (uint8_t)k; }
 
 /* track trk's first bar (K4 POSITION) */
 static uint32_t sq_ts(const sq_pat_t *p, uint32_t trk)

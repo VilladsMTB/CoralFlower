@@ -84,9 +84,11 @@ static void draw_frog(int x, int y)
         ".EEEE...EEEE.", ".EDDEGGGEDDE.",        /* .. shut */
     };
     static const uint8_t EYE[5][2] = {{1, 2}, {13, 2}, {12, 12}, {1, 1}, {14, 15}};   /* open, half down, left, right, shut */
-    uint32_t t = cu.now - ngt.hop, h = fl_hash32(cu.now / 2300u + 11u) >> 4 & 7u, b = cu.now % 2300u;
-    uint32_t eye = t < 280u ? 0u : b - 60u < 130u ? 4u : b < 250u || h < 3u ? 1u : h < 5u ? h - 1u : 0u;   /* (a blink begins and ends half down) */
+    uint32_t t = cu.now - ngt.hop, at = t < 280u ? ngt.hop : cu.now, h = fl_hash32(at / 2300u + 11u) >> 4 & 7u, b = at % 2300u;
+    uint32_t eye = h < 3u ? 1u : h < 5u ? h - 1u : 0u;   /* (in the air it looks where it looked as it left) */
     int up = t < 280u ? (int)(t * (280u - t) / 1960u) & ~1 : 0, p, i, j;   /* (10 px) */
+    if (t >= 280u && b < 250u)                   /* (a blink begins and ends half down) */
+        eye = b - 60u < 130u ? 4u : 1u;
     x -= 2;
     y -= 4 + up;
     for (p = 0; p < 2; p++)

@@ -94,23 +94,6 @@ static void sq_flower(int cx, int y, int w, int what, sq_ink_t k, int low)
         sq_sprite(cx - n / 2, top, sq_head(what, big), n, n, k);
 }
 
-/* a step that lasts: a runner along the ground from its flower to its last step, a sprout on every step on the way,
- * a bud of the flower's colour on the last */
-static void sq_runner(int x0, int x1, int gy, const int *cx, int n, sq_ink_t k, int ends)
-{
-    int i;
-    fb_hline(x0, gy - 1, x1 - x0 + 1, sq_shade(FL_R_LIME, 1));
-    for (i = 0; i < n; i++) {
-        fb_pset(cx[i], gy - 2, sq_shade(FL_R_LIME, 1));
-        fb_pset(cx[i] - 1, gy - 3, sq_shade(FL_R_LIME, 0));
-        fb_pset(cx[i] + 1, gy - 3, sq_shade(FL_R_LIME, 0));
-    }
-    if (!ends)                                   /* (it runs on into the next bar's row) */
-        return;
-    fb_pset(x1, gy - 4, sq_shade(k.ramp, 1));
-    fb_pset(x1, gy - 5, sq_shade(k.ramp, 0));
-}
-
 /* what a step shows: as written, or (a pattern that follows the key) what its keys play under HOME's key now. The
  * resolved roots, names and first notes are kept for the pattern shown and redone when the key or the steps change */
 static struct {
@@ -134,7 +117,7 @@ static void sqv_update(const sq_pat_t *p)
         sqv.note0[i] = e->note[0];
     }
 }
-static uint32_t sqv_root(uint32_t i) { return sqv.root[i]; }
+
 
 /* ------------------------------------------------------------ the grid --- */
 static int sq_cell_x(int i, int st) { return SQG_X0 + i * (SQG_X1 - SQG_X0) / st; }
@@ -189,73 +172,6 @@ static void sq_bed(int b, int st, int on, uint32_t busy)   /* busy: bit i, step 
     }
 }
 
-/* one bar of CHORDS / BASS / LAYER: the bed, the runners, then the flowers (a bar outside the window: its flowers
- * dark, no bed: it keeps what it has, it does not play). A step stands where it is in time: off the grid too (written
- * on a finer one) */
-static int sq_u_x(uint32_t u) { return SQG_X0 + (int)(u * (uint32_t)(SQG_X1 - SQG_X0) / SQ_U); }   /* (u: in a bar) */
-static int sq_pos_x(uint32_t u) { return sq_u_x(u) + 4; }   /* (a flower at u: as sq_step_x) */
-static void sq_bar_notes(const sq_pat_t *p, uint32_t trk, int rb, int on)
-{
-    int b = rb, st = (int)sq_steps(p, trk, (uint32_t)b), y = SQG_Y0 + rb * SQG_RH, i;   /* (rb: the row, its bar) */
-    uint32_t e, busy = 0, b0 = (uint32_t)b * SQ_U, b1 = b0 + SQ_U;
-    for (e = 0; e < p->nev; e++) {               /* (the steps something grows on or runs over: no grass there) */
-        const sq_ev_t *v = &p->ev[e];
-        uint32_t s0, s1;
-        if (v->trk != trk || !sq_ev_on(v))
-            continue;
-        s0 = sq_ev_start(p, v);
-        s1 = sq_ev_end(p, v);
-        if (s1 <= b0 || s0 >= b1)
-            continue;
-        for (i = 0; i < st && i < 32; i++) {
-            uint32_t u = b0 + (uint32_t)i * SQ_U / (uint32_t)st;
-            if (u >= s0 && u < s1)
-                busy |= 1u << i;
-        }
-    }
-    sq_bed(rb, st, on, busy);
-    sq_dim = (uint8_t)!on;
-    for (e = 0; e < p->nev; e++) {
-        const sq_ev_t *v = &p->ev[e];
-        int x0, w0, cx[SQ_MAXST], n = 0;
-        uint32_t s0, s1;
-        sq_ink_t k;
-        if (v->trk != trk || !sq_ev_on(v))       /* (a step past this metre's bar: asleep, unseen) */
-            continue;
-        s0 = sq_ev_start(p, v);
-        s1 = sq_ev_end(p, v);
-        k = sq_root_ink(sqv_root(e));
-        if (v->bar < (uint32_t)b && s1 > b0) {   /* a step from a bar above runs on into this one */
-            uint32_t end = s1 < b1 ? s1 : b1;
-            for (i = 0; i < st; i++) {
-                uint32_t u = b0 + (uint32_t)i * SQ_U / (uint32_t)st;
-                if (u < end && n < SQ_MAXST)
-                    cx[n++] = sq_step_x(i, st);
-            }
-            sq_runner(SQG_X0 - 2, sq_u_x(end - b0) - 1, y + SQG_GND, cx, n, k, s1 <= b1);
-            continue;
-        }
-        if (v->bar != (uint32_t)b)
-            continue;
-        x0 = sq_pos_x(v->pos);
-        w0 = sq_cell_x(1, st) - sq_cell_x(0, st);   /* (the flower's room: a step, or less when it is shorter) */
-        if (sq_u_x(v->len) - sq_u_x(0) < w0)
-            w0 = sq_u_x(v->len) - sq_u_x(0);
-        if (v->len > SQ_U / (uint32_t)st) {      /* (the runner to where the step ends: the next one's start, or on
-                                                  * over the bar line; a sprout on every step of the grid on the way) */
-            uint32_t end = s1 < b1 ? s1 : b1;
-            for (i = 0; i < st && n < SQ_MAXST; i++) {
-                uint32_t u = b0 + (uint32_t)i * SQ_U / (uint32_t)st;
-                if (u > s0 && u < end)
-                    cx[n++] = sq_step_x(i, st);
-            }
-            sq_runner(x0, end >= b1 ? SQG_X1 + 2 : sq_u_x(end - b0) - 1, y + SQG_GND, cx, n, k, s1 <= b1);
-        }
-        sq_flower(x0, y, w0, trk == SQ_LAYER ? 3 : trk == SQ_BASS, k, 0);
-    }
-    sq_dim = 0;
-}
-
 /* one bar of DRUMS: the drum picked as tall daisies, an accent a full bloom; the other drums' hits as low ones */
 static void sq_bar_drums(const sq_pat_t *p, int rb, int on)
 {
@@ -306,7 +222,7 @@ static void sq_play_marks(const sq_pat_t *p, uint32_t trk)
     age = (int)(cf_sn.now_ms - cf_sn.sq_lit_t[trk]);
     if (k == 0xFF || k >= (int)SQ_U || age < 0 || age > 450)
         return;
-    cx = sq_pos_x((uint32_t)k);
+    cx = SQG_X0 + k * (SQG_X1 - SQG_X0) / (int)SQ_U + 4;
     {
         uint8_t c = FL_C(trk == SQ_DRUMS ? sq_lane_ink(squ.lane).ramp : FL_R_SAND, age < 220 ? 0 : 1);
         fb_pset(cx - 2, y - age / 90, c);
@@ -328,18 +244,15 @@ static void sq_ev_name(const sq_pat_t *p, uint32_t i, char *b)
     cf_chord_name(sqv.root[i], sqv.mask[i], -1, &cu_spell, b);
 }
 
-static void draw_sq_track(void)
+static void draw_sq_drums(void)                  /* EDIT on the Drums: its bars under each other, the drum picked tall */
 {
     sq_pat_t *p = sq_cur();
-    sqv_update(p);
     char b[24], c[24];
-    int bar, drums = squ.trk == SQ_DRUMS;
+    int bar;
     fb_rect(0, Y_VIEW, FB_W, H_VIEW, FL_BG);
     /* the line over the grid: the pattern (the owner, 2026-10-19: "Pattern A", not the frame's bar and step), or a bar
      * being copied, then what is in the frame */
-    if (squ.mv) {
-        str_cpy(b, "Moving", sizeof b);          /* (EDIT held, SELECT turned: the chord rides with the frame) */
-    } else if (squ.cpy) {
+    if (squ.cpy) {
         str_cpy(b, "Erasing", sizeof b);         /* (SEL held, SELECT turned) */
     } else if (squ.ocpy) {                       /* (OCT+ held, SELECT turned) */
         str_cpy(b, "Copy bar ", sizeof b);
@@ -351,25 +264,7 @@ static void draw_sq_track(void)
         b[5] = (char)('A' + squ.pat);
         b[6] = 0;
     }
-    fb_text(&CF_FONT_UI, 8, Y_VIEW + 4, b, squ.cpy || squ.ocpy || squ.mv ? C_ACC(0) : FL_INK2, 1);
-    if (!squ.cpy && !squ.ocpy && !drums && (p->arp >> squ.trk) & 1u) {   /* (the track's ARP on: its button named,
-                                                  * then its state: a chip alone read as a button, not as "on") */
-        int ax = 8 + fb_text_w(&CF_FONT_UI, b, 1) + 6;
-        ax += draw_chip(ax, Y_VIEW + 4, "ARP") + 3;
-        fb_text(&CF_FONT_UI, ax, Y_VIEW + 4, "on", C_ACC(1), 1);
-    }
-    c[0] = 0;
-    if (drums) {
-        str_cpy(c, sq_lane_name(squ.lane), sizeof c);
-    } else {
-        int i = sq_at(p, squ.trk, squ.bar, squ.step);
-        if (squ.nofr)
-            c[0] = 0;                            /* (no frame: nothing to name) */
-        else if (i >= 0)
-            sq_ev_name(p, (uint32_t)i, c);
-        else
-            str_cpy(c, squ.trk == SQ_BASS ? "play a note" : "play a chord", sizeof c);
-    }
+    fb_text(&CF_FONT_UI, 8, Y_VIEW + 4, b, squ.cpy || squ.ocpy ? C_ACC(0) : FL_INK2, 1);
     if (cf_sn.sq_on && cf_sn.sq_rec == squ.trk && cf_sn.sq_pat == squ.pat) {   /* a take into this track: where
                                                   * it is, not "play a chord" (that is the frame's step writing) */
         if (cf_sn.sq_cin) {
@@ -380,18 +275,11 @@ static void draw_sq_track(void)
         }
         fb_text_r(&CF_FONT_UI, 232, Y_VIEW + 4, c, C_WARN(1), 1);
     } else {
-        char d[24];
-        fb_signs(c, d, sizeof d);
-        fb_text_r(&CF_FONT_UI, 232, Y_VIEW + 4, d, drums ? FL_C(sq_lane_ink(squ.lane).ramp, 0) : C_ACC(0), 1);
+        fb_text_r(&CF_FONT_UI, 232, Y_VIEW + 4, sq_lane_name(squ.lane), FL_C(sq_lane_ink(squ.lane).ramp, 0), 1);
     }
     sq_stalks((int)sq_ts(p, squ.trk), (int)sq_tbars(p, squ.trk));   /* (the track's own bars: the ones it plays, round) */
-    for (bar = 0; bar < (int)SQ_BARS; bar++) {
-        int on = sq_trk_plays(p, squ.trk, (uint32_t)bar);
-        if (drums)
-            sq_bar_drums(p, bar, on);
-        else
-            sq_bar_notes(p, squ.trk, bar, on);
-    }
+    for (bar = 0; bar < (int)SQ_BARS; bar++)
+        sq_bar_drums(p, bar, sq_trk_plays(p, squ.trk, (uint32_t)bar));
     sq_play_marks(p, squ.trk);
     if (squ.ocpy) {                              /* a bar being copied: a dashed frame round the bar it comes from */
         int y = SQG_Y0 + squ.ofrom * SQG_RH - 1, x;
@@ -406,28 +294,17 @@ static void draw_sq_track(void)
         d[1] = 0;
         fb_text_halo(&CF_FONT_UI, 120 - fb_text_w(&CF_FONT_UI, d, 4) / 2, SQG_Y0 + 20, d, C_WARN(1), FL_BG, 4);
     }
-    /* the cursor: a step's frame (DRUMS: the bar's) */
-    {
-        int y = SQG_Y0 + squ.bar * SQG_RH - 1, st = (int)sq_steps(p, squ.trk, squ.bar);
-        if (drums) {
-            fb_rframe(SQG_X0 - 3, y, SQG_X1 - SQG_X0 + 5, SQG_RH + 1, C_ACC(0));
-        } else if (!squ.nofr) {                  /* (hidden after a take: the keys only sound) */
-            int x = sq_cell_x(squ.step, st), w = sq_cell_x(squ.step + 1, st) - x;
-            fb_rframe(x - (w < 8), y, w + (w < 8), SQG_RH + 1, C_ACC(0));
-        }
-    }
+    fb_rframe(SQG_X0 - 3, SQG_Y0 + squ.bar * SQG_RH - 1, SQG_X1 - SQG_X0 + 5, SQG_RH + 1, C_ACC(0));   /* (the bar's frame) */
     /* the caption at the foot of the view, while the track's bars leave it room (its 8th bar's row is there): an
      * empty Drums track says how its steps are set */
     if (sq_ts(p, squ.trk) + sq_tbars(p, squ.trk) < SQ_BARS && cf_sn.sq_rec == 0xFFu) {
-        if (drums && !sq_drums(p)) {
+        if (!sq_drums(p)) {
             draw_chip_text_c(Y_VIEW + H_VIEW - 14, "tap steps  hold one: an accent", FL_INK2);
         } else {                                 /* (SEL: a tap, a hold; the drum's name while it fits) */
             char c2[48];
             str_cpy(c2, "[SEL] clear ", sizeof c2);
-            if (drums) {
-                str_cpy(c2 + str_len(c2), sq_lane_name(squ.lane), sizeof c2 - str_len(c2));
-                str_cpy(c2 + str_len(c2), " ", sizeof c2 - str_len(c2));
-            }
+            str_cpy(c2 + str_len(c2), sq_lane_name(squ.lane), sizeof c2 - str_len(c2));
+            str_cpy(c2 + str_len(c2), " ", sizeof c2 - str_len(c2));
             str_cpy(c2 + str_len(c2), " hold [SEL]: all", sizeof c2 - str_len(c2));
             if (chip_text(0, 0, c2, FL_INK3, 0) > 228)   /* (its drawn width, chips and all) */
                 str_cpy(c2, "[SEL] clear  hold [SEL]: all", sizeof c2);
@@ -685,40 +562,38 @@ static void draw_sq_help(void)
     /* (no PRESETS line, no SEL-held eraser: "тут лишнее SEL + hold, и лишнее PRESETS", the owner, 2026-10-20; the
      * gestures stay) */
     static const char *const NO[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[ENV] tidy  [ARP] arpeggio", "[ALGO] ", "hold [EDIT], turn [SELECT]: move",
+                                     "[ENV] sound  hold: tidy", "[ALGO] ",
                                      "hold [OCT+], turn: copy a bar",
-                                     "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};
-    static const char *const BA[] = {"[SELECT] move the frame", "keys: write in the frame", "[SEL] clear  hold [SEL]: all",
-                                     "[ENV] tidy", "[ALGO] ", "hold [EDIT], turn [SELECT]: move",
-                                     "hold [OCT+], turn: copy a bar",
-                                     "hold [REC]: undo last change", "[SAVE] back  [GLO] close", 0};   /* (no ARP) */
+                                     "hold [REC]: undo last change", "[EDIT] back  [GLO] close", 0};
     /* (0.7, the Designer's sheet: no eraser line, as the owner said on 2026-10-20, "Стереть убрать"; the SEL-held
      * cue names the eraser where it works. Every line keeps 8 px inside the panel.) */
     static const char *const DR[] = {"upper: a drum  lower: steps",
                                      "[SELECT] bar  [PRESETS] the kit",
                                      "[SEL] clear  hold [SEL]: all",   /* (0.7: the SEL clear) */
                                      "hold [OCT+], turn [SELECT]:", "   copy the bar there",
-                                     "hold a step: accent  [ENV] tidy",
+                                     "hold a step: accent",
                                      "REC on: upper keys are pads", "hold [REC]: undo last change",
-                                     "[SAVE] back  [GLO] close", 0};
+                                     "[EDIT] back  [GLO] close", 0};
     static const char *const LP[] = {"[REC] record  hold: undo", "[SELECT] loop A..J, song", "[ALGO] layer  [PRESETS] sound",
                                      "[SEL] mute  hold: clear", "hold [SEQ]: keys are steps", "hold [EDIT] and a key: erase",
-                                     "hold [GLO]: the four volumes", "KNOB 4: its own bars, 1 to 8",
-                                     "[ENV] tidy  [GLO] close", 0};   /* (a loop) */
+                                     "hold [GLO]: the four volumes", "[ENV] its sound  hold: tidy",
+                                     "[EDIT] its notes  [GLO] close", 0};   /* (a loop) */
     static const char *const LD[] = {"upper: a drum  lower: steps", "hold a step: accent", "[REC] record  hold: undo",
                                      "[SEL] mute  hold: clear", "hold [EDIT] and a drum: erase",
                                      "a drum with [OCT-] [OCT+] rolls", "hold [SEQ], KNOB 4: human",
-                                     "[ENV] tidy  [GLO] close", 0};   /* (.. its Drums) */
+                                     "hold [ENV]: tidy  [GLO] close", 0};   /* (.. its Drums) */
     static const char *const LC[] = {"[PLAY] a metronome", "[EDIT] tap the tempo", "[SEL] silent, or not",
                                      "[ALGO] back to the layers", "[GLO] close", 0};   /* (.. its Click) */
-    draw_help(cu.scr == SCR_SEQ ? (lpu.click ? LC : squ.trk == SQ_DRUMS ? LD : LP) : cu.scr == SCR_SQ ? SO : squ.trk == SQ_DRUMS ? DR :
-              squ.trk == SQ_BASS ? BA : NO);
+    draw_help(cu.scr == SCR_SEQ ? (lpu.click ? LC : squ.trk == SQ_DRUMS ? LD : LP) : cu.scr == SCR_SQ ? SO : squ.trk == SQ_DRUMS ? DR : NO);
 }
 
+static void lpv_track(void);                     /* (cf_loopv.c) */
 static void draw_seq(void)
 {
-    if (cu.scr == SCR_SQED) {
-        draw_sq_track();
+    if (cu.scr == SCR_SQED && squ.trk != SQ_DRUMS) {
+        lpv_track();
+    } else if (cu.scr == SCR_SQED) {
+        draw_sq_drums();
     } else {
         draw_land();
         draw_sq_song();

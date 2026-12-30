@@ -350,6 +350,7 @@ static void sqp_arp_off(uint32_t tk)
     cfa_at = &cfa_k;
     sqp.aon &= (uint8_t)~(1u << tk);
 }
+static void sqp_hear_tick(void);
 static void sqp_arp_tick(uint32_t n)             /* every audio block (cf_out.c): their steps, their strums */
 {
     uint32_t i;
@@ -358,6 +359,7 @@ static void sqp_arp_tick(uint32_t n)             /* every audio block (cf_out.c)
         cfa_tick(n);
     }
     cfa_at = &cfa_k;
+    sqp_hear_tick();
 }
 
 /* the tick in the bar where the drums' step i sounds: every second one late by the pattern's SWING (up to half a
@@ -839,8 +841,48 @@ static void sqp_tick1(void)
     sqp_now();
 }
 
+/* a step of the track that is open, heard alone while nothing plays: the frame has come to it, a knob has changed it */
+static struct {
+    uint8_t part, n, note[6];
+    uint32_t t;                  /* .. since when (cf_now_ms) */
+} sqp_1;
+static void sqp_hear_off(void)
+{
+    uint32_t i, n = sqp_1.n;
+    sqp_1.n = 0;
+    for (i = 0; i < n; i++)
+        sqp_off(sqp_1.part, sqp_1.note[i]);
+}
+static void sqp_hear_tick(void)
+{
+    if (sqp_1.n && cf_now_ms - sqp_1.t > 350u)
+        sqp_hear_off();
+}
+static void sqp_hear(uint32_t pat, uint32_t at)
+{
+    const sq_pat_t *p = &sq_st.pat[pat % SQ_NPAT];
+    const sq_ev_t *e = &p->ev[at % SQ_NEV];
+    sq_ev_t now;
+    uint32_t i;
+    sqp_hear_off();
+    if (sqp.on || at >= p->nev || e->trk >= SQ_DRUMS)
+        return;
+    if (p->follow && sq_resolve(&sqp.cm, e, &cfc.cfg, &now))
+        e = &now;
+    sqp_1.part = e->trk;                         /* (Chords, Bass, Layer: the parts 0, 1, 2) */
+    if (e->trk == SQ_BASS)
+        cfp_bass_with(0);
+    for (i = 0; i < e->n; i++) {
+        sqp_1.note[i] = e->note[i];
+        if (!cfp_holds(e->trk, e->note[i]))
+            cfp_on(e->trk, e->note[i], cfp_cfg.vel);
+    }
+    sqp_1.n = e->n;
+    sqp_1.t = cf_now_ms;
+}
 static void sqp_stop(void)
 {
+    sqp_hear_off();
     if (!sqp.on)
         return;
     cfx_in.resume = 1;

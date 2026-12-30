@@ -9,7 +9,8 @@
  * Strum, up or down: every new chord is played once, its notes RATE ms apart, held until the chord ends.
  * And the garden's eight written phrases (cf_garden.h), by name.
  * LATCH: the notes go on when the keys are let go; new keys change them. The bass part is left as it is (held under
- * the arpeggio), latched with it.
+ * the arpeggio), latched with it. (Custom Edition: no knob of its own, HOLD does that for the chords; Keys' SUSTAIN On
+ * for Keys: cf_ui.c cf_send_config.)
  * A chord that changes while the pattern runs takes its place in it (the step count goes on); one that starts from
  * silence starts the pattern on its first note, at once. Step times are exact (1/24-beat units against samples x
  * BPM, a 64-bit count: no drift). */
@@ -57,6 +58,7 @@ typedef struct {
 static cfa_t cfa_k, cfa_sq[3];                   /* (.. their parts: cf_out.c cf_out_init. The Bass's: LOOP's layer) */
 static cfa_t *cfa_at = &cfa_k;
 #define cfa (*cfa_at)
+static uint8_t cfa_rnd[16];                      /* Random: the keys' last sixteen notes, by their step (ARP's picture) */
 
 
 static void sqp_off(uint32_t part, uint32_t note);   /* (cf_seqp.c: a note of the sequencer's let go, unless the keys
@@ -111,7 +113,10 @@ static int cfa_pick(uint32_t i)
     }
     j = k % n;
     nt = src[j] + 12 * (int)(k / n);
-    return nt > 127 ? src[j] : nt;
+    nt = nt > 127 ? src[j] : nt;
+    if (cfa_at == &cfa_k)
+        cfa_rnd[i & 15u] = (uint8_t)nt;
+    return nt;
 }
 
 static void cfa_note_off(void)
@@ -437,7 +442,7 @@ static int cfa_chord(const cf_chord_out_t *o, int m)
     if (!cfa.on)
         return 0;
     if (!m) {
-        if (cfp_cfg.arp.latch && cfa.n) {            /* LATCH: the chord goes on */
+        if (cfp_cfg.arp.latch && cfa.n && cfa_at == &cfa_k) {   /* LATCH: the chord goes on */
             cfa.latched = 1;
             return 1;
         }

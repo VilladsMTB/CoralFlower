@@ -98,7 +98,7 @@ static void draw_presets(void)
     static const char *const HELP[] = {"tap a key: take its preset", "tap it again: all as before",
                                        "hold a key: keep all as it is", "hold [SAVE], tap a key: silent",
                                        "[PRESETS] the next one", "[SEL] empty it  again: back",
-                                       "one sound alone: [EDIT] [SAVE]", "[GLO] close", 0};
+                                       "one sound alone: [ENV] [SAVE]", "[GLO] close", 0};
     static const char *const TOP[2] = {"GLO", "help"};
     const uint32_t at = pre.at % PRE_N, held = pre.key && !pre.fired ? cu.now - pre.t : 0u;
     const pre_ix_t *x = &pre.ix[at];

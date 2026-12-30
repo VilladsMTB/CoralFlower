@@ -48,12 +48,13 @@ static void four_rest(void)
 /* Twelve things worth a knob of their own (until custom11: 27; what is set once has its place on GLO). Kept by the numbers
  * they had there: a choice that is gone is None, and the knob says where to choose */
 enum { AC_NONE, AC_TEMPO, AC_KEY, AC_OCTAVE, AC_RELEASE, AC_ARP, AC_FILTER, AC_REVERB, AC_DELAY, AC_BREATH, AC_BASS, AC_DRONE,
-       AC_VOLUME, AC_N };
+       AC_VOLUME, AC_N, AC_AUTO = AC_N };
 #define VIA(scr, page, knob) (uint16_t)(0x8000u | (scr) << 8 | (page) << 4 | (knob))
-static const struct { const char *name; uint16_t via; uint8_t was; } ALGO[AC_N] = {   /* via: the screen, its page and the knob that does it */
-    {"None", 0, 0}, {"Tempo", VIA(SCR_ARP, 1, 0), 4}, {"Key", 0, 6}, {"Octave", 0, 9}, {"Release", VIA(SCR_ENV, 0, 3), 12},
+static const struct { const char *name; uint16_t via; uint8_t was; } ALGO[AC_N + 1] = {   /* via: the screen, its page and the knob that does it */
+    {"None", 0, 0}, {"Tempo", VIA(SCR_ARP, 1, 0), 4}, {"Key", 0, 6}, {"Octave", 0, 9}, {"Long", VIA(SCR_ENV, 0, 2), 12},
     {"Arp speed", VIA(SCR_ARP, 0, 3), 23}, {"Filter", 0, 15}, {"Reverb", 0, 16}, {"Delay", 0, 17}, {"Breath", 0, 18},
     {"Bass level", VIA(SCR_BASS, 0, 1), 14}, {"Drone level", VIA(SCR_GLO, GLO_MIX, 2), 26}, {"Volume", 0, 27},
+    {"AUTO", 0, 0},                              /* (the drone's: always, there and nowhere else) */
 };
 static uint8_t *ui_page(void);
 static int mix_at(int k);
@@ -64,6 +65,8 @@ static int algo_place(void) { return cu.scr == SCR_DRONE ? 2 : cs.chord.keys ? 1
 static uint32_t algo_at(int place)               /* (kept with the drone's) */
 {
     uint32_t c = AC_N;
+    if (place == 2)
+        return AC_AUTO;
     while (--c && ALGO[c].was != drk.rsv[place]) {}
     return c;
 }
@@ -72,10 +75,12 @@ static void algo_via(uint32_t v, int d, cf_knob_t *o)   /* that screen's knob: t
 {
     uint8_t scr = cu.scr, last = cu.knob_last, *page, was;
     uint32_t k = v & 3u, ms = cu.knob_ms[k];
+    if (scr != SCR_ENV)
+        cu.edit_part = (uint8_t)(sq_free() ? sq_live_part() : CF_PART_CHORD);   /* (LONG: the hands' sound) */
     cu.scr = (uint8_t)(v >> 8 & 15u);
     page = ui_page();
     was = *page;
-    *page = (uint8_t)(cu.scr == SCR_ENV ? !cs.env_link : v >> 4 & 15u);
+    *page = (uint8_t)(v >> 4 & 15u);
     if (d)
         scr_knob_turn((int)k, d);
     else
@@ -90,6 +95,8 @@ static void algo_turn(uint32_t c, int d)
     int e = algo_fx(c);
     if (ALGO[c].via)
         algo_via(ALGO[c].via, d, 0);
+    else if (c == AC_AUTO)
+        drn_auto_turn(d);
     else if (c == AC_BREATH)
         four_hand(CFX_H_BREATH, d);
     else if (e >= 0) {                           /* the effect comes on as it is turned up from nothing, and goes with it */
@@ -131,7 +138,9 @@ static void algo_info(uint32_t c, cf_knob_t *o)
     else if (c == AC_BREATH) {
         kfmt(o->val, 14, four_word(CFX_H_BREATH));
         o->bar = (int16_t)((cfx_amt[CFX_H_BREATH] + CFX_BLOOM_MAX) * 255 / (2 * CFX_BLOOM_MAX));
-    } else if (c == AC_KEY)
+    } else if (c == AC_AUTO)
+        kfmt(o->val, 14, DRN_AUTO[dru.v[DV_AUTO] % DRN_NAUTO]);
+    else if (c == AC_KEY)
         kpc(o->val, cs.chord.tonic);
     else if (c == AC_OCTAVE) {
         v = cu.scr == SCR_DRONE ? dru.oct : cs.chord.octave;
@@ -148,27 +157,28 @@ static void algo_info(uint32_t c, cf_knob_t *o)
     }
     kfmt(o->name, 12, ALGO[c].name);
 }
-/* two of the drone's knobs are everybody's: TEMPO, and SPACE, the reverb */
-static void drn_else(int i, int d, cf_knob_t *o)
+/* one of the drone's knobs is everybody's: TEMPO */
+static void drn_tempo(int d, cf_knob_t *o)
 {
     if (o)
-        algo_info(i == DV_TEMPO ? AC_TEMPO : AC_REVERB, o);
+        algo_info(AC_TEMPO, o);
     else
-        algo_turn(i == DV_TEMPO ? AC_TEMPO : AC_REVERB, d);
+        algo_turn(AC_TEMPO, d);
 }
-/* GLOBAL > ALGO: what it turns with the chords, in Keys, in the drone; KNOB 4 all three */
+/* GLOBAL > ALGO: what it turns with the chords, in Keys; KNOB 4 both. In the drone it is AUTO */
 static void algo_pick(int k, int d)
 {
     int i, c = clampi((int)algo_at(k == 3 ? 0 : k) + (d > 0 ? 1 : -1), 0, AC_N - 1);
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < 2 && k != 2; i++)
         if (k == 3 || i == k)
             drk.rsv[i] = ALGO[c].was;
 }
 static void algo_pick_info(int k, cf_knob_t *o)
 {
-    static const char *const PLACE[4] = {"CHORDS", "KEYS", "DRONE", "ALL"};
+    static const char *const PLACE[4] = {"CHORDS", "KEYS", "DRONE", "BOTH"};
     kfmt(o->name, 12, PLACE[k & 3]);
-    if (k == 3 && (algo_at(0) != algo_at(1) || algo_at(0) != algo_at(2)))
+    o->dis = k == 2;
+    if (k == 3 && algo_at(0) != algo_at(1))
         kfmt(o->val, 14, "Mixed");
     else
         kfmt(o->val, 14, ALGO[algo_at(k % 3)].name);

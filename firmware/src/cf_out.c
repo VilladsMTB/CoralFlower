@@ -773,6 +773,8 @@ static void cf_apply(const cf_ev_in_t *e)
             sqp_roll_set(e->b, (uint32_t)e->v);
         else if (e->a == 10)
             sqp_free_close();
+        else if (e->a == 11)
+            sqp_hear(e->b, (uint32_t)e->v);
         else
             sqp_stop();
         break;

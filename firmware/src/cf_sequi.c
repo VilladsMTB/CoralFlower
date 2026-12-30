@@ -68,7 +68,7 @@ static struct {
     uint32_t ed_down;            /* EDIT down (0: up): a tap opens the layer's sound, held a key rubs out what it plays */
     uint32_t er;                 /* .. the keys that do; bit 31: it was more than a tap */
 
-} squ = {.len = 1};
+} squ = {.len = 2};
 static sq_ev_t sq_brush;                         /* the chord or note played last: what a step gets (n 0: none yet) */
 
 /* a take from HOME (cf_sequi.c sq_home_rec, below) */
@@ -93,7 +93,9 @@ static void sq_home_end(int drop);
 enum { LP_NONE, LP_BEAT, LP_TIDY };
 static struct {
     uint8_t click;               /* the Click is in its frame, no track */
-    uint8_t ed;                  /* EDIT opened from there: a layer's sound is the one edited */
+    uint8_t ed;                  /* ENV opened from there: a layer's sound is up; the screen it goes back to */
+    uint8_t home;                /* EDIT opened the notes from another screen: EDIT again goes HOME */
+    uint32_t env;                /* ENV down (0: up): a tap opens the layer's sound, held it tidies the layer */
     uint8_t level;               /* the click's LEVEL before SEL silenced it */
     uint8_t kind, pat, trk, lv;  /* what BEAT or Tidy last worked on (LP_*), as lp_was has it; how far it was turned */
 
@@ -119,6 +121,10 @@ static void lp_beat_info(cf_knob_t *o);          /* BEAT: a ready rhythm in the 
 static void lp_beat_turn(int d);
 static void lp_octave_info(cf_knob_t *o);
 static void lp_octave(int d);
+static void lp_oct_say(cf_knob_t *o, uint32_t n);
+static uint32_t lp_low_ev(const sq_ev_t *e);
+static void lp_ev_octave(sq_ev_t *e, int d, int keyed);
+static void lp_ev_move(sq_pat_t *p, uint32_t at, int d);
 static void lp_take_tidy(uint32_t pat, uint32_t trk);
 /* what the first take teaches: one line at a time, each when it is needed, once on a unit (cx.flags, kept with the
  * settings). The owner, 2026-10-20: a four-page tour was "тонна обозначений за раз", and of four hints "3 лишнее, это
@@ -522,7 +528,6 @@ static void sq_save_poll(void)                   /* every frame, never waits for
 }
 
 /* where the keys' chords sound: the LAYER's part while the LAYER is open, else the chord part */
-static uint32_t env_part(void);
 static uint32_t cf_save_part(void);
 static int sq_screen(uint32_t s) { return s == SCR_SQ || s == SCR_SQED; }
 static int sq_page(uint32_t s) { return s == SCR_SEQ || sq_screen(s); }   /* .. or a loop's beds: a pattern's, all of them */
@@ -534,18 +539,17 @@ static int sq_frame_trk(uint32_t t) { return sq_page(cu.scr) && squ.pat < SQ_NPA
 static int drn_pads(void);                       /* (the DRONE's page of them: cf_drone.c) */
 static int sq_pads(void) { return (cu.scr != SCR_SQED && sq_frame_trk(SQ_DRUMS)) || drn_pads(); }   /* the keys are pads */
 static uint8_t sq_live_bass(void) { return (uint8_t)(!sq_free() && (sq_frame_trk(SQ_BASS) || cf_sn.sq_rec == SQ_BASS)); }
-static uint8_t sq_live_part(void)                /* (and while the LAYER's sound is edited: EDIT, ENV, SAVE) */
+static uint8_t sq_live_part(void)                /* (and while the LAYER's sound is edited: ENV, SAVE) */
 {
     if (sq_free()) {                             /* a loop: the layer in its frame, the one edited; anywhere else over the
                                                   * loop the next one, which REC would take into */
-        uint32_t t = sqk.on ? sqk.trk : squ.pat < SQ_NPAT && sq_page(cu.scr) ? squ.trk : cu.scr == SCR_EDIT ? cu.edit_part :
-                     cu.scr == SCR_ENV ? env_part() : cu.scr == SCR_SAVE && cu.page[SCR_SAVE] < 3u ? cu.page[SCR_SAVE] :
+        uint32_t t = sqk.on ? sqk.trk : squ.pat < SQ_NPAT && sq_page(cu.scr) ? squ.trk :
+                     cu.scr == SCR_ENV ? cu.edit_part : cu.scr == SCR_SAVE && cu.page[SCR_SAVE] < 3u ? cu.page[SCR_SAVE] :
                      lp_next_free(sq_cur_pat());
         return (uint8_t)(t < 3u ? t : cu.scr == SCR_SEQ || sqk.on ? 0u : 2u);
     }
     return (uint8_t)(sq_frame_trk(SQ_LAYER) || cf_sn.sq_rec == SQ_LAYER ||
-                     (cu.scr == SCR_EDIT && cu.edit_part == CF_PART_LAYER) ||
-                     (cu.scr == SCR_ENV && env_part() == CF_PART_LAYER) ||
+                     (cu.scr == SCR_ENV && cu.edit_part == CF_PART_LAYER) ||
                      (cu.scr == SCR_SAVE && cu.page[SCR_SAVE] == CF_PART_LAYER) ? CF_PART_LAYER : CF_PART_CHORD);
 }
 /* ARP in a track's editor (CHORDS, LAYER): its own arpeggiator on / off, the ARP page's settings (the owner,
@@ -681,6 +685,7 @@ static void sq_clamp(void)
 }
 
 /* EDIT on SEQUENCER: the track opens (a pattern never written gets its first bars); on the song: its pattern */
+static void sq_take_grid(sq_pat_t *p, uint32_t trk);
 static int sq_open(void)                         /* returns 1: the track's screen opens */
 {
     sq_pat_t *p;
@@ -702,6 +707,8 @@ static int sq_open(void)                         /* returns 1: the track's scree
     if (fresh)                                   /* (nothing in it yet: from its first step, not the last pattern's) */
         squ.bar = squ.step = 0;
     squ.otrk = squ.trk;
+    if (squ.trk != SQ_DRUMS)                     /* (16ths: as fine as a take, and as SEQ held) */
+        sq_take_grid(p, squ.trk);
     sq_clamp();
     squ.writing = 0;
     squ.serial = cf_sn.out.serial;
@@ -1009,16 +1016,22 @@ static void sq_copy_pattern(uint32_t from, uint32_t to)
  * on an empty step the frame stood still) */
 static void sq_edit_press(void)
 {
-    if (squ.trk == SQ_DRUMS || squ_rec_on())
-        return;
-    squ.nofr = 0;
     squ.edit_down = cu.now ? cu.now : 1u;
     squ.mv = 0;
+}
+/* nothing plays: what the frame has just come to is heard, short (cf_seqp.c sqp_hear) */
+static void sq_hear_frame(int moved)
+{
+    const sq_pat_t *p = sq_cur();
+    int i = squ.trk == SQ_DRUMS || squ.nofr || cu.keys || cu.xroots ? -1 : sq_at(p, squ.trk, squ.bar, squ.step);
+    if (i < 0 || (moved && (p->ev[i].bar != squ.bar || p->ev[i].pos / SQ_SU(p) != squ.step)))
+        return;                                  /* (SELECT walks along under a long one: once, where it begins) */
+    cf_post(CFE_SEQ, 11, squ.pat, i);
 }
 static void sq_carry_turn(int d)                  /* SELECT in a track: the frame, and with EDIT held the chord */
 {
     sq_pat_t *p = sq_cur();
-    if (squ.edit_down && !squ.mv && !squ.nofr) {
+    if (squ.edit_down && !squ.mv && squ.trk != SQ_DRUMS && !squ_rec_on()) {
         int i = sq_at(p, squ.trk, squ.bar, squ.step), k;
         if (i < 0 && (squ.sel_down || squ.oct_down))
             return;                              /* (SEL's eraser or OCT+'s copy held as well: none of it) */
@@ -1048,6 +1061,8 @@ static void sq_carry_turn(int d)                  /* SELECT in a track: the fram
         p->ev[squ.mvi].bar = squ.bar;
         p->ev[squ.mvi].pos = (uint8_t)(squ.step * SQ_SU(p));
         sq_touch();
+    } else if (!squ.cpy && !squ.ocpy) {
+        sq_hear_frame(1);
     }
 }
 static void sq_edit_poll(void)                   /* every frame: EDIT let go in a track */
@@ -1059,6 +1074,10 @@ static void sq_edit_poll(void)                   /* every frame: EDIT let go in 
         return;
     squ.edit_down = 0;
     p = sq_cur();
+    if (!squ.mv && cu.scr == SCR_SQED) {         /* (a tap: the button that opened the notes closes them) */
+        ui_open(lpu.home ? SCR_HOME : SCR_SEQ);
+        return;
+    }
     if (squ.mv && squ.mvi < p->nev) {            /* (it lands: as written there) */
         sq_ev_t v = p->ev[squ.mvi];
         uint32_t i, vs, vr = 0xFFFFFFFFu;
@@ -1431,9 +1450,7 @@ static void sq_stp_down(int key, uint32_t i)
         squ.bar = 0;
     }
     if (squ.trk != SQ_DRUMS)
-        for (k = 0; k < SQ_BARS; k++)            /* (its marks in the track's own page: as a take's) */
-            if (p->steps[squ.trk][k] == SQ_KDEF)
-                p->steps[squ.trk][k] = 2u * SQ_KDEF;
+        sq_take_grid(p, squ.trk);                /* (its marks in the track's own page: as a take's) */
     e.bar = squ.bar;
     e.pos = (uint8_t)(i * sq_su());
     sq_brush_put(p, &e, sq_su());
@@ -1463,7 +1480,8 @@ static void sq_seq_poll(void)                    /* every frame: SEQ let go, or 
 }
 /* EDIT held on a loop's page: a key takes out what it plays, as the time comes to it; while nothing plays, all of it. A pad
  * its drum. One hold, one undo */
-static void sq_erase_poll(void)                  /* every frame; EDIT let go untouched: the layer's sound */
+static void lp_notes(void);                      /* (cf_loopui.c) */
+static void sq_erase_poll(void)                  /* every frame; EDIT let go untouched: the track's notes */
 {
     sq_pat_t *p = sq_cur();
     uint32_t k, i, j, at = 0, on = cf_sn.sq_on && cf_sn.sq_pat == squ.pat && cf_sn.sq_bt, bar, n = 0;
@@ -1472,12 +1490,8 @@ static void sq_erase_poll(void)                  /* every frame; EDIT let go unt
     if (!((fm1_in.buttons >> panel.btn[B_EDIT]) & 1u) || cu.scr != SCR_SEQ) {
         k = squ.er;
         squ.ed_down = squ.er = 0;
-        if (k || cu.scr != SCR_SEQ)
-            return;
-        if (squ.trk == SQ_DRUMS)
-            cf_message("[PRESETS] turns the kit");
-        else
-            ui_open(SCR_EDIT);
+        if (!k && cu.scr == SCR_SEQ)
+            lp_notes();
         return;
     }
     if (sq_empty(p))
@@ -1675,8 +1689,8 @@ static void sq_take(uint32_t pat, uint32_t trk);
  * the default's marks are every other one of the new */
 static void sq_take_grid(sq_pat_t *p, uint32_t trk)
 {
-    uint32_t b, b0 = sq_ts(p, trk), b1 = b0 + sq_tbars(p, trk);
-    for (b = b0; b < b1 && b < SQ_BARS; b++)
+    uint32_t b;
+    for (b = 0; b < SQ_BARS; b++)
         if (p->steps[trk % SQ_NTRK][b] == SQ_KDEF)
             p->steps[trk % SQ_NTRK][b] = 2u * SQ_KDEF;
 }
@@ -2034,7 +2048,7 @@ static void sq_hint_once(uint32_t bit)
     if (cx.flags & bit)
         return;
     cx.flags |= (uint8_t)bit;
-    cf_message(bit == SQH_TAKE ? "Your loop goes round:\n[ALGO] next layer, [REC]" : bit == SQH_HOME ? "[SEQ] your loop" : "[SAVE] back");
+    cf_message(bit == SQH_TAKE ? "Your loop goes round:\n[ALGO] next layer, [REC]" : bit == SQH_HOME ? "[SEQ] your loop" : "[EDIT] back");
     if (bit != SQH_TAKE)
         cu.pop_until = cu.now + 1500u;
     sqh_scr = cu.scr;
@@ -2522,28 +2536,30 @@ static void sq_home_put(const cf_sref_t k[3])
 /* a track's sound turned on a pattern's page (K2 on its row, PRESETS there or in its track): that pattern's own.
  * The choices go round: HOME, then HOME's own sound and the row on from it, so one turn right keeps what HOME plays
  * now for this pattern, and one left from it is HOME again */
-static void sq_snd_turn(uint32_t pat, uint32_t part, int d)
+static void sq_snd_turn(uint32_t pat, uint32_t part, int d, int fam)
 {
-    uint32_t lp = (uint32_t)sq_lp(pat), src = lp ? 0u : part;    /* (a loop's layers all from the chords' row, beginning at HOME's chord sound) */
-    uint32_t n, home, e, pos, at = 0, m;          /* at: 0 HOME, k the row's (home + k - 1) */
+    uint32_t lp = (uint32_t)sq_lp(pat), l = lp ? 2u : part == CF_PART_BASS;   /* (a loop's layers: all the sounds) */
+    uint32_t n = cf_rows(l), home, row, e, pos, own, at = 1;   /* at: 0 HOME, k the row's (home + k - 1) */
     cf_snd_t mt;
-    uint8_t keep = cfk_own[1];
-    cfk_own[1] = 0;
-    n = cf_snd_count(src);
-    home = (src == CF_PART_LAYER ? cs.snd_layer : cs.snd[src]) % (n ? n : 1u);
-    m = n + 1u;
-    if (cfps_where(pat, part, &e, &pos) && cfps.r[pat % SQ_NPAT][part].own == 1u)
-        at = (cf_snd_index(src, e, pos) + n - home) % n + 1u;
-    else if (lp)                                  /* (a layer lent HOME's: a turn is another one at once) */
-        at = 1;
-    at = (uint32_t)(((int32_t)at + d) % (int32_t)m + (int32_t)m) % m;
-    if (!at && lp)                                /* (.. and they have no HOME among their sounds) */
-        at = d < 0 ? n : 1u;
+    sq_home_at(lp ? CF_PART_CHORD : part, &e, &pos);
+    row = home = cf_row_of(l, e, pos);
+    own = cfps_where(pat, part, &e, &pos) && cfps.r[pat % SQ_NPAT][part].own == 1u;
+    if (own)
+        row = cf_row_of(l, e, pos);
+    if (fam) {
+        row = cf_row_jump(l, row, d);
+    } else if (lp) {                             /* (they have no HOME among their sounds) */
+        row = (uint32_t)wrapi((int)row + d, (int)n);
+    } else {
+        at = (uint32_t)wrapi((int)(own ? (row + n - home) % n + 1u : 0u) + d, (int)n + 1);
+        row = (home + at + n - 1u) % n;
+    }
     cfk_drop(pat + 1u, part);                    /* (another sound: its tweak goes) */
-    cf_snd_at(src, (home + at + n - 1u) % n, &e, &pos);
-    cfk_own[1] = keep;
+    cf_row_at(l, row, &e, &pos);
     cf_snd_meta(e, pos, &mt);
     cfps_set(pat, part, at ? &mt : 0);
+    if (at)
+        ui_snd_list(part, l, row, pat + 1u);
 }
 static const char *sq_snd_name(uint32_t pat, uint32_t part)   /* its K2 cell: HOME or the sound's name */
 {
@@ -2660,14 +2676,12 @@ static void sq_level_set(uint32_t t, int v)
 }
 
 static void metro_knob_turn(int k, int d);
-static void sq_snd_say(uint32_t pat, uint32_t part, int d)   /* turned, and named (a track's part is its number) */
+static void sq_snd_say(uint32_t pat, uint32_t part, int d, int fam)   /* turned, and shown (a track's part is its number) */
 {
-    char m[24];
-    sq_snd_turn(pat, part, d);
-    str_cpy(m, SQ_TRK_NAME[(part & 3u) + (sq_lp(pat) ? 4u : 0u)], sizeof m);
-    str_cpy(m + str_len(m), ": ", 3);
-    str_cpy(m + str_len(m), sq_snd_name(pat, part), 13);
-    cf_message(m);
+    sq_snd_turn(pat, part, d, fam);
+    if (cfps_where(pat, part, &(uint32_t){0}, &(uint32_t){0}))
+        return;
+    cf_message("The sound HOME has");
 }
 /* PRESETS with a track open: that track's sound (BASS the bass's, LAYER its own, DRUMS the kit), as PRESETS turns
  * the chord sound on HOME (the owner, 2026-10-19: how to change the LAYER's sound was nowhere to be seen there) */
@@ -2688,7 +2702,7 @@ static void sq_presets(int d)
         cf_message(m);
         return;
     }
-    sq_snd_say(squ.pat, squ.trk, d);             /* the pattern's own sound (0.5): as K2 on its row */
+    sq_snd_say(squ.pat, squ.trk, d, 0);          /* the pattern's own sound (0.5): as K2 on its row */
 }
 
 /* the metronome's knobs (LOOP's Click; its TEMPO and TIME SIG on the song's page too) */
@@ -2740,6 +2754,17 @@ static void metro_knob_turn(int k, int d)
     cf_send_config();                            /* (the tempo: the arpeggiator's too) */
 }
 
+static void sq_swing_info(const sq_pat_t *p, cf_knob_t *o)
+{
+    kfmt(o->name, 12, "SWING");
+    if (sq_empty(p))
+        kfmt(o->val, 14, "-"), o->dis = 1;
+    else if (p->swing)
+        kint(o->val, p->swing, "%");
+    else
+        kfmt(o->val, 14, "Off");
+    o->bar = (int16_t)(sq_empty(p) ? -1 : p->swing * 255 / 100);
+}
 static void sq_knob_info(int k, cf_knob_t *o)
 {
     sq_pat_t *p = sq_cur();
@@ -2814,14 +2839,7 @@ static void sq_knob_info(int k, cf_knob_t *o)
         case 2:
             if (t == SQ_DRUMS) {                 /* (DRUMS have no key: their SWING here, K2 in their editor is
                                                   * the drum's level) */
-                kfmt(o->name, 12, "SWING");
-                if (sq_empty(p))
-                    kfmt(o->val, 14, "-"), o->dis = 1;
-                else if (p->swing)
-                    kint(o->val, p->swing, "%");
-                else
-                    kfmt(o->val, 14, "Off");
-                o->bar = (int16_t)(sq_empty(p) ? -1 : p->swing * 255 / 100);
+                sq_swing_info(p, o);
                 break;
             }
             kfmt(o->name, 12, "KEY");
@@ -2857,7 +2875,7 @@ static void sq_knob_info(int k, cf_knob_t *o)
             int i = sq_at(p, squ.trk, squ.bar, squ.step);
             uint32_t n = i >= 0 ? sq_len_steps(p, &p->ev[i]) : squ.len;
             kfmt(o->name, 12, "LENGTH");
-            kint(o->val, (int)n, n > 1u ? " steps" : " step");
+            kint(o->val, (int)n, n > 9u ? " st." : n > 1u ? " steps" : " step");   /* (on one line) */
         }
         break;
     case 1:
@@ -2873,22 +2891,20 @@ static void sq_knob_info(int k, cf_knob_t *o)
                 kfmt(o->val, 14, "Off");
             o->bar = (int16_t)(v * 255u / 100u);
         } else {
-            kfmt(o->name, 12, "STEPS");
-            kint(o->val, SQ_ST(p), 0);
+            o->dis = squ.nofr || sq_at(p, squ.trk, squ.bar, squ.step) < 0;
+            kfmt(o->name, 12, "MOVE");
+            kfmt(o->val, 14, o->dis ? "-" : "< >");
         }
         break;
-    case 2: kfmt(o->name, 12, "BARS"); kint(o->val, (int)sq_tbars(p, squ.trk), 0); break;   /* (the track's own) */
-    default: {                                   /* the window that plays: its first bar to the track's last */
-        char b[8];
-        kfmt(o->name, 12, "POSITION");   /* (PLAYS once: the owner, 2026-10-19, "Да, POSITION") */
-        kint(o->val, (int)sq_ts(p, squ.trk) + 1, 0);
-        if (sq_tbars(p, squ.trk) > 1u) {
-            kint(b, (int)(sq_ts(p, squ.trk) + sq_tbars(p, squ.trk)), 0);
-            str_cpy(o->val + str_len(o->val), "-", 2);
-            str_cpy(o->val + str_len(o->val), b, 4);
+    case 2:                                      /* (as on LOOP: the Drums' SWING, a layer's OCTAVE, here the frame's alone) */
+        if (squ.trk == SQ_DRUMS) {
+            sq_swing_info(p, o);
+        } else {
+            int i = squ.nofr ? -1 : sq_at(p, squ.trk, squ.bar, squ.step);
+            lp_oct_say(o, i >= 0 ? lp_low_ev(&p->ev[i]) : 0xFFu);
         }
         break;
-    }
+    default: kfmt(o->name, 12, "BARS"); kint(o->val, (int)sq_tbars(p, squ.trk), 0); break;   /* (the track's own) */
     }
 }
 
@@ -2947,7 +2963,7 @@ static void sq_knob_turn(int k, int d)
             if (t == SQ_DRUMS) {
                 lp_beat_turn(d);
             } else {                             /* the pattern's own sound (0.5), HOME first */
-                sq_snd_turn(squ.pat, t == SQ_LAYER ? CF_PART_LAYER : t == SQ_BASS ? CF_PART_BASS : CF_PART_CHORD, d);
+                sq_snd_turn(squ.pat, t == SQ_LAYER ? CF_PART_LAYER : t == SQ_BASS ? CF_PART_BASS : CF_PART_CHORD, d, 0);
             }
         } else if (k == 2 && t == SQ_DRUMS) {    /* DRUMS: SWING, 5 % a detent */
             if (!sq_empty(p)) {
@@ -2984,25 +3000,23 @@ static void sq_knob_turn(int k, int d)
         }
     } else if (k == 1 && squ.trk == SQ_DRUMS) {  /* the drum's level */
         sq_drum_level_turn(p, d);
-    } else if (k == 1) {
-        int i, st = SQ_ST(p), k = (int)sq_kbeat(p, squ.trk, squ.bar);   /* (steps a beat as it plays: 1 2 3 4 6 8) */
-        for (i = 0; i < SQ_NKS && SQ_KS[i] != k; i++)
-            ;
-        i = clampi((i < SQ_NKS ? i : 1) + d, 0, SQ_NKS - 1);
-        if (SQ_KS[i] * sq_beats <= SQ_MAXST) {
-            squ.step = (uint8_t)(squ.step * SQ_KS[i] * sq_beats / st);
-            sq_set_steps(p, squ.trk, squ.bar, SQ_KS[i]);
+    } else if (k == 2 && squ.trk == SQ_DRUMS) {
+        p->swing = (uint8_t)clampi(p->swing + d * 5, 0, 100);
+    } else if (k < 3) {                          /* MOVE, OCTAVE: what is in the frame (an empty one: the keys' octave) */
+        int i = squ.nofr ? -1 : sq_at(p, squ.trk, squ.bar, squ.step);
+        if (i >= 0 && k == 1) {
+            lp_ev_move(p, (uint32_t)i, d);
+        } else if (i >= 0) {
+            lp_ev_octave(&p->ev[i], d < 0 ? -1 : 1, p->follow && p->ev[i].rootkey < CF_NKEYS);
+            sq_hear_frame(0);
+        } else if (k == 2) {
+            cs.chord.octave = (int8_t)clampi(cs.chord.octave + d, -3, 3);
+            cf_send_config();
         }
-    } else if (k == 2) {
+    } else {
+        if (d > 0 && sq_ts(p, squ.trk) + sq_tbars(p, squ.trk) >= SQ_BARS)   /* (an older pattern's bars began further down) */
+            sq_set_start(p, squ.trk, (int)sq_ts(p, squ.trk) - 1);
         sq_set_bars(p, squ.trk, (uint32_t)clampi((int)sq_tbars(p, squ.trk) + d, 1, SQ_BARS));
-    } else {                                     /* K4: the window up and down a bar (the frame goes with it while it
-                                                  * is in the window: the bar being worked on stays in sight) */
-        int was = (int)sq_ts(p, squ.trk), st = SQ_ST(p), in = sq_trk_plays(p, squ.trk, squ.bar);   /* (in it before) */
-        sq_set_start(p, squ.trk, was + d);
-        if (in && (int)sq_ts(p, squ.trk) != was) {
-            squ.bar = (uint8_t)(squ.bar + ((int)sq_ts(p, squ.trk) - was));
-            squ.step = (uint8_t)(squ.step * SQ_ST(p) / st);
-        }
     }
     sq_clamp();
 }

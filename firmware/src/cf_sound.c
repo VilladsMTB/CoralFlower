@@ -89,10 +89,62 @@ static int cf_ent_part(uint32_t e, uint32_t pos)
     return cf_fac_part(e, en.fk);
 }
 
+/* The sounds in families, as the player goes through them: their own first, then by what they sound like, INIT last; the
+ * basses from round to special. Three rows: the chords', the bass's, and for LOOP's layers all of them. What is kept goes by
+ * the lists (cf_lst.at), which are as they were in 8.1 */
+enum { CF_F_OWN, CF_F_KEYS, CF_F_PADS, CF_F_BELLS, CF_F_STRINGS, CF_F_LEADS, CF_F_BASS, CF_F_INIT, CF_NFAM };
+static const char *const CF_FAM[CF_NFAM] = {"Yours", "Keys", "Pads", "Bells & Pluck", "Strings & Brass", "Leads", "Bass", "INIT"};
+static const uint8_t CF_FAM_N[CF_NFAM] = {0, 12, 19, 12, 9, 3, 12, 0};
+#define V(k) (128u | (k))                        /* the VA's preset k; plain numbers are the FM's */
+static const uint8_t CF_FAM_AT[] = {
+    V(37), 24, 8, V(7), V(21), V(8), V(31), 13, V(9), 6, V(15), V(40),
+    V(1), V(0), V(23), V(2), V(25), 4, V(14), 27, 25, 28, 30, 29, 26, V(32), V(20), V(13), V(27), V(30), V(24),
+    V(38), V(39), V(29), V(12), 11, 18, 7, V(28), 5, V(42), 21, V(41),
+    15, V(3), V(22), V(26), V(4), V(6), 3, V(5), 9,
+    V(10), V(11), 17,
+    V(16), V(35), 2, 10, V(33), V(17), V(18), V(43), 22, V(36), V(19), V(34),
+};
+#undef V
+static const char *const CF_BASS_IS[12] = {      /* the basses, in their row's order: what each is for (27 letters) */
+    "round: felt more than heard", "soft, like a double bass", "a plain electric bass", "firm, sits under anything",
+    "wide and warm", "short: for fast lines", "bouncy: funk", "long and booming: hip hop", "bright and buzzy",
+    "dark, moving: drum & bass", "sharp: cuts through a beat", "squelchy: 80s acid house"};
+
 /* the lists, rebuilt when the user's sounds change (up_gen): (engine, pool position) per place */
-#define CF_LIST_MAX 160u
+#define CF_LIST_MAX 104u                         /* (67 factory sounds, 2 INIT, 32 of the user's) */
 typedef struct { uint8_t e, pos; } cf_ent_t;
-static struct { uint32_t gen; uint8_t ok; uint16_t n[2]; cf_ent_t at[2][CF_LIST_MAX]; } cf_lst;
+static struct {
+    uint32_t gen;
+    uint8_t ok;
+    uint16_t n[2];
+    cf_ent_t at[2][CF_LIST_MAX];
+    uint8_t row[3][CF_LIST_MAX], fam[3][CF_NFAM + 1];   /* the rows: a place in at[0], | 128 in at[1]; where each family begins */
+} cf_lst;
+static void cf_rows_build(void)
+{
+    uint8_t is[2][CF_LIST_MAX];                  /* each one's code as in CF_FAM_AT; 255 the user's, 127 INIT */
+    uint32_t p, f, i, k, l, n;
+    for (p = 0; p < 2u; p++)
+        for (i = 0; i < cf_lst.n[p]; i++) {
+            pool_ent_t en = pool_entry(cf_lst.at[p][i].e, cf_lst.at[p][i].pos);
+            is[p][i] = (uint8_t)(en.kind == PK_USER ? 255u : en.kind == PK_INIT ? 127u :
+                                 (cf_lst.at[p][i].e == ENGI_FM6 ? 0u : 128u) | en.fk);
+        }
+    for (l = 0; l < 3u; l++) {
+        const uint8_t *at = CF_FAM_AT;
+        for (f = n = 0; f < CF_NFAM; f++) {
+            cf_lst.fam[l][f] = (uint8_t)n;
+            for (k = 0; k < (CF_FAM_N[f] ? CF_FAM_N[f] : 1u); k++) {
+                uint32_t c = f == CF_F_OWN ? 255u : f == CF_F_INIT ? 127u : *at++;
+                for (p = l == 1u; p < (l ? 2u : 1u); p++)
+                    for (i = 0; i < cf_lst.n[p]; i++)
+                        if (is[p][i] == c && n < CF_LIST_MAX && !(l == 2u && p && f == CF_F_INIT))
+                            cf_lst.row[l][n++] = (uint8_t)(i | p << 7);
+            }
+        }
+        cf_lst.fam[l][CF_NFAM] = (uint8_t)n;
+    }
+}
 static void cf_list_build(void)
 {
     uint32_t i, pos, p;
@@ -113,6 +165,7 @@ static void cf_list_build(void)
                 }
         }
     }
+    cf_rows_build();
 }
 /* which list a part's sounds are in: the bass has its own, but as a layer of LOOP's it takes any, as the others */
 static uint8_t cfk_own[3];                      /* (cf_settings.c) */
@@ -151,6 +204,48 @@ static uint32_t cf_snd_index(uint32_t part, uint32_t e, uint32_t pos)
             break;
     }
     return i;
+}
+
+/* row l: 0 the chords', 1 the bass's, 2 all of them */
+static uint32_t cf_row_list(uint32_t part) { return sq_lp1(cfk_own[part % 3u]) ? 2u : part == CF_PART_BASS; }
+static uint32_t cf_rows(uint32_t l)
+{
+    cf_list_build();
+    return cf_lst.fam[l][CF_NFAM];
+}
+static void cf_row_at(uint32_t l, uint32_t row, uint32_t *e, uint32_t *pos)
+{
+    uint32_t n = cf_rows(l), k = cf_lst.row[l][n ? row % n : 0u];
+    *e = cf_lst.at[k >> 7][k & 127u].e;
+    *pos = cf_lst.at[k >> 7][k & 127u].pos;
+}
+static uint32_t cf_row_of(uint32_t l, uint32_t e, uint32_t pos)   /* (not in it: its first) */
+{
+    uint32_t i, a, b, n = cf_rows(l);
+    for (i = 0; i < n; i++) {
+        cf_row_at(l, i, &a, &b);
+        if (a == e && b == pos)
+            return i;
+    }
+    return 0;
+}
+static uint32_t cf_row_fam(uint32_t l, uint32_t row)
+{
+    uint32_t f = 0;
+    while (f + 1u < CF_NFAM && cf_lst.fam[l][f + 1u] <= row)
+        f++;
+    return f;
+}
+/* the first sound of the next family that has any, or of the one before */
+static uint32_t cf_row_jump(uint32_t l, uint32_t row, int d)
+{
+    const uint8_t *at = cf_lst.fam[l];
+    uint32_t f = cf_row_fam(l, row), k;
+    for (k = d < 0 ? -(uint32_t)d : (uint32_t)d; k;) {   /* (every sort of row has INIT at least) */
+        f = (f + (d > 0 ? 1u : CF_NFAM - 1u)) % CF_NFAM;
+        k -= at[f] < at[f + 1u];
+    }
+    return at[f];
 }
 
 static void cf_part_voice(track_t *t, uint32_t part)
@@ -565,15 +660,18 @@ static void cf_snd_load_index(uint32_t part, uint32_t idx)
     cf_snd_at(part, idx, &e, &pos);
     cf_pool_load(part, e, pos);
 }
+static uint32_t cf_snd_row(uint32_t part) { return cf_row_of(cf_row_list(part), cf_snd[part].engine, cf_snd[part].pos); }
 static void cf_snd_step(uint32_t part, int32_t d)
 {
-    int32_t n = (int32_t)cf_snd_count(part), i = (int32_t)cf_snd_pos(part) + d;
+    int32_t n = (int32_t)cf_rows(cf_row_list(part)), i = (int32_t)cf_snd_row(part) + d;
+    uint32_t e, pos;
     if (n <= 0)
         return;
     i %= n;
     if (i < 0)
         i += n;
-    cf_snd_load_index(part, (uint32_t)i);
+    cf_row_at(cf_row_list(part), (uint32_t)i, &e, &pos);
+    cf_pool_load(part, e, pos);
 }
 /* a sound by its name in an engine's factory list (the defaults), 0 when not there */
 static int cf_snd_find(uint32_t part, uint32_t e, const char *name)
@@ -647,16 +745,6 @@ static int cf_snd_save(uint32_t part, int as_new, const char *name)
     cf_snd_resync();
     cf_snd_gen[part % 3u]++;                     /* (its edits are in the saved sound now) */
     return 0;
-}
-
-/* where a save would put the part's sound in the row: its index (as new: the place it is inserted at) */
-static uint32_t cf_snd_save_index(uint32_t part, int as_new)
-{
-    uint32_t e = trk[part].eng_req % NENGINES, k;
-    if (!as_new && cf_snd[part].kind != PK_INIT)
-        return cf_snd_pos(part);
-    k = cb_free_slot();
-    return cf_snd_index(part, e, k < UP_SLOTS ? pool_pos_new(e, k) : pool_count(e));
 }
 
 /* SAVE > ACTION Delete: the part's user sound erased (its slot freed, its patch with it). One bound to a factory

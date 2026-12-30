@@ -10,9 +10,9 @@
  *   else the part's own ADSR (P_ATK ..).
  * Linked (ENV's "chord + bass", the default) the bass's envelope follows the chord's: on every turn and every sound
  * change it is set to the chord's times and sustain (cf_env_follow).
- * EDIT (Custom Edition): the same four plain knobs for every sound, BRIGHT, SOFT, LONG and WIDE. 8.1's pages for each
- * operator of an FM sound are gone; the VA's 32 deep pages are three, on the upper keys: WAVE, FILTER, MOVE. What they do
- * not show stays in the sound as it is. Included after cf_sound.c and cf_state.h. */
+ * Custom Edition: every sound has the same four plain knobs, BRIGHT, SOFT, LONG and WIDE, on ENV (the chords', or the
+ * layer's) and on LFO's second page (the bass's). 8.1's pages behind them are gone. What the four do not show stays in the
+ * sound as it is. Included after cf_sound.c and cf_state.h. */
 
 /* ------------------------------------------------------------- envelope --- */
 static int cfe_fm6(uint32_t part) { return trk[part].eng_req == ENGI_FM6; }
@@ -298,74 +298,10 @@ static uint32_t cf_env_sum(void)                           /* the bass's envelop
     return h;
 }
 
-/* ----------------------------------------------------------------- EDIT --- */
-/* the VA's three pages, on the upper keys: each knob's name and the engine's own page and column (eng_va.c VA_MAP); and
- * the plain page. MOVE's last two are in the matrix slot LFO 1 has (cfe_slot) */
-#define CFE_NSEC 3
-#define CFE_PLAIN CFE_NSEC
-#define CFE_SLOT 0xFFu
-static const char *const CFE_VA_KEY[CFE_NSEC] = {"WAV", "FLT", "MOV"};
-static const char *const CFE_VA_TITLE[CFE_NSEC] = {"Wave", "Filter", "Move"};
-static const struct { const char *name; uint8_t page, col; } CFE_VA_KNOB[CFE_NSEC][4] = {
-    {{"WAVE 1", 0, 0}, {"WAVE 2", 2, 0}, {"MIX", 2, 1}, {"DETUNE", 2, 3}},
-    {{"CUTOFF", 8, 0}, {"RESO", 8, 1}, {"TYPE", 8, 2}, {"SWEEP", 8, 3}},
-    {{"SPEED", 18, 0}, {"SHAPE", 18, 1}, {"MOVES", CFE_SLOT, 1}, {"AMOUNT", CFE_SLOT, 2}},
-};
-
-/* The plain page comes first, for an FM sound there is no other. The LAYER's sound has one more behind it: Glide, the
- * sound's voice. VOICE poly / mono / legato / unison, GLIDE its own glide (portamento: voice.c, TIME mode), PRIORITY the
- * note mono keeps; saved with the sound (the owner, 2026-10-19: a glide of the LAYER's own). The chords and the bass have
- * none: the keys' player plays them polyphonic (cf_sound.c cf_part_voice) and glides them with HOME's GLIDE */
-static int cfe_plain(uint32_t part, uint32_t sec) { return sec >= CFE_NSEC || !cfe_va(part); }
-static uint32_t cfe_npages(uint32_t part, uint32_t sec)
-{
-    return cfe_plain(part, sec) && part == CF_PART_LAYER ? 2u : 1u;
-}
-static int cfe_glide_pg(uint32_t part, uint32_t sec, uint32_t pg) { return pg && cfe_plain(part, sec); }
+/* ------------------------------------------------------- the four knobs --- */
 static uint32_t cfe_glide_ms(int g)              /* voice.c glide_set's TIME: 1 + g^2 / 8 control blocks */
 {
     return (1u + (uint32_t)(g * g) / 8u) * CTL * 1000u / FS;
-}
-static int cfe_glide_info(uint32_t part, uint32_t col, char *name, char *val, int16_t *bar)
-{
-    static const char *const VC[4] = {"Poly", "Mono", "Legato", "Unison"};
-    static const char *const PR[3] = {"Last", "Low", "High"};
-    const int16_t *p = trk[part].p;
-    if (col == 0) {
-        str_cpy(name, "VOICE", 12);
-        str_cpy(val, VC[clamp(p[P_VOICE], 0, 3)], 12);
-    } else if (col == 1) {
-        str_cpy(name, "GLIDE", 12);
-        if (p[P_GLIDE] > 0)
-            kint(val, (int)cfe_glide_ms(p[P_GLIDE]), "ms");
-        else
-            str_cpy(val, "Off", 12);
-        *bar = (int16_t)(clamp(p[P_GLIDE], 0, 127) * 255 / 127);
-    } else if (col == 2) {
-        str_cpy(name, "PRIORITY", 12);
-        str_cpy(val, PR[clamp(p[P_PRIO], 0, 2)], 12);
-    } else {
-        return 0;
-    }
-    return 1;
-}
-static void cfe_glide_turn(uint32_t part, uint32_t col, int d)
-{
-    int16_t *p = trk[part].p;
-    fm1_irq_off();
-    if (col == 0) {
-        int16_t v = (int16_t)clamp(p[P_VOICE] + d, V_POLY, V_UNISON);
-        if (v != p[P_VOICE])
-            panic_req |= (uint8_t)(1u << part);  /* (another voice: what sounds goes, none left held) */
-        p[P_VOICE] = v;
-    } else if (col == 1) {                       /* (finer at the short end) */
-        int g = p[P_GLIDE], st = g < 16 ? 1 : g < 48 ? 2 : 4;
-        p[P_GLIDE] = (int16_t)clamp(g + d * st, 0, 127);
-        p[P_GLMODE] = 1;                         /* (TIME: the same time for any interval, as the value says) */
-    } else if (col == 2) {
-        p[P_PRIO] = (int16_t)clamp(p[P_PRIO] + d, 0, 2);
-    }
-    fm1_irq_on();
 }
 /* The four, 0..127. BRIGHT: the VA's cutoff; FM: its modulators' level (the engine's own MLVL: 64 the sound as it was
  * made), or, where all six are heard, the level of those over the lowest. SOFT the attack, LONG the decay and the release:
@@ -418,110 +354,14 @@ static void cfe_turn_plain(uint32_t part, uint32_t k, int d)
     }
 }
 
-/* a detent of a deep column: about 5 % of the range; a list of names one by one, and round */
-static int32_t cfe_dstep(const param_desc_t *d, int32_t v0, int32_t s)
+static void cfe_info(uint32_t part, uint32_t k, char *name, char *val, int16_t *bar)
 {
-    int32_t r = d->max - d->min, step = r < 30 ? 1 : (r + 10) / 20;
-    if (d->fmt == F_ENUM && r > 1)
-        return d->min + wrapi(v0 - d->min + s, r + 1);
-    return clamp(v0 + s * step, d->min, d->max);
-}
-static const param_desc_t *cfe_col(uint32_t part, uint32_t page, uint32_t col)   /* 0: nothing there */
-{
-    const eng_deep_t *d = cfe_deep(part);
-    const param_desc_t *pd = page < d->npages && d->desc ? d->desc(&trk[part], page, col) : 0;
-    if (!pd && page < d->npages)
-        pd = &d->pages[page].col[col];
-    return pd && pd->label && pd->label[0] ? pd : 0;
-}
-
-/* the deep page of the matrix slot LFO 1 works in: the first it has, else the first empty one; 0: all eight are taken.
- * (Its amount does not count: turned through 0 the knob must stay in its slot) */
-static uint32_t cfe_slot(uint32_t part)
-{
-    const eng_deep_t *d = cfe_deep(part);
-    uint32_t k, at = 0;
-    for (k = 24; d && k < 32u; k++) {
-        int32_t src = d->get(&trk[part], k, 0);
-        if (src == VS_LFO1)
-            return k;
-        if (!at && !src && !d->get(&trk[part], k, 1))
-            at = k;
-    }
-    return at;
-}
-/* a knob of the three pages: its deep column in *dc, the page; 0 and no column: nothing there */
-static const param_desc_t *cfe_va_at(uint32_t part, uint32_t sec, uint32_t col, uint32_t *page, uint32_t *dc)
-{
-    *page = CFE_VA_KNOB[sec][col].page;
-    *dc = CFE_VA_KNOB[sec][col].col;
-    if (*page == CFE_SLOT && !(*page = cfe_slot(part)))
-        return 0;
-    return cfe_col(part, *page, *dc);
-}
-
-/* a column's label, value text and position (0..255); returns 0 for an empty column */
-static int cfe_info(uint32_t part, uint32_t sec, uint32_t pg, uint32_t col, char *name, char *val, int16_t *bar)
-{
-    *bar = -1;
-    if (cfe_glide_pg(part, sec, pg))
-        return cfe_glide_info(part, col, name, val, bar);
-    if (cfe_plain(part, sec)) {
-        static const char *const N[4] = {"BRIGHT", "SOFT", "LONG", "WIDE"};
-        int v = cfe_get(part, col);
-        str_cpy(name, N[col & 3u], 12);
-        if (col == CFE_SOFT || col == CFE_LONG)
-            cf_env_fmt(val, 0, cf_env_val(part, col == CFE_SOFT ? 0 : 3));
-        else
-            kint(val, (v * 100 + 63) / 127, "%");
-        *bar = (int16_t)(v * 255 / 127);
-        return 1;
-    } else {
-        uint32_t page, dc;
-        const param_desc_t *pd = cfe_va_at(part, sec, col &= 3u, &page, &dc);
-        const char *unit;
-        char t[12];
-        int32_t v;
-        if (!pd)
-            return 0;
-        str_cpy(name, CFE_VA_KNOB[sec][col].name, 12);
-        v = cfe_deep(part)->get(&trk[part], page, dc);
-        param_format(pd, v, t, &unit);
-        str_cpy(val, t, 14);
-        if (str_len(val) + str_len(unit) < 13u)
-            str_cpy(val + str_len(val), unit, 14 - str_len(val));
-        if (pd->max > pd->min && pd->fmt != F_ENUM)
-            *bar = (int16_t)((v - pd->min) * 255 / (pd->max - pd->min));
-        return 1;
-    }
-}
-
-static void cfe_turn(uint32_t part, uint32_t sec, uint32_t pg, uint32_t col, int d)
-{
-    if (cfe_glide_pg(part, sec, pg)) {
-        cfe_glide_turn(part, col, d);
-    } else if (cfe_plain(part, sec)) {
-        cfe_turn_plain(part, col, d);
-    } else {
-        const eng_deep_t *dp = cfe_deep(part);
-        uint32_t page, dc;
-        const param_desc_t *pd = cfe_va_at(part, sec, col & 3u, &page, &dc);
-        track_t *t = &trk[part];
-        if (!pd)
-            return;
-        dp->set(t, page, dc, cfe_dstep(pd, dp->get(t, page, dc), d));
-        if (page >= 24u && dp->get(t, page, 0) != VS_LFO1) {   /* (its first: a slot of its own, heard at once) */
-            dp->set(t, page, 0, VS_LFO1);
-            if (!dp->get(t, page, 2))
-                dp->set(t, page, 2, 12);
-            if (!dp->get(t, 18, 2))
-                dp->set(t, 18, 2, 127);
-        }
-    }
-}
-
-static const char *cfe_page_title(uint32_t part, uint32_t sec, uint32_t pg)
-{
-    return cfe_glide_pg(part, sec, pg) ? "Glide" : cfe_plain(part, sec) ? cf_snd[part].name :
-           CFE_VA_TITLE[sec];
+    static const char *const N[4] = {"BRIGHT", "SOFT", "LONG", "WIDE"};
+    int v = cfe_get(part, k);
+    str_cpy(name, N[k & 3u], 12);
+    if (k == CFE_SOFT || k == CFE_LONG)
+        cf_env_fmt(val, 0, cf_env_val(part, k == CFE_SOFT ? 0 : 3));
+    else
+        kint(val, (v * 100 + 63) / 127, "%");
+    *bar = (int16_t)(v * 255 / 127);
 }

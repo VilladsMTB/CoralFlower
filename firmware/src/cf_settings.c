@@ -159,6 +159,7 @@ static void cfs_sanitize(cf_set_t *s)
         s->arp.gate < 20u || s->arp.gate > 100u || s->arp.swing < 50u || s->arp.swing > 75u || s->arp.latch > 1u ||
         s->arp.strum_ms < 5u || s->arp.strum_ms > 250u)
         s->arp = d.arp;
+    s->arp.latch = 0;                             /* (to custom12 a knob; HOLD does the same) */
     if (s->mark != CF_SET_MARK05) {               /* (an older build's record: these two bytes were its looper's BARS
                                                    * and MODE, set in 0.3.1 or never) */
         s->notes_in = d.notes_in;

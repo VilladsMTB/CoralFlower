@@ -354,7 +354,7 @@ static void pre_hear(int on)                     /* nothing else sounds: the one
     if (again)
         cf_post(CFE_KEY, pre.hear - 1u, 0, 0);
     pre.hear = 0;
-    if (!on || pre.save || dru.on || cf_sn.running || cf_sn.out.hold || (cu.arp_on && cs.arp.latch) ||
+    if (!on || pre.save || dru.on || cf_sn.running || cf_sn.out.hold || (cu.arp_on && cfp_cfg.arp.latch) ||
         (!again && cf_sn.out.sounding))
         return;
     while (k < CF_NKEYS && (cf_key_is_upper(k) || cf_key_root_note(&cfc_shadow, k) % 12 != cs.chord.tonic))

@@ -53,15 +53,16 @@ static uint32_t cf_batt(void)                    /* 0..3 (main.c batt_raw; not r
 }
 
 /* 18 x 10 and a 2 x 4 cap: three 4 x 6 cells with a 1 px gap all round (symmetric on both sides). Three are green, two
- * orange, one is red; as good as empty it blinks, purple. Charging: what is missing fills one by one.
- * pale: over a picture that has the whole screen, all in one faint ink, a clearer one when it is low */
+ * orange, one is red; as good as empty it blinks, purple. On a computer's USB: what is missing fills one by one, and a
+ * bolt over it (the unit cannot tell a plain charger). pale: over a picture that has the whole screen, all in one faint
+ * ink, a clearer one when it is low; at night it goes as dark as the garden */
 static void draw_battery(int x, int y, int pale)
 {
     static const uint8_t INK[4] = {C_LOW, C_WARN(2), C_WARN(1), C_SWATCH(CF_COL_LIME)};
     uint32_t b = cf_batt(), i, n = b, usb_on = !song.batt_raw || (usb.config && !usb.suspended);
     uint8_t c = FL_INK;
     if (pale)
-        c = (uint8_t)((b > 1u || usb_on ? cf_dark > 128u ? FL_BG3 : FL_INK3 : FL_INK2) | FB_LIT);   /* (fainter still at night) */
+        c = b > 1u || usb_on ? cf_dark > 128u ? FL_INK2 : (uint8_t)(FL_INK3 | FB_LIT) : (uint8_t)((cf_dark > 128u ? FL_BG3 : FL_INK2) | FB_LIT);
     fb_rframe(x, y, 18, 10, c);
     fb_rect(x + 18, y + 3, 2, 4, c);
     if (usb_on && b < 3u)
@@ -70,6 +71,13 @@ static void draw_battery(int x, int y, int pale)
         n = (cu.now / 500u) & 1u;
     for (i = 0; i < n; i++)
         fb_rect(x + 2 + (int)i * 5, y + 2, 4, 6, pale ? c : INK[b]);
+    if (!pale && usb.config && !usb.suspended)
+        for (i = 0; i < 8u; i++) {
+            static const uint8_t BOLT[8] = {0x31, 0x22, 0x13, 0x05, 0x32, 0x22, 0x12, 0x11};   /* (from, how wide) */
+            int bx = x + 5 + (BOLT[i] >> 4), w = BOLT[i] & 15;
+            fb_rect(bx - 1, y + 1 + (int)i, w + 2, 1, FL_BG);
+            fb_rect(bx, y + 1 + (int)i, w, 1, FL_INK);
+        }
 }
 
 /* a padlock, 8 x 10, as tall as the battery: the chord buttons latch. After the layout's name in the top bar */
@@ -288,12 +296,15 @@ static void draw_keys(void)
 
 /* ----------------------------------------------------------------- knobs --- */
 static int draw_four(void);                      /* (cf_fourv.c) */
+static int drn_dials(void);                      /* (cf_dialv.c: the drone's; 0: not here) */
 static void draw_knobs(void)
 {
     int k;
     if (draw_four())
         return;
     fb_rect(0, Y_KNOBS, FB_W, FB_H - Y_KNOBS, cf_panel(0));
+    if (drn_dials())
+        return;
     for (k = 0; k < 4; k++) {
         cf_knob_t o;
         int x = k * 60, lit, dim;
